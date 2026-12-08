@@ -1,1 +1,39 @@
-export {};
+import type { ProviderKind, Runner } from "@cronbird/core";
+import { ClaudeCliRunner } from "./claude-cli.js";
+import { CodexCliRunner } from "./codex-cli.js";
+import type { RunnerDeps } from "./deps.js";
+import { OpenAiApiRunner } from "./openai-api.js";
+
+export {
+  buildClaudeArgs,
+  CLAUDE_MCP_CONFIG_FILE,
+  ClaudeCliRunner,
+  claudeToolName,
+} from "./claude-cli.js";
+export {
+  buildCodexArgs,
+  CODEX_DISABLED_FEATURES,
+  CODEX_TOKEN_ENV,
+  CodexCliRunner,
+} from "./codex-cli.js";
+export type { RunnerDeps } from "./deps.js";
+export { findExecutable } from "./find-executable.js";
+export { LOG_TAIL_BYTES, redact } from "./log.js";
+export {
+  OPENAI_DEFAULT_MODEL,
+  OPENAI_MAX_TURNS,
+  OpenAiApiRunner,
+  type OpenAiRunnerOptions,
+} from "./openai-api.js";
+export { SUPPORTED_VERSIONS } from "./versions.js";
+
+export function createRunner(kind: ProviderKind, deps: RunnerDeps): Runner {
+  switch (kind) {
+    case "claude-cli":
+      return new ClaudeCliRunner(deps);
+    case "codex-cli":
+      return new CodexCliRunner(deps);
+    case "openai-api":
+      return new OpenAiApiRunner(deps);
+  }
+}
