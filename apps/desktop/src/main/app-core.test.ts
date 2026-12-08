@@ -349,6 +349,15 @@ describe("settings", () => {
     await expect(core.settings.update({ language: "de" } as never)).rejects.toThrow();
     await expect(core.settings.update({ defaultTimeZone: "Nowhere" })).rejects.toThrow();
   });
+
+  it("defaults the theme to the system and accepts only known themes", async () => {
+    expect((await core.settings.get()).theme).toBe("system");
+    expect((await core.settings.update({ theme: "dark" })).theme).toBe("dark");
+    await expect(core.settings.update({ theme: "sepia" } as never)).rejects.toThrow(
+      "Invalid theme.",
+    );
+    expect((await core.settings.get()).theme).toBe("dark");
+  });
 });
 
 describe("providers", () => {

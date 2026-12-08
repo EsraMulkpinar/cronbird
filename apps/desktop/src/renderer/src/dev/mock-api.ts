@@ -36,6 +36,7 @@ export interface MockOptions {
   /** How long a run takes. */
   readonly runMs?: number;
   readonly onboardingDone?: boolean;
+  readonly theme?: Settings["theme"];
   readonly now?: Date;
 }
 
@@ -73,6 +74,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 
   let settings: Settings = {
     language: "system",
+    theme: options.theme ?? "system",
     updateChecks: true,
     launchAtLogin: false,
     notifications: true,

@@ -89,6 +89,7 @@ export interface AppCoreDeps {
 
 export const DEFAULT_SETTINGS: Settings = {
   language: "system",
+  theme: "system",
   updateChecks: true,
   launchAtLogin: false,
   notifications: true,
@@ -653,6 +654,10 @@ function sanitizeSettings(patch: unknown): Partial<Settings> {
     if (!["system", "en", "tr"].includes(p.language as string))
       throw new Error("Invalid language.");
     out.language = p.language as Settings["language"];
+  }
+  if (p.theme !== undefined) {
+    if (!["system", "light", "dark"].includes(p.theme as string)) throw new Error("Invalid theme.");
+    out.theme = p.theme as Settings["theme"];
   }
   for (const key of [
     "updateChecks",

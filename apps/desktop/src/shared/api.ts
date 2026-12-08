@@ -167,8 +167,12 @@ export interface TemplateView {
 
 export type Language = "system" | "en" | "tr";
 
+/** "system" follows the operating system's light or dark appearance. */
+export type Theme = "system" | "light" | "dark";
+
 export interface Settings {
   readonly language: Language;
+  readonly theme: Theme;
   /** Check GitHub Releases for updates. The only request Cronbird makes on its own. */
   readonly updateChecks: boolean;
   readonly launchAtLogin: boolean;
