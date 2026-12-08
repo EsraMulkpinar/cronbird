@@ -2439,3 +2439,55 @@ button.row-main::before {
 .inline-form > .label-hidden + .btn {
   margin-top: 0;
 }
+
+.preview-error {
+  margin: 6px 0 0;
+}
+
+.day-picker {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.day-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.day-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  background: var(--input-bg);
+  cursor: pointer;
+  user-select: none;
+}
+
+.day-chip-input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.day-chip.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.day-chip:has(.day-chip-input:focus-visible) {
+  box-shadow: 0 0 0 3px var(--ring);
+}

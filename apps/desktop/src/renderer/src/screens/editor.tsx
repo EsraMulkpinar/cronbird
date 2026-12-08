@@ -20,6 +20,8 @@ import {
   providerLabel,
   type ScheduleDays,
   type SchedulePreset,
+  weekdayName,
+  windowHours,
 } from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
@@ -133,6 +135,7 @@ interface Form {
   every: string;
   until: string;
   days: ScheduleDays;
+  weekdays: readonly number[];
   cron: string;
   timeZone: string;
   catchUp: string;
@@ -201,6 +204,14 @@ function initialForm(data: EditorData, template: TemplateView | undefined, local
       return match ? [match.key] : [];
     });
   };
+  // A blank automation starts with every reviewed read tool when there are
+  // only a few: reading changes nothing, and it can be unticked.
+  const usableRead = usable(data.integrations, "read");
+  const readTools = template
+    ? pick(template.suggestedReadTools, "read")
+    : usableRead.length <= 6
+      ? usableRead.map((u) => u.key)
+      : [];
   return {
     name: template?.name ?? "",
     description: template?.description ?? "",
@@ -213,7 +224,7 @@ function initialForm(data: EditorData, template: TemplateView | undefined, local
     // Template schedules mean local time; their "UTC" is only a placeholder.
     timeZone: data.settings.defaultTimeZone,
     catchUp: String(template?.schedule.catchUpMinutes ?? 60),
-    readTools: pick(template?.suggestedReadTools, "read"),
+    readTools,
     actionTools: pick(template?.suggestedActionTools, "write"),
     timeout: "300",
     budget: "0.5",
@@ -222,6 +233,16 @@ function initialForm(data: EditorData, template: TemplateView | undefined, local
     language: locale,
     prompt: template?.prompt ?? "",
   };
+}
+
+/** What a template needs that is not connected yet: none of its read tools match. */
+function unmatchedNeeds(data: EditorData, template: TemplateView | undefined): readonly string[] {
+  if (!template || template.suggestedReadTools.length === 0) return [];
+  const available = usable(data.integrations, "read").map((u) => u.tool);
+  const anyMatch = template.suggestedReadTools.some((ref) =>
+    available.includes(ref.slice(ref.indexOf("/") + 1)),
+  );
+  return anyMatch ? [] : template.needs;
 }
 
 function timeZones(current: string): readonly string[] {
@@ -239,6 +260,8 @@ type FieldErrors = Partial<Record<keyof Form | "general", string>>;
 
 /** Fields under "More options": an error in one opens it. */
 const HIDDEN_FIELDS = [
+  "description",
+  "language",
   "model",
   "catchUp",
   "timeout",
@@ -249,7 +272,14 @@ const HIDDEN_FIELDS = [
 
 const scheduleCron = (f: Form) =>
   presetCron(
-    { preset: f.preset, time: f.time, every: Number(f.every), until: f.until, days: f.days },
+    {
+      preset: f.preset,
+      time: f.time,
+      every: Number(f.every),
+      until: f.until,
+      days: f.days,
+      weekdays: f.weekdays,
+    },
     f.cron,
   );
 
@@ -260,6 +290,7 @@ const SCHEDULE_FIELDS: readonly (keyof Form)[] = [
   "every",
   "until",
   "days",
+  "weekdays",
   "cron",
 ];
 
@@ -400,7 +431,9 @@ function EditorForm({
     if (needsReadTool) found.readTools = t("editor.needsReadTool");
     if (!form.name.trim()) found.name = t("editor.error.name");
     if (!form.prompt.trim()) found.prompt = t("editor.error.prompt");
-    if (preview && !preview.ok) {
+    if (form.preset === "days" && form.weekdays.length === 0)
+      found.weekdays = t("editor.error.noDay");
+    else if (preview && !preview.ok) {
       if (form.preset === "custom") found.cron = t("editor.previewError");
       else found.preset = t("editor.previewError");
     }
@@ -490,7 +523,32 @@ function EditorForm({
     </>
   );
 
-  const hiddenError = HIDDEN_FIELDS.some((k) => errors[k]);
+  // A template already says what to look for, so its instructions wait under
+  // "More options"; a blank automation starts with them.
+  const promptUpFront = !template || id !== undefined;
+  const hidden: readonly (keyof Form)[] = promptUpFront
+    ? HIDDEN_FIELDS
+    : [...HIDDEN_FIELDS, "prompt"];
+  const hiddenError = hidden.some((k) => errors[k]);
+  const providerNotReady =
+    data.providers.find((p) => p.kind === form.provider)?.status.state !== "ready";
+  const missingNeeds = id ? [] : unmatchedNeeds(data, template);
+  const promptField = (
+    <Field label={t("editor.prompt")} hint={t("editor.promptHint")} error={errors.prompt ?? null}>
+      {(fid, d) => (
+        <textarea
+          id={fid}
+          aria-describedby={d}
+          aria-invalid={errors.prompt ? true : undefined}
+          className="input mono prompt"
+          rows={promptUpFront ? 8 : 14}
+          spellCheck={false}
+          value={form.prompt}
+          onChange={(e) => set("prompt", e.target.value)}
+        />
+      )}
+    </Field>
+  );
   const body = (
     <form
       ref={formRef}
@@ -513,182 +571,56 @@ function EditorForm({
       ) : null}
       <ErrorText error={save.error ?? remove.error} />
 
-      <Section title={t("editor.basics")}>
-        <div className="grid2">
-          <Field label={t("editor.name")} error={errors.name ?? null}>
-            {(fid, d) => (
-              <input
-                id={fid}
-                aria-describedby={d}
-                aria-invalid={errors.name ? true : undefined}
-                className="input"
-                value={form.name}
-                onChange={(e) => set("name", e.target.value)}
-              />
-            )}
-          </Field>
-          <Field label={t("editor.description")} error={errors.description ?? null}>
-            {(fid, d) => (
-              <input
-                id={fid}
-                aria-describedby={d}
-                aria-invalid={errors.description ? true : undefined}
-                className="input"
-                value={form.description}
-                onChange={(e) => set("description", e.target.value)}
-              />
-            )}
-          </Field>
-        </div>
-        <Toggle
-          label={t("editor.enabled")}
-          hint={t("editor.enabledHint")}
-          checked={form.enabled}
-          onChange={(v) => set("enabled", v)}
-        />
-      </Section>
+      <Field label={t("editor.name")} error={errors.name ?? null}>
+        {(fid, d) => (
+          <input
+            id={fid}
+            aria-describedby={d}
+            aria-invalid={errors.name ? true : undefined}
+            className="input"
+            value={form.name}
+            onChange={(e) => set("name", e.target.value)}
+          />
+        )}
+      </Field>
 
-      <Section title={t("editor.provider")}>
-        <ProviderPicker
-          providers={data.providers}
-          value={form.provider}
-          onChange={(p) => set("provider", p)}
-        />
-      </Section>
+      {promptUpFront ? promptField : null}
 
       <Section title={t("editor.schedule")}>
-        <div className="grid2">
-          <Field label={t("editor.repeat")} error={errors.preset ?? null}>
-            {(fid) => (
-              <select
-                id={fid}
-                className="input"
-                aria-invalid={errors.preset ? true : undefined}
-                value={form.preset}
-                onChange={(e) => {
-                  const preset = e.target.value as SchedulePreset;
-                  setForm((f) => ({
-                    ...f,
-                    preset,
-                    // Custom starts from the schedule shown so far.
-                    cron: preset === "custom" ? scheduleCron(f) : f.cron,
-                  }));
-                  clearError(SCHEDULE_FIELDS);
-                }}
-              >
-                <option value="weekdays">{t("schedule.preset.weekdays")}</option>
-                <option value="daily">{t("schedule.preset.daily")}</option>
-                <option value="hourly">{t("schedule.preset.hourly")}</option>
-                <option value="hours">{t("schedule.preset.hours")}</option>
-                <option value="custom">{t("schedule.preset.custom")}</option>
-              </select>
-            )}
-          </Field>
-          {form.preset === "weekdays" || form.preset === "daily" ? (
-            <Field label={t("editor.time")}>
-              {(fid) => (
-                <input
-                  id={fid}
-                  type="time"
-                  className="input"
-                  value={form.time}
-                  onChange={(e) => set("time", e.target.value)}
-                />
-              )}
-            </Field>
-          ) : null}
-          {form.preset === "hours" ? (
-            <>
-              <Field label={t("editor.every")}>
-                {(fid) => (
-                  <select
-                    id={fid}
-                    className="input"
-                    value={form.every}
-                    onChange={(e) => set("every", e.target.value)}
-                  >
-                    {[1, 2, 3, 4, 6].map((n) => (
-                      <option key={n} value={String(n)}>
-                        {t.plural("schedule.every", n)}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-              <Field label={t("editor.days")}>
-                {(fid) => (
-                  <select
-                    id={fid}
-                    className="input"
-                    value={form.days}
-                    onChange={(e) => set("days", e.target.value as ScheduleDays)}
-                  >
-                    <option value="1-5">{t("editor.days.weekdays")}</option>
-                    <option value="*">{t("editor.days.all")}</option>
-                  </select>
-                )}
-              </Field>
-              <Field label={t("editor.from")}>
-                {(fid) => (
-                  <input
-                    id={fid}
-                    type="time"
-                    className="input"
-                    value={form.time}
-                    onChange={(e) => set("time", e.target.value)}
-                  />
-                )}
-              </Field>
-              <Field label={t("editor.until")}>
-                {(fid) => (
-                  <input
-                    id={fid}
-                    type="time"
-                    step={3600}
-                    className="input"
-                    value={form.until}
-                    onChange={(e) => set("until", e.target.value)}
-                  />
-                )}
-              </Field>
-            </>
-          ) : null}
-          {form.preset === "custom" ? (
-            <Field label={t("editor.cron")} hint={t("editor.cronHint")} error={errors.cron ?? null}>
-              {(fid, d) => (
-                <input
-                  id={fid}
-                  aria-describedby={d}
-                  aria-invalid={errors.cron ? true : undefined}
-                  className="input mono"
-                  value={form.cron}
-                  spellCheck={false}
-                  onChange={(e) => set("cron", e.target.value)}
-                />
-              )}
-            </Field>
-          ) : null}
-          <Field label={t("editor.timeZone")} error={errors.timeZone ?? null}>
-            {(fid) => (
-              <select
-                id={fid}
-                className="input"
-                value={form.timeZone}
-                onChange={(e) => set("timeZone", e.target.value)}
-              >
-                {zones.map((z) => (
-                  <option key={z} value={z}>
-                    {z}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
-        </div>
+        <ScheduleFields
+          form={form}
+          errors={errors}
+          zones={zones}
+          onSet={set}
+          onPreset={(preset) => {
+            setForm((f) => ({
+              ...f,
+              preset,
+              // Custom starts from the schedule shown so far.
+              cron: preset === "custom" ? scheduleCron(f) : f.cron,
+            }));
+            clearError(SCHEDULE_FIELDS);
+          }}
+          onCron={(value) => {
+            setForm((f) => ({ ...f, preset: "custom", cron: value }));
+            clearError(SCHEDULE_FIELDS);
+          }}
+        />
         <SchedulePreviewBox preview={preview} timeZone={form.timeZone} />
       </Section>
 
       <Section title={t("editor.tools")} description={t("editor.toolsHint")}>
+        {missingNeeds.length > 0 && form.readTools.length === 0 ? (
+          <div className="banner" role="note">
+            <Icon name="plug" />
+            <span className="banner-text">
+              {t("editor.connectFirst", { needs: missingNeeds.join(", ") })}
+            </span>
+            <Button small onClick={() => nav.push({ screen: "integration-new" })}>
+              {t("editor.connect")}
+            </Button>
+          </div>
+        ) : null}
         <ToolPicker
           integrations={data.integrations}
           cls="read"
@@ -707,7 +639,39 @@ function EditorForm({
         />
       </Section>
 
-      <Section title={t("editor.instructions")}>
+      <Disclosure
+        className="more-options"
+        summary={t("editor.more")}
+        open={moreOpen || hiddenError || providerNotReady}
+        onOpenChange={setMoreOpen}
+      >
+        <Field label={t("editor.description")} error={errors.description ?? null}>
+          {(fid, d) => (
+            <input
+              id={fid}
+              aria-describedby={d}
+              aria-invalid={errors.description ? true : undefined}
+              className="input"
+              value={form.description}
+              onChange={(e) => set("description", e.target.value)}
+            />
+          )}
+        </Field>
+        <Toggle
+          label={t("editor.enabled")}
+          hint={t("editor.enabledHint")}
+          checked={form.enabled}
+          onChange={(v) => set("enabled", v)}
+        />
+        <div className="field">
+          <span className="field-label">{t("editor.provider")}</span>
+          <ProviderPicker
+            providers={data.providers}
+            value={form.provider}
+            onChange={(p) => set("provider", p)}
+          />
+        </div>
+        {promptUpFront ? null : promptField}
         <Field
           label={t("editor.language")}
           hint={t("editor.languageHint")}
@@ -729,32 +693,6 @@ function EditorForm({
             </select>
           )}
         </Field>
-        <Field
-          label={t("editor.prompt")}
-          hint={t("editor.promptHint")}
-          error={errors.prompt ?? null}
-        >
-          {(fid, d) => (
-            <textarea
-              id={fid}
-              aria-describedby={d}
-              aria-invalid={errors.prompt ? true : undefined}
-              className="input mono prompt"
-              rows={14}
-              spellCheck={false}
-              value={form.prompt}
-              onChange={(e) => set("prompt", e.target.value)}
-            />
-          )}
-        </Field>
-      </Section>
-
-      <Disclosure
-        className="more-options"
-        summary={t("editor.more")}
-        open={moreOpen || hiddenError}
-        onOpenChange={setMoreOpen}
-      >
         <div className="grid2">
           <Field
             label={t("editor.model")}
@@ -867,6 +805,205 @@ function EditorForm({
     </Page>
   ) : (
     body
+  );
+}
+
+/** Friendly choices first; the cron expression and time zone wait under Advanced. */
+const PRESETS: readonly SchedulePreset[] = ["weekdays", "daily", "days", "hours"];
+/** Monday first, as people read a week. */
+const WEEK: readonly number[] = [1, 2, 3, 4, 5, 6, 0];
+
+function ScheduleFields({
+  form,
+  errors,
+  zones,
+  onSet,
+  onPreset,
+  onCron,
+}: {
+  readonly form: Form;
+  readonly errors: FieldErrors;
+  readonly zones: readonly string[];
+  readonly onSet: <K extends keyof Form>(key: K, value: Form[K]) => void;
+  readonly onPreset: (preset: SchedulePreset) => void;
+  readonly onCron: (cron: string) => void;
+}) {
+  const t = useT();
+  const [advanced, setAdvanced] = useState(form.preset === "custom");
+  const [fromHour = 9, fromMinute = 0] = form.time.split(":").map(Number);
+  const every = Number(form.every) || 1;
+  // Older files may use presets the menu no longer offers; keep them selectable.
+  const presets = [
+    ...PRESETS,
+    ...(form.preset === "hourly" ? (["hourly"] as const) : []),
+    ...(form.preset === "custom" ? (["custom"] as const) : []),
+  ];
+  // "Last run" offers only hours the window reaches, so what it says is exact.
+  const reachable = windowHours(fromHour, (fromHour + 23) % 24, every).slice(1);
+  const untilHour = Number(form.until.split(":")[0]);
+  const shownUntil = windowHours(fromHour, untilHour, every).at(-1) ?? reachable[0] ?? fromHour;
+  const timeField = (label: string) => (
+    <Field label={label}>
+      {(fid) => (
+        <input
+          id={fid}
+          type="time"
+          className="input"
+          value={form.time}
+          onChange={(e) => onSet("time", e.target.value)}
+        />
+      )}
+    </Field>
+  );
+  return (
+    <>
+      <div className="grid2">
+        <Field label={t("editor.repeat")} error={errors.preset ?? null}>
+          {(fid) => (
+            <select
+              id={fid}
+              className="input"
+              aria-invalid={errors.preset ? true : undefined}
+              value={form.preset}
+              onChange={(e) => onPreset(e.target.value as SchedulePreset)}
+            >
+              {presets.map((p) => (
+                <option key={p} value={p}>
+                  {t(`schedule.preset.${p}`)}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        {form.preset === "weekdays" || form.preset === "daily" || form.preset === "days"
+          ? timeField(t("editor.time"))
+          : null}
+        {form.preset === "hours" ? (
+          <>
+            <Field label={t("editor.every")}>
+              {(fid) => (
+                <select
+                  id={fid}
+                  className="input"
+                  value={form.every}
+                  onChange={(e) => onSet("every", e.target.value)}
+                >
+                  {[1, 2, 3, 4, 6].map((n) => (
+                    <option key={n} value={String(n)}>
+                      {t.plural("schedule.every", n)}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            {timeField(t("editor.from"))}
+            <Field label={t("editor.until")}>
+              {(fid) => (
+                <select
+                  id={fid}
+                  className="input"
+                  value={String(shownUntil)}
+                  onChange={(e) =>
+                    onSet(
+                      "until",
+                      `${String(Number(e.target.value)).padStart(2, "0")}:${String(fromMinute).padStart(2, "0")}`,
+                    )
+                  }
+                >
+                  {reachable.map((h) => (
+                    <option key={h} value={String(h)}>
+                      {`${String(h).padStart(2, "0")}:${String(fromMinute).padStart(2, "0")}`}
+                      {h < fromHour ? ` ${t("editor.nextDay")}` : ""}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field label={t("editor.days")}>
+              {(fid) => (
+                <select
+                  id={fid}
+                  className="input"
+                  value={form.days}
+                  onChange={(e) => onSet("days", e.target.value as ScheduleDays)}
+                >
+                  <option value="1-5">{t("editor.days.weekdays")}</option>
+                  <option value="*">{t("editor.days.all")}</option>
+                </select>
+              )}
+            </Field>
+          </>
+        ) : null}
+      </div>
+      {form.preset === "days" ? (
+        <fieldset className="day-picker" aria-invalid={errors.weekdays ? true : undefined}>
+          <legend className="field-label">{t("editor.days")}</legend>
+          <div className="day-chips">
+            {WEEK.map((d) => {
+              const on = form.weekdays.includes(d);
+              return (
+                <label key={d} className={cx("day-chip", on && "is-on")}>
+                  <input
+                    type="checkbox"
+                    className="day-chip-input"
+                    checked={on}
+                    aria-label={weekdayName(d, t.locale, "long")}
+                    onChange={(e) =>
+                      onSet(
+                        "weekdays",
+                        e.target.checked
+                          ? [...form.weekdays, d].sort((a, b) => a - b)
+                          : form.weekdays.filter((x) => x !== d),
+                      )
+                    }
+                  />
+                  <span aria-hidden="true">{weekdayName(d, t.locale)}</span>
+                </label>
+              );
+            })}
+          </div>
+          {errors.weekdays ? <p className="field-error">{errors.weekdays}</p> : null}
+        </fieldset>
+      ) : null}
+      <Disclosure
+        className="schedule-advanced"
+        summary={t("editor.advanced")}
+        open={advanced || Boolean(errors.cron) || Boolean(errors.timeZone)}
+        onOpenChange={setAdvanced}
+      >
+        <div className="grid2">
+          <Field label={t("editor.timeZone")} error={errors.timeZone ?? null}>
+            {(fid) => (
+              <select
+                id={fid}
+                className="input"
+                value={form.timeZone}
+                onChange={(e) => onSet("timeZone", e.target.value)}
+              >
+                {zones.map((z) => (
+                  <option key={z} value={z}>
+                    {z}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field label={t("editor.cron")} hint={t("editor.cronHint")} error={errors.cron ?? null}>
+            {(fid, d) => (
+              <input
+                id={fid}
+                aria-describedby={d}
+                aria-invalid={errors.cron ? true : undefined}
+                className="input mono"
+                value={form.preset === "custom" ? form.cron : scheduleCron(form)}
+                spellCheck={false}
+                onChange={(e) => onCron(e.target.value)}
+              />
+            )}
+          </Field>
+        </div>
+      </Disclosure>
+    </>
   );
 }
 
@@ -985,7 +1122,7 @@ function SchedulePreviewBox({
           ))}
         </ol>
       ) : (
-        <span className="field-error">{t("editor.previewError")}</span>
+        <p className="field-error preview-error">{t("editor.previewError")}</p>
       )}
     </div>
   );

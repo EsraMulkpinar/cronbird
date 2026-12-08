@@ -20,8 +20,18 @@ describe("automation editor", () => {
     await renderApp();
     await openBlankEditor();
     const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    // A blank automation starts with the few reviewed read tools ticked.
+    const read = screen.getByRole("group", { name: "Tools it can read" });
+    const ticked = within(read)
+      .getAllByRole("checkbox")
+      .filter((b) => (b as HTMLInputElement).checked);
+    expect(ticked.length).toBeGreaterThan(0);
+    expect(save.disabled).toBe(false);
+    for (const box of ticked) await userEvent.click(box);
     expect(save.disabled).toBe(true);
-    expect(screen.getAllByText(/Pick a tool it can read/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Pick at least one tool it can read/).length).toBeGreaterThan(0);
+    // Turning off the schedule (under More options) allows saving without one.
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
     await userEvent.click(screen.getByRole("switch", { name: "Run on its schedule" }));
     expect(save.disabled).toBe(false);
   });
@@ -31,7 +41,7 @@ describe("automation editor", () => {
     const save = vi.spyOn(api.automations, "save");
     await openBlankEditor();
     const read = within(screen.getByRole("group", { name: "Tools it can read" }));
-    await userEvent.click(read.getByText("GitHub · Search pull requests"));
+    expect((read.getByLabelText(/Search pull requests/) as HTMLInputElement).checked).toBe(true);
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(save).not.toHaveBeenCalled();
     expect(await screen.findByText("Some fields need a fix before saving.")).toBeTruthy();
@@ -59,13 +69,67 @@ describe("automation editor", () => {
     await vi.waitFor(() => expect(within(box).getAllByRole("listitem")).toHaveLength(3));
     expect(preview).toHaveBeenLastCalledWith("0 9 * * 1-5", expect.any(String));
 
-    await userEvent.selectOptions(screen.getByLabelText("Repeat"), "custom");
-    const cron = screen.getByLabelText("Cron expression");
+    // Raw cron waits under Advanced; it starts from the schedule chosen above.
+    await userEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    const cron = screen.getByLabelText("Cron expression") as HTMLInputElement;
+    expect(cron.value).toBe("0 9 * * 1-5");
     await userEvent.clear(cron);
     await userEvent.type(cron, "every day");
     await vi.waitFor(() =>
       expect(within(box).getByText(/This schedule is not valid/)).toBeTruthy(),
     );
+    expect((screen.getByLabelText("Repeat") as HTMLSelectElement).value).toBe("custom");
+  });
+
+  it("runs a window past midnight and offers only reachable last runs", async () => {
+    const { api } = await renderApp();
+    const preview = vi.spyOn(api.automations, "previewSchedule");
+    await openBlankEditor();
+    await userEvent.selectOptions(screen.getByLabelText("Repeat"), "hours");
+    await userEvent.selectOptions(screen.getByLabelText("How often"), "2");
+    const first = screen.getByLabelText("First run");
+    await userEvent.clear(first);
+    await userEvent.type(first, "22:00");
+    const last = screen.getByLabelText("Last run") as HTMLSelectElement;
+    const options = [...last.options].map((o) => o.textContent);
+    expect(options).toContain("06:00 (next day)");
+    expect(options).not.toContain("05:00 (next day)");
+    await userEvent.selectOptions(last, "6");
+    await userEvent.selectOptions(screen.getByLabelText("Days"), "*");
+    await vi.waitFor(() =>
+      expect(preview).toHaveBeenLastCalledWith("0 22,0,2,4,6 * * *", expect.any(String)),
+    );
+  });
+
+  it("picks days of the week without cron", async () => {
+    const { api } = await renderApp();
+    const preview = vi.spyOn(api.automations, "previewSchedule");
+    await openBlankEditor();
+    await userEvent.selectOptions(screen.getByLabelText("Repeat"), "days");
+    // Weekdays are ticked; take Tuesday and Thursday off.
+    await userEvent.click(screen.getByRole("checkbox", { name: "Tuesday" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Thursday" }));
+    await vi.waitFor(() =>
+      expect(preview).toHaveBeenLastCalledWith("0 9 * * 1,3,5", expect.any(String)),
+    );
+  });
+
+  it("shows only what a template leaves to decide", async () => {
+    await renderApp();
+    await openTab("Automations");
+    await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    const template = (
+      await screen.findByText("Unanswered mentions", { selector: ".template-name" })
+    ).closest("li") as HTMLElement;
+    await userEvent.click(within(template).getByRole("button", { name: "Use" }));
+    await screen.findByRole("heading", { name: "New automation" });
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Unanswered mentions");
+    // Its instructions, description, AI and limits wait under More options.
+    expect(screen.queryByLabelText("What to look for")).toBeNull();
+    expect(screen.queryByLabelText("Description")).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Run on its schedule" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "More options" }));
+    expect(screen.getByLabelText("What to look for")).toBeTruthy();
   });
 
   it("only offers reviewed tools of the right class", async () => {
@@ -271,7 +335,6 @@ describe("editor guards", () => {
     await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
     await userEvent.click(await screen.findByRole("button", { name: "Create blank" }));
     await screen.findByRole("heading", { name: "New automation" });
-    await userEvent.click(screen.getByRole("switch", { name: "Run on its schedule" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Name")));
     // Fixing the field clears its error.
