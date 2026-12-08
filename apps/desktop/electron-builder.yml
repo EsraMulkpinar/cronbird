@@ -28,6 +28,15 @@ extraResources:
     to: tray
 
 asar: true
+# Hardening: the signed app cannot be turned into a plain Node runtime or
+# debugged from the command line, and only loads its own integrity-checked asar.
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
 # Nothing native to rebuild: storage uses node:sqlite (ADR 0006).
 npmRebuild: false
 nodeGypRebuild: false

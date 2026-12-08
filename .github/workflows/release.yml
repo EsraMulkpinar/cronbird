@@ -86,8 +86,10 @@ jobs:
                 put CSC_KEY_PASSWORD "$MAC_CERTIFICATE_PASSWORD"
                 echo "macOS: signing with the Developer ID certificate"
               else
-                put CSC_IDENTITY_AUTO_DISCOVERY false
-                echo "macOS: no certificate, building unsigned"
+                # Ad-hoc signed: flipping the Electron fuses invalidates the
+                # binary's signature, and Apple silicon refuses to start it.
+                put MAC_ADHOC_SIGN 1
+                echo "macOS: no certificate, ad-hoc signing"
               fi
               if [ -n "$APPLE_API_KEY_P8" ]; then
                 key="$RUNNER_TEMP/AuthKey.p8"
@@ -136,6 +138,9 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           args=(${{ matrix.platform }} --publish always "--config.extraMetadata.version=$version")
+          if [ "${MAC_ADHOC_SIGN:-}" = "1" ]; then
+            args+=("--config.mac.identity=-")
+          fi
           if [ "${AZURE_SIGNING:-}" = "1" ]; then
             args+=(
               "--config.win.azureSignOptions.endpoint=$AZURE_SIGNING_ENDPOINT"
