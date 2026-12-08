@@ -326,17 +326,23 @@ export class Store {
    * send, so a later run's copy is dropped.
    */
   #alreadyHandled(automationId: string, item: InboxItem, action: Action): boolean {
+    // Sent or in flight (outcome known or not), or dismissed by the user on a
+    // regular run. Stale and failed ones are not handled: the user may still
+    // want to send a fresh proposal.
     const rows = this.#all(
-      `SELECT a.json FROM actions a JOIN items i ON i.id = a.item_id
+      `SELECT a.json FROM actions a
+         JOIN items i ON i.id = a.item_id
+         JOIN runs r ON r.id = a.run_id
        WHERE i.automation_id = ? AND i.subject = ? AND i.signature = ?
-         AND (a.state NOT IN ('proposed', 'dismissed')
-              OR EXISTS (SELECT 1 FROM action_log l WHERE l.action_id = a.id AND l.event = 'dismiss'))`,
+         AND (a.state IN ('approved', 'executing', 'done', 'unknown')
+              OR (a.state = 'dismissed' AND r.trigger != 'dry-run'
+                  AND EXISTS (SELECT 1 FROM action_log l WHERE l.action_id = a.id AND l.event = 'dismiss')))`,
       automationId,
       item.subject,
       item.signature,
     );
-    const key = toolRefKey(action.tool);
-    return rows.some((r) => toolRefKey((JSON.parse(String(r.json)) as Action).tool) === key);
+    const key = proposalKey(action);
+    return rows.some((r) => proposalKey(JSON.parse(String(r.json)) as Action) === key);
   }
 
   listRunItems(runId: string): InboxEntry[] {
@@ -353,7 +359,6 @@ export class Store {
     );
   }
 
-  /** Items removed from the inbox but with an action that still needs attention. */
   /** Whether an action of this automation is being sent right now. */
   hasActionInFlight(automationId: string): boolean {
     return (
@@ -365,6 +370,7 @@ export class Store {
     );
   }
 
+  /** Items removed from the inbox but with an action that still needs attention. */
   actionsNeedingAttention(): InboxEntry[] {
     return this.#entries(
       this.#all(
@@ -628,4 +634,14 @@ function toItem(r: Row): InboxItem {
     signature: String(r.signature),
     createdAt: String(r.created_at),
   };
+}
+
+/** What an action targets: its tool and the arguments the user cannot edit. */
+function proposalKey(action: Action): string {
+  const editable = new Set(action.editable);
+  const fixed = Object.keys(action.args)
+    .filter((k) => !editable.has(k))
+    .sort()
+    .map((k) => [k, action.args[k]]);
+  return JSON.stringify([toolRefKey(action.tool), fixed]);
 }

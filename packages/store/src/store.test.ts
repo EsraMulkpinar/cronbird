@@ -166,6 +166,49 @@ describe("actions", () => {
     expect(store.actionLog("act1").map((e) => e.event)).toEqual(["approve"]);
   });
 
+  it("keeps proposing after a stale action, to another target, or after a dry-run dismissal", () => {
+    const actionsOf = (runId: string) =>
+      store.listRunItems(runId).flatMap((e) => e.actions.map((x) => x.state));
+    const to = (runId: string, id: string, channel: string): Action => ({
+      ...proposal(runId, `${runId}-s`, id),
+      args: { channel, text: "hi" },
+    });
+    // A stale action does not count as handled.
+    startRun("r1");
+    const stale: Action = { ...to("r1", "a-1", "A"), state: "stale" };
+    store.saveRunItems("r1", "a1", [accepted("r1", "s", "s1", [stale])], false);
+    startRun("r2");
+    store.saveRunItems("r2", "a1", [accepted("r2", "s", "s1", [to("r2", "a-2", "A")])], false);
+    expect(actionsOf("r2")).toEqual(["proposed"]);
+    // Sending to channel A does not hide a proposal for channel B.
+    startRun("r3");
+    const sent: Action = { ...to("r3", "a-3", "A"), state: "done" };
+    store.saveRunItems(
+      "r3",
+      "a1",
+      [accepted("r3", "s", "s1", [sent, to("r3", "a-3b", "B")])],
+      false,
+    );
+    expect(actionsOf("r3")).toEqual(["done", "proposed"]);
+    startRun("r4");
+    store.saveRunItems(
+      "r4",
+      "a1",
+      [accepted("r4", "s", "s1", [to("r4", "a-4", "A"), to("r4", "a-4b", "B")])],
+      false,
+    );
+    expect(actionsOf("r4")).toEqual(["proposed"]);
+    // Dismissing a dry run's proposal does not hide the regular run's.
+    startRun("r5", "a1", "dry-run");
+    store.saveRunItems("r5", "a1", [accepted("r5", "s", "s9", [to("r5", "a-5", "C")])], true);
+    const dismissed = transition(store.getAction("a-5") as Action, { type: "dismiss" });
+    if (!dismissed.ok) throw new Error(dismissed.reason);
+    store.updateAction(dismissed.action, "proposed", "dismiss");
+    startRun("r6");
+    store.saveRunItems("r6", "a1", [accepted("r6", "s", "s9", [to("r6", "a-6", "C")])], false);
+    expect(actionsOf("r6")).toEqual(["proposed"]);
+  });
+
   it("knows when an automation has an action being sent", () => {
     startRun("r1");
     const executing: Action = { ...proposal("r1", "r1-s"), state: "executing" };
