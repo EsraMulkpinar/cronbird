@@ -141,6 +141,113 @@ describe("tool classification", () => {
   });
 });
 
+describe("integration edit", () => {
+  async function openEdit() {
+    await openTab("Integrations");
+    await userEvent.click(await screen.findByRole("button", { name: /GitHub/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    await screen.findByRole("heading", { name: "Edit GitHub" });
+  }
+
+  it("prefills the form and saves an update without isNew", async () => {
+    const { api } = await renderApp();
+    const save = vi.spyOn(api.integrations, "save");
+    await openEdit();
+    const id = screen.getByLabelText("Short id") as HTMLInputElement;
+    expect(id.value).toBe("github");
+    expect(id.readOnly).toBe(true);
+    expect((screen.getByLabelText("Command") as HTMLInputElement).value).toBe("npx");
+    expect((screen.getByLabelText("Name of variable 1") as HTMLInputElement).value).toBe(
+      "GITHUB_TOKEN",
+    );
+    const name = screen.getByLabelText("Name");
+    await userEvent.clear(name);
+    await userEvent.type(name, "GitHub work");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(save).toHaveBeenCalled());
+    const input = save.mock.calls[0]?.[0];
+    expect(input).toMatchObject({
+      id: "github",
+      name: "GitHub work",
+      transport: { type: "stdio", command: "npx", secretEnv: { GITHUB_TOKEN: "" } },
+    });
+    expect(input).not.toHaveProperty("isNew");
+    expect(await screen.findByRole("heading", { name: "GitHub work" })).toBeTruthy();
+  });
+
+  it("asks for secrets again when the server changes", async () => {
+    await renderApp();
+    await openEdit();
+    const command = screen.getByLabelText("Command");
+    await userEvent.clear(command);
+    await userEvent.type(command, "github-mcp");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(
+      await screen.findByText("The server changed, so enter the value of GITHUB_TOKEN again."),
+    ).toBeTruthy();
+  });
+});
+
+describe("editor guards", () => {
+  it("focuses the first invalid field on Save", async () => {
+    await renderApp();
+    await openTab("Automations");
+    await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Create blank" }));
+    await screen.findByRole("heading", { name: "New automation" });
+    await userEvent.click(screen.getByRole("switch", { name: "Run on its schedule" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Name")));
+    // Fixing the field clears its error.
+    await userEvent.type(screen.getByLabelText("Name"), "Mine");
+    expect(screen.queryByText("Give the automation a name.")).toBeNull();
+  });
+
+  it("asks before leaving with unsaved changes", async () => {
+    await renderApp();
+    await openTab("Automations");
+    await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Create blank" }));
+    await screen.findByRole("heading", { name: "New automation" });
+    await userEvent.type(screen.getByLabelText("Name"), "Draft");
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByText("You have unsaved changes.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Draft");
+    await userEvent.click(screen.getByRole("tab", { name: /^Inbox/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Leave without saving" }));
+    expect(await screen.findByRole("heading", { name: "Inbox" })).toBeTruthy();
+  });
+
+  it("goes back with Escape", async () => {
+    await renderApp();
+    await openTab("Integrations");
+    await userEvent.click(await screen.findByRole("button", { name: /GitHub/ }));
+    await screen.findByRole("heading", { name: "GitHub" });
+    await userEvent.keyboard("{Escape}");
+    const heading = await screen.findByRole("heading", { name: "Integrations" });
+    expect(document.activeElement).toBe(heading);
+  });
+});
+
+describe("run screen", () => {
+  it("names the automation and sums up repeated notes", async () => {
+    await renderApp();
+    await openTab("Runs");
+    const row = (await screen.findAllByRole("button", { name: /My pull requests/ }))[0];
+    if (!row) throw new Error("no run row");
+    await userEvent.click(row);
+    expect(await screen.findByRole("heading", { name: "Run of My pull requests" })).toBeTruthy();
+    const notes = await screen.findByRole("note", { name: "Notes from this run" });
+    expect(
+      within(notes).getByText("6 links were dropped because their host is not allowed."),
+    ).toBeTruthy();
+    expect(within(notes).queryByText(/ci\.example\.org\/build\/1$/)).toBeNull();
+    await userEvent.click(within(notes).getByRole("button", { name: "Show details" }));
+    expect(within(notes).getByText(/ci\.example\.org\/build\/1$/)).toBeTruthy();
+  });
+});
+
 describe("settings", () => {
   it("switches the language without a reload", async () => {
     const { api } = await renderApp();
@@ -193,7 +300,8 @@ describe("onboarding", () => {
 
     const template = (await screen.findByText("Morning summary")).closest("li") as HTMLElement;
     await userEvent.click(within(template).getByRole("button", { name: "Use" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+    // Save sits in the onboarding footer, next to Back.
+    await userEvent.click(await screen.findByRole("button", { name: "Save and continue" }));
 
     await userEvent.click(await screen.findByRole("button", { name: "Start dry run" }));
     expect(await screen.findByText("Dry run: nothing was added to the inbox.")).toBeTruthy();
@@ -202,6 +310,29 @@ describe("onboarding", () => {
     await userEvent.click(screen.getByRole("button", { name: "Finish" }));
     expect(update).toHaveBeenCalledWith({ onboardingDone: true });
     expect(await screen.findByRole("tablist")).toBeTruthy();
+  });
+
+  it("edits the integration it just added when going back", async () => {
+    const { api } = await renderApp({ onboardingDone: false });
+    const save = vi.spyOn(api.integrations, "save");
+    const next = () =>
+      userEvent.click(screen.getByRole("button", { name: /^(Next|Get started)$/ }));
+    await next();
+    await screen.findByText("Claude Code CLI");
+    await next();
+    await userEvent.type(screen.getByLabelText("Name"), "Sohbet Çatı");
+    expect((screen.getByLabelText("Short id") as HTMLInputElement).value).toBe("sohbet-cati");
+    await userEvent.type(screen.getByLabelText("Command"), "chat-mcp");
+    await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
+    await screen.findByRole("heading", { name: "Decide what each tool may do" });
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(((await screen.findByLabelText("Name")) as HTMLInputElement).value).toBe("Sohbet Çatı");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[1]?.[0]).not.toHaveProperty("isNew");
+    expect(
+      await screen.findByRole("heading", { name: "Decide what each tool may do" }),
+    ).toBeTruthy();
   });
 
   it("can be skipped", async () => {

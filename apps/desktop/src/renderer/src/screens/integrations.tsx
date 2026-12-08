@@ -1,7 +1,7 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { IntegrationInput, IntegrationView, ToolClass } from "../../../shared/api.js";
 import { api, useMutation, useQuery } from "../data.js";
-import { cx, isHostPattern, isSlug } from "../format.js";
+import { cx, isHostPattern, isSlug, slugFromName } from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
@@ -20,7 +20,8 @@ import {
   Section,
 } from "../ui/ui.js";
 
-type Tool = IntegrationView["integration"]["tools"][number];
+type Integration = IntegrationView["integration"];
+type Tool = Integration["tools"][number];
 
 const needsReview = (tool: Tool) => tool.reviewedHash !== tool.hash;
 
@@ -63,7 +64,7 @@ export function IntegrationsScreen() {
                 >
                   <span className="row-title">{view.integration.name}</span>
                   <span className="row-sub">
-                    <span className="row-source mono">{transportSummary(view)}</span>
+                    <span className="row-source is-command mono">{transportSummary(view)}</span>
                     {view.usedBy.length > 0 ? (
                       <span className="row-line">
                         {t("integrations.usedBy", { names: view.usedBy.join(", ") })}
@@ -103,11 +104,24 @@ export function IntegrationScreen({ id }: { readonly id: string }) {
   return (
     <Page
       title={view?.integration.name ?? id}
-      sub={view ? <span className="mono">{transportSummary(view)}</span> : undefined}
+      sub={
+        view ? (
+          <span className="mono" title={transportSummary(view)}>
+            {transportSummary(view)}
+          </span>
+        ) : undefined
+      }
       onBack={nav.pop}
       actions={
         view ? (
           <>
+            <Button
+              variant="ghost"
+              icon="pencil"
+              onClick={() => nav.push({ screen: "integration-edit", id })}
+            >
+              {t("integrations.edit")}
+            </Button>
             <Button
               icon="refresh"
               busy={ops.busy}
@@ -366,37 +380,91 @@ export function IntegrationNewScreen() {
   );
 }
 
+export function IntegrationEditScreen({ id }: { readonly id: string }) {
+  const t = useT();
+  const nav = useNav();
+  const q = useQuery(["integrations"], () => api().integrations.list(), id);
+  const view = q.data?.find((v) => v.integration.id === id);
+  return (
+    <Page
+      title={
+        view ? t("integrations.editTitle", { name: view.integration.name }) : t("integrations.edit")
+      }
+      onBack={nav.pop}
+    >
+      <IntegrationEditor
+        id={id}
+        onSaved={() => {
+          nav.pop();
+          api()
+            .integrations.refresh(id)
+            .catch(() => undefined);
+        }}
+      />
+    </Page>
+  );
+}
+
+/** The form for an integration that already exists, prefilled. Reused by onboarding. */
+export function IntegrationEditor({
+  id,
+  onSaved,
+}: {
+  readonly id: string;
+  readonly onSaved: (id: string) => void;
+}) {
+  const t = useT();
+  // Read once: a live update must not reset what the user is typing.
+  const q = useQuery([], () => api().integrations.list(), id);
+  if (!q.data) return q.error ? <LoadError error={q.error} onRetry={q.reload} /> : <Loading />;
+  const view = q.data.find((v) => v.integration.id === id);
+  if (!view) return <p className="muted">{t("integrations.missing")}</p>;
+  return <IntegrationForm key={id} initial={view.integration} onSaved={onSaved} />;
+}
+
 interface EnvRow {
   readonly key: number;
   name: string;
   value: string;
+  /** A name saved earlier; its value stays in the keychain unless a new one is typed. */
+  readonly stored?: boolean;
 }
 
-/** Add an integration. Reused by onboarding. */
-export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) => void }) {
+const storedRows = (names: readonly string[] | undefined): readonly EnvRow[] =>
+  (names ?? []).map((name, i) => ({ key: i + 1, name, value: "", stored: true }));
+
+/**
+ * Add an integration, or edit one when `initial` is given: the id stays, and
+ * empty secret values keep the stored ones. Reused by onboarding.
+ */
+export function IntegrationForm({
+  onSaved,
+  initial,
+}: {
+  readonly onSaved: (id: string) => void;
+  readonly initial?: Integration;
+}) {
   const t = useT();
   const mutation = useMutation();
-  const [type, setType] = useState<"stdio" | "http">("stdio");
-  const [id, setId] = useState("");
-  const [name, setName] = useState("");
-  const [command, setCommand] = useState("");
-  const [args, setArgs] = useState("");
-  const [url, setUrl] = useState("");
-  const [hosts, setHosts] = useState("");
-  const [env, setEnv] = useState<readonly EnvRow[]>([]);
-  const [headers, setHeaders] = useState<readonly EnvRow[]>([]);
+  const editing = initial !== undefined;
+  const tr0 = initial?.transport;
+  const [type, setType] = useState<"stdio" | "http">(tr0?.type ?? "stdio");
+  const [id, setId] = useState(initial?.id ?? "");
+  const [name, setName] = useState(initial?.name ?? "");
+  const [command, setCommand] = useState(tr0?.type === "stdio" ? tr0.command : "");
+  const [args, setArgs] = useState(tr0?.type === "stdio" ? tr0.args.join("\n") : "");
+  const [url, setUrl] = useState(tr0?.type === "http" ? tr0.url : "");
+  const [hosts, setHosts] = useState(initial?.allowedLinkHosts.join(", ") ?? "");
+  const [env, setEnv] = useState<readonly EnvRow[]>(
+    storedRows(tr0?.type === "stdio" ? tr0.secretEnv : undefined),
+  );
+  const [headers, setHeaders] = useState<readonly EnvRow[]>(
+    storedRows(tr0?.type === "http" ? tr0.secretHeaders : undefined),
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const typeName = useId();
 
-  const slugFromName = (value: string) =>
-    value
-      .toLowerCase()
-      .normalize("NFKD")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 63);
-
-  const submit = async () => {
+  const validate = () => {
     const errs: Record<string, string> = {};
     const finalId = id.trim() || slugFromName(name);
     if (!name.trim()) errs.name = t("form.required");
@@ -417,8 +485,36 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
     const badHeader = headerRows.find((r) => !/^[A-Za-z0-9-]+$/.test(r.name.trim()));
     if (type === "http" && badHeader)
       errs.headers = t("integrationForm.headerInvalid", { name: badHeader.name });
+    return { errs, finalId, hostList, envRows, headerRows };
+  };
+
+  // An error goes away as soon as its field is fixed; new ones wait for Save.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-checks when a field changes
+  useEffect(() => {
+    setErrors((prev) => {
+      const shown = Object.keys(prev);
+      if (shown.length === 0) return prev;
+      const now = validate().errs;
+      const kept = Object.fromEntries(shown.flatMap((k) => (now[k] ? [[k, now[k]]] : [])));
+      return Object.keys(kept).length === shown.length ? prev : kept;
+    });
+  }, [type, id, name, command, url, hosts, env, headers]);
+
+  const submit = async () => {
+    const { errs, finalId, hostList, envRows, headerRows } = validate();
     setErrors(errs);
-    if (Object.keys(errs).length > 0) return;
+    if (Object.keys(errs).length > 0) {
+      // Bring the first problem into view (the form can be taller than the window).
+      requestAnimationFrame(() => {
+        const field = document.querySelector<HTMLElement>(
+          ".integration-form .field-error",
+        )?.parentElement;
+        const control = field?.querySelector<HTMLElement>("input, textarea, select");
+        control?.focus();
+        field?.scrollIntoView({ block: "center" });
+      });
+      return;
+    }
 
     const input: IntegrationInput = {
       id: finalId,
@@ -440,7 +536,8 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
               secretHeaders: Object.fromEntries(headerRows.map((r) => [r.name.trim(), r.value])),
             },
       allowedLinkHosts: hostList,
-      isNew: true,
+      // Editing replaces the integration with this id; adding must not.
+      ...(editing ? {} : { isNew: true }),
     };
     const result = await mutation.run(() => api().integrations.save(input));
     if (!result) return;
@@ -463,6 +560,7 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
             <input
               id={fid}
               aria-describedby={d}
+              aria-invalid={errors.name ? true : undefined}
               className="input"
               value={name}
               placeholder="GitHub"
@@ -472,16 +570,18 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
         </Field>
         <Field
           label={t("integrationForm.id")}
-          hint={t("integrationForm.idHint")}
+          hint={editing ? t("integrationForm.idFixed") : t("integrationForm.idHint")}
           error={errors.id ?? null}
         >
           {(fid, d) => (
             <input
               id={fid}
               aria-describedby={d}
+              aria-invalid={errors.id ? true : undefined}
               className="input mono"
               value={id || slugFromName(name)}
               placeholder="github"
+              readOnly={editing}
               onChange={(e) => setId(e.target.value)}
             />
           )}
@@ -523,6 +623,7 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
               <input
                 id={fid}
                 aria-describedby={d}
+                aria-invalid={errors.command ? true : undefined}
                 className="input mono"
                 value={command}
                 placeholder="npx"
@@ -546,7 +647,10 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
           </Field>
           <fieldset className="env-list">
             <legend>{t("integrationForm.secrets")}</legend>
-            <p className="hint">{t("integrationForm.secretsHint")}</p>
+            <p className="hint">
+              {t("integrationForm.secretsHint")}
+              {editing ? ` ${t("integrationForm.secretsKeepHint")}` : ""}
+            </p>
             {env.map((row, i) => (
               <div key={row.key} className="env-row">
                 <input
@@ -554,6 +658,7 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
                   aria-label={t("integrationForm.envName", { n: i + 1 })}
                   placeholder="API_TOKEN"
                   value={row.name}
+                  readOnly={row.stored}
                   spellCheck={false}
                   onChange={(e) =>
                     setEnv(env.map((r) => (r.key === row.key ? { ...r, name: e.target.value } : r)))
@@ -564,6 +669,7 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
                   type="password"
                   autoComplete="off"
                   aria-label={t("integrationForm.envValue", { n: i + 1 })}
+                  placeholder={row.stored ? t("integrationForm.secretKept") : undefined}
                   value={row.value}
                   onChange={(e) =>
                     setEnv(
@@ -603,6 +709,7 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
               <input
                 id={fid}
                 aria-describedby={d}
+                aria-invalid={errors.url ? true : undefined}
                 className="input mono"
                 value={url}
                 placeholder="https://mcp.example.com/mcp"
@@ -613,7 +720,10 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
           </Field>
           <fieldset className="env-list">
             <legend>{t("integrationForm.headers")}</legend>
-            <p className="hint">{t("integrationForm.headersHint")}</p>
+            <p className="hint">
+              {t("integrationForm.headersHint")}
+              {editing ? ` ${t("integrationForm.secretsKeepHint")}` : ""}
+            </p>
             {headers.map((row, i) => (
               <div key={row.key} className="env-row">
                 <input
@@ -621,6 +731,7 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
                   aria-label={t("integrationForm.headerName", { n: i + 1 })}
                   placeholder="Authorization"
                   value={row.name}
+                  readOnly={row.stored}
                   spellCheck={false}
                   onChange={(e) =>
                     setHeaders(
@@ -633,6 +744,7 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
                   type="password"
                   autoComplete="off"
                   aria-label={t("integrationForm.headerValue", { n: i + 1 })}
+                  placeholder={row.stored ? t("integrationForm.secretKept") : undefined}
                   value={row.value}
                   onChange={(e) =>
                     setHeaders(
@@ -668,6 +780,7 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
           <input
             id={fid}
             aria-describedby={d}
+            aria-invalid={errors.hosts ? true : undefined}
             className="input mono"
             value={hosts}
             placeholder="github.com, *.example.com"
@@ -681,7 +794,7 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
       <div className="form-footer">
         <button type="submit" className="btn btn-primary" disabled={mutation.busy}>
           {mutation.busy ? <span className="spinner" aria-hidden="true" /> : null}
-          {t("integrationForm.save")}
+          {editing ? t("integrationForm.saveChanges") : t("integrationForm.save")}
         </button>
       </div>
     </form>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { TemplateView } from "../../../shared/api.js";
 import { api, useMutation, useQuery } from "../data.js";
 import type { MessageKey } from "../i18n.js";
@@ -7,7 +7,7 @@ import { Icon } from "../ui/icons.js";
 import { Button, ErrorText, LoadError, Loading } from "../ui/ui.js";
 import { TemplatePicker } from "./automations.js";
 import { AutomationEditor } from "./editor.js";
-import { IntegrationForm, ToolTable } from "./integrations.js";
+import { IntegrationEditor, IntegrationForm, ToolTable } from "./integrations.js";
 import { RunDetail } from "./runs.js";
 import { ProviderList } from "./settings.js";
 
@@ -28,6 +28,7 @@ export function Onboarding({ onClose }: { readonly onClose: () => void }) {
   const [automationId, setAutomationId] = useState<string | null>(null);
   const finish = useMutation();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const editorFormId = useId();
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: focus moves when the step changes
   useEffect(() => {
@@ -42,6 +43,13 @@ export function Onboarding({ onClose }: { readonly onClose: () => void }) {
     if (ok) onClose();
   };
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
+  const onIntegrationSaved = (id: string) => {
+    setIntegrationId(id);
+    api()
+      .integrations.refresh(id)
+      .catch(() => undefined);
+    next();
+  };
   const back = () => setStep((s) => Math.max(s - 1, 0));
   const title = STEPS[step] ?? "onboarding.step.welcome";
 
@@ -67,83 +75,83 @@ export function Onboarding({ onClose }: { readonly onClose: () => void }) {
           </li>
         ))}
       </ol>
-      <main className="onboarding-body">
-        <p className="muted">{t("onboarding.stepOf", { n: step + 1, total: STEPS.length })}</p>
-        <h2 ref={headingRef} tabIndex={-1}>
-          {t(title)}
-        </h2>
+      <main className="onboarding-scroll">
+        <div className="onboarding-body">
+          <p className="muted">{t("onboarding.stepOf", { n: step + 1, total: STEPS.length })}</p>
+          <h2 ref={headingRef} tabIndex={-1}>
+            {t(title)}
+          </h2>
 
-        {step === 0 ? (
-          <div className="welcome">
-            <p>{t("onboarding.welcome.body")}</p>
-            <ul className="promises">
-              <li>
-                <Icon name="check" />
-                {t("onboarding.promise.click")}
-              </li>
-              <li>
-                <Icon name="check" />
-                {t("onboarding.promise.noData")}
-              </li>
-              <li>
-                <Icon name="check" />
-                {t("onboarding.promise.byo")}
-              </li>
-            </ul>
-          </div>
-        ) : null}
-
-        {step === 1 ? (
-          <div>
-            <p>{t("onboarding.provider.body")}</p>
-            <ProviderList />
-          </div>
-        ) : null}
-
-        {step === 2 ? (
-          <div>
-            <p>{t("onboarding.integration.body")}</p>
-            <IntegrationForm
-              onSaved={(id) => {
-                setIntegrationId(id);
-                api()
-                  .integrations.refresh(id)
-                  .catch(() => undefined);
-                next();
-              }}
-            />
-          </div>
-        ) : null}
-
-        {step === 3 ? <ToolsStep integrationId={integrationId} onBack={back} /> : null}
-
-        {step === 4 ? (
-          template === null ? (
-            <div>
-              <p>{t("onboarding.template.body")}</p>
-              <TemplatePicker onPick={setTemplate} onBlank={() => setTemplate("blank")} />
+          {step === 0 ? (
+            <div className="welcome">
+              <p>{t("onboarding.welcome.body")}</p>
+              <ul className="promises">
+                <li>
+                  <Icon name="check" />
+                  {t("onboarding.promise.click")}
+                </li>
+                <li>
+                  <Icon name="check" />
+                  {t("onboarding.promise.noData")}
+                </li>
+                <li>
+                  <Icon name="check" />
+                  {t("onboarding.promise.byo")}
+                </li>
+              </ul>
             </div>
-          ) : (
+          ) : null}
+
+          {step === 1 ? (
             <div>
-              <Button small variant="ghost" icon="back" onClick={() => setTemplate(null)}>
-                {t("onboarding.template.other")}
-              </Button>
-              <AutomationEditor
-                // Back from the dry run and saving again updates the same automation.
-                id={automationId ?? undefined}
-                template={template === "blank" ? undefined : template}
-                onSaved={(id) => {
-                  setAutomationId(id);
-                  next();
-                }}
-              />
+              <p>{t("onboarding.provider.body")}</p>
+              <ProviderList />
             </div>
-          )
-        ) : null}
+          ) : null}
 
-        {step === 5 ? <DryRunStep automationId={automationId} /> : null}
+          {step === 2 ? (
+            <div>
+              <p>{t("onboarding.integration.body")}</p>
+              {integrationId ? (
+                // Back from the tools step: edit the integration just added.
+                <IntegrationEditor id={integrationId} onSaved={onIntegrationSaved} />
+              ) : (
+                <IntegrationForm onSaved={onIntegrationSaved} />
+              )}
+            </div>
+          ) : null}
 
-        <ErrorText error={finish.error} />
+          {step === 3 ? <ToolsStep integrationId={integrationId} onBack={back} /> : null}
+
+          {step === 4 ? (
+            template === null ? (
+              <div>
+                <p>{t("onboarding.template.body")}</p>
+                <TemplatePicker onPick={setTemplate} onBlank={() => setTemplate("blank")} />
+              </div>
+            ) : (
+              <div>
+                <Button small variant="ghost" icon="back" onClick={() => setTemplate(null)}>
+                  {t("onboarding.template.other")}
+                </Button>
+                <AutomationEditor
+                  // Back from the dry run and saving again updates the same automation.
+                  id={automationId ?? undefined}
+                  template={template === "blank" ? undefined : template}
+                  formId={editorFormId}
+                  onSaved={(id) => {
+                    setAutomationId(id);
+                    next();
+                  }}
+                />
+              </div>
+            )
+          ) : null}
+
+          {step === 5 ? <DryRunStep automationId={automationId} /> : null}
+
+          <ErrorText error={finish.error} />
+        </div>
       </main>
       <footer className="onboarding-foot">
         {step > 0 ? (
@@ -157,6 +165,11 @@ export function Onboarding({ onClose }: { readonly onClose: () => void }) {
           <Button variant="primary" icon="check" busy={finish.busy} onClick={done}>
             {t("onboarding.finish")}
           </Button>
+        ) : step === 4 && template !== null ? (
+          <button type="submit" form={editorFormId} className="btn btn-primary">
+            <Icon name="check" />
+            {t("editor.saveContinue")}
+          </button>
         ) : step === 2 || step === 4 ? (
           <Button onClick={next}>{t("onboarding.skipStep")}</Button>
         ) : (

@@ -10,6 +10,7 @@ import { EditorScreen } from "./screens/editor.js";
 import { HandoffScreen } from "./screens/handoff.js";
 import { InboxScreen } from "./screens/inbox.js";
 import {
+  IntegrationEditScreen,
   IntegrationNewScreen,
   IntegrationScreen,
   IntegrationsScreen,
@@ -213,5 +214,7 @@ function RouteView({ route }: { readonly route: Route }) {
       return <IntegrationScreen id={route.id} />;
     case "integration-new":
       return <IntegrationNewScreen />;
+    case "integration-edit":
+      return <IntegrationEditScreen id={route.id} />;
   }
 }

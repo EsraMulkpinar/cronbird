@@ -279,6 +279,14 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     toolCallCount: 2,
     costUsd: 0.041,
     note: "Three open pull requests have something new.",
+    warnings: [
+      ...Array.from(
+        { length: 6 },
+        (_, i) =>
+          `item ${i + 1} (github:acme/webhooks#${480 + i}): link to a host that is not allowed was dropped: https://ci.example.org/build/${i + 1}`,
+      ),
+      "item 3 (github:acme/webhooks#482): duplicate subject, dropped",
+    ],
     logTail: "[gateway] 2 read calls\n[runner] submit_items: 3 items\n[runner] exit 0",
   });
   const r2 = addRun({
@@ -534,7 +542,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       needs: ["GitHub"],
       prompt:
         "Look at my open pull requests. Report new review comments and failing checks. Draft replies.",
-      schedule: { cron: "0 * * * 1-5", timeZone: "", catchUpMinutes: 60 },
+      // The built-in templates' schedules, so the editor shows them as presets.
+      schedule: { cron: "0 9-17/2 * * 1-5", timeZone: "", catchUpMinutes: 60 },
       suggestedReadTools: ["search_pull_requests", "list_review_comments"],
       suggestedActionTools: ["create_issue_comment"],
     },
@@ -545,7 +554,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       needs: ["Chat"],
       prompt:
         "Find mentions of me from the last day that I have not answered. Draft a short reply.",
-      schedule: { cron: "30 9 * * 1-5", timeZone: "", catchUpMinutes: 120 },
+      schedule: { cron: "0 9-18 * * 1-5", timeZone: "", catchUpMinutes: 120 },
       suggestedReadTools: ["search_mentions", "get_thread"],
       suggestedActionTools: ["post_reply"],
     },
@@ -896,22 +905,44 @@ export function createMockApi(options: MockOptions = {}): MockApi {
             error: `An integration with the id "${input.id}" already exists.`,
           } as const);
         }
-        const kept =
-          existing?.integration.transport.type === "http"
-            ? (existing.integration.transport.secretHeaders ?? [])
-            : [];
         const transport =
           input.transport.type === "stdio"
             ? { ...input.transport, secretEnv: Object.keys(input.transport.secretEnv) }
             : {
                 type: "http" as const,
                 url: input.transport.url,
-                secretHeaders: [
-                  ...new Set([...kept, ...Object.keys(input.transport.secretHeaders ?? {})]),
-                ],
+                secretHeaders: Object.keys(input.transport.secretHeaders ?? {}),
               };
         if (existing) {
-          existing.integration = { ...existing.integration, name: input.name, transport };
+          // Like the main process: a different server needs its secrets again
+          // and starts with no reviewed tools.
+          const old = existing.integration.transport;
+          const sameServer =
+            old.type === "http" && transport.type === "http"
+              ? old.url === transport.url
+              : old.type === "stdio" && transport.type === "stdio"
+                ? old.command === transport.command &&
+                  JSON.stringify(old.args) === JSON.stringify(transport.args)
+                : false;
+          const values =
+            input.transport.type === "stdio"
+              ? input.transport.secretEnv
+              : (input.transport.secretHeaders ?? {});
+          const missing = Object.keys(values).filter((n) => values[n] === "");
+          if (!sameServer && missing.length > 0) {
+            return wait({
+              ok: false,
+              error: `The server changed, so enter the value of ${missing.join(", ")} again.`,
+            } as const);
+          }
+          existing.integration = {
+            ...existing.integration,
+            name: input.name,
+            transport,
+            allowedLinkHosts: input.allowedLinkHosts,
+            tools: sameServer ? existing.integration.tools : [],
+          };
+          if (!sameServer) existing.connection = { state: "unknown" };
         } else {
           integrations.push({
             integration: {
