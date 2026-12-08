@@ -21,7 +21,7 @@ describe("automation editor", () => {
     await openBlankEditor();
     const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
-    expect(screen.getAllByText(/Choose at least one read tool/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Choose at least one tool it can read/).length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("switch", { name: "Run on its schedule" }));
     expect(save.disabled).toBe(false);
   });
@@ -30,7 +30,7 @@ describe("automation editor", () => {
     const { api } = await renderApp();
     const save = vi.spyOn(api.automations, "save");
     await openBlankEditor();
-    const read = within(screen.getByRole("group", { name: "Read tools" }));
+    const read = within(screen.getByRole("group", { name: "Tools it can read" }));
     await userEvent.click(read.getByText("GitHub / search_pull_requests"));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(save).not.toHaveBeenCalled();
@@ -69,8 +69,8 @@ describe("automation editor", () => {
   it("only offers reviewed tools of the right class", async () => {
     await renderApp();
     await openBlankEditor();
-    const read = within(screen.getByRole("group", { name: "Read tools" }));
-    const write = within(screen.getByRole("group", { name: "Action tools" }));
+    const read = within(screen.getByRole("group", { name: "Tools it can read" }));
+    const write = within(screen.getByRole("group", { name: "Changes it can suggest" }));
     const box = (scope: typeof read, label: string) =>
       scope.getByText(label).closest("label")?.querySelector("input") as HTMLInputElement;
     expect(box(read, "GitHub / search_pull_requests").disabled).toBe(false);
@@ -112,15 +112,17 @@ describe("tool classification", () => {
     await userEvent.click(await screen.findByRole("button", { name: /GitHub/ }));
 
     const changed = (await screen.findByText("add_labels")).closest("li") as HTMLElement;
-    expect(within(changed).getByText("Changed since you reviewed")).toBeTruthy();
-    await userEvent.click(within(changed).getByRole("button", { name: "Keep as Write" }));
+    expect(within(changed).getByText("Changed since you last checked")).toBeTruthy();
+    await userEvent.click(
+      within(changed).getByRole("button", { name: "Keep: Can change (asks you first)" }),
+    );
     expect(classify).toHaveBeenCalledWith("github", "add_labels", "write");
     await vi.waitFor(() =>
-      expect(within(changed).queryByText("Changed since you reviewed")).toBeNull(),
+      expect(within(changed).queryByText("Changed since you last checked")).toBeNull(),
     );
 
     const merge = screen.getByText("merge_pull_request").closest("li") as HTMLElement;
-    await userEvent.click(within(merge).getByRole("radio", { name: "Read" }));
+    await userEvent.click(within(merge).getByRole("radio", { name: "Can read" }));
     expect(classify).toHaveBeenCalledWith("github", "merge_pull_request", "read");
   });
 
@@ -340,9 +342,11 @@ describe("onboarding", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
 
     const tool = (await screen.findByText("list_items")).closest("li") as HTMLElement;
-    expect(within(tool).getByText("New — choose a class")).toBeTruthy();
-    await userEvent.click(within(tool).getByRole("radio", { name: "Read" }));
-    await vi.waitFor(() => expect(within(tool).queryByText("New — choose a class")).toBeNull());
+    expect(within(tool).getByText("New: choose what the AI may do")).toBeTruthy();
+    await userEvent.click(within(tool).getByRole("radio", { name: "Can read" }));
+    await vi.waitFor(() =>
+      expect(within(tool).queryByText("New: choose what the AI may do")).toBeNull(),
+    );
     await next();
 
     const template = (await screen.findByText("Morning summary")).closest("li") as HTMLElement;

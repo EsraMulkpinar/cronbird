@@ -208,7 +208,7 @@ export function ToolTable({ view }: { readonly view: IntegrationView }) {
   const t = useT();
   const tools = view.integration.tools;
   return (
-    <Section title={t("tools.title")}>
+    <Section title={t("tools.title")} description={t("tools.intro")}>
       <div className="class-legend box-row">
         <p>
           <Chip tone="info">{t("tools.class.read")}</Chip> {t("tools.readMeans")}
@@ -255,7 +255,7 @@ function ToolRow({ integrationId, tool }: { readonly integrationId: string; read
           ) : null}
         </div>
         {tool.description ? <p className="hint pre">{tool.description}</p> : null}
-        <Disclosure summary={t("tools.schema")}>
+        <Disclosure className="tech-details" summary={t("tools.schema")}>
           <pre className="code-box">{JSON.stringify(tool.inputSchema, null, 2)}</pre>
         </Disclosure>
         {review && tool.reviewedHash !== null ? (

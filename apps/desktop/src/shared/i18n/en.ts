@@ -95,9 +95,9 @@ export const en = {
 
   "toolProblem.missing-integration": "belongs to an integration that is no longer connected.",
   "toolProblem.missing-tool": "is no longer offered by its integration.",
-  "toolProblem.needs-review": "changed and needs your review in Integrations.",
-  "toolProblem.not-read": "is not marked read.",
-  "toolProblem.not-write": "is not marked write.",
+  "toolProblem.needs-review": "changed; check it under Integrations.",
+  "toolProblem.not-read": "is not set to “Can read”.",
+  "toolProblem.not-write": "is not set to “Can change”.",
 
   "templates.title": "New automation",
   "templates.use": "Use",
@@ -147,14 +147,14 @@ export const en = {
     "This schedule is not valid. Use five fields: minute, hour, day of month, month, day of week.",
   "editor.tools": "Tools",
   "editor.toolsHint":
-    "Read tools may be called by the agent during a run. Action tools can only be proposed; Cronbird calls them after you approve.",
-  "editor.readTools": "Read tools",
-  "editor.actionTools": "Action tools",
+    "The AI may use the first list to look things up while it checks. It can only suggest the second list; those changes happen after you approve.",
+  "editor.readTools": "Tools it can read",
+  "editor.actionTools": "Changes it can suggest",
   "editor.noTools": "No integrations yet. Connect one under Integrations.",
-  "editor.reason.review": "Changed since you reviewed it",
-  "editor.reason.blocked": "Blocked",
-  "editor.reason.isWrite": "Marked write",
-  "editor.reason.isRead": "Marked read",
+  "editor.reason.review": "Changed since you last checked",
+  "editor.reason.blocked": "Off",
+  "editor.reason.isWrite": "Set to Can change",
+  "editor.reason.isRead": "Set to Can read",
   "editor.reason.missing": "Not available any more",
   "editor.limits": "Limits",
   "editor.field.timeoutSeconds": "Timeout (seconds)",
@@ -211,8 +211,8 @@ export const en = {
   "integrations.empty.body":
     "An integration connects Cronbird to an app you use, such as GitHub. Cronbird can look at it, and you decide what it may change.",
   "integrations.usedBy": "Used by {names}",
-  "integrations.toReview_one": "{n} tool to review",
-  "integrations.toReview_other": "{n} tools to review",
+  "integrations.toReview_one": "{n} tool to check",
+  "integrations.toReview_other": "{n} tools to check",
   "integrations.missing": "This integration no longer exists.",
   "integrations.authorize": "Authorize",
   "integrations.refresh": "Refresh tools",
@@ -254,21 +254,21 @@ export const en = {
   "integrationForm.urlInvalid": "Enter a full http(s) URL.",
   "integrationForm.save": "Save and connect",
 
-  "tools.title": "Tools",
-  "tools.class.read": "Read",
-  "tools.class.write": "Write",
-  "tools.class.blocked": "Blocked",
-  "tools.readMeans": "The agent may call it during a run to look things up.",
+  "tools.title": "What the AI may do with each tool",
+  "tools.class.read": "Can read",
+  "tools.class.write": "Can change (asks you first)",
+  "tools.class.blocked": "Off",
+  "tools.readMeans": "The AI may use it to look things up while it checks.",
   "tools.writeMeans":
-    "The agent can only propose it. Cronbird calls it after you approve, with the values you saw.",
+    "The AI can only suggest it. It happens after you approve, exactly as you saw it.",
   "tools.blockedMeans": "Never used. New and changed tools start here.",
   "tools.none": "No tools yet. Refresh to connect and list them.",
-  "tools.new": "New — choose a class",
-  "tools.changed": "Changed since you reviewed",
-  "tools.reviewHint": "Blocked until you choose a class again.",
-  "tools.keep": "Keep as {cls}",
-  "tools.schema": "Input schema",
-  "tools.classFor": "Class of {tool}",
+  "tools.new": "New: choose what the AI may do",
+  "tools.changed": "Changed since you last checked",
+  "tools.reviewHint": "Off until you choose again.",
+  "tools.keep": "Keep: {cls}",
+  "tools.schema": "Technical details",
+  "tools.classFor": "What the AI may do with {tool}",
 
   "hosts.title": "Sites links may open",
   "hosts.hint": "Links in results from this tool open only when they go to one of these sites.",
@@ -362,7 +362,7 @@ export const en = {
   "onboarding.integration.body":
     "Pick the app Cronbird should check. You can add more later under Integrations, or skip this for now.",
   "onboarding.tools.body":
-    "Every tool starts blocked. Mark the ones the agent may use to look things up as read, and the ones that change things as write.",
+    "These are the tools your app offers. Choose what the AI may do with each one; all of them start Off.",
   "onboarding.tools.none": "No integration connected yet.",
   "onboarding.tools.connecting": "Connecting and listing tools…",
   "onboarding.template.body": "Start from a template; you can change everything before saving.",
@@ -426,14 +426,15 @@ export const en = {
   "schedule.words.everyHours": "Every {n} hours",
   "editor.enabled": "Run on its schedule",
   "editor.enabledHint": "Off keeps the automation but only runs it when you start it.",
-  "editor.needsReadTool": "Choose at least one read tool, or turn off “Run on its schedule”.",
+  "editor.needsReadTool":
+    "Choose at least one tool it can read, or turn off “Run on its schedule”.",
   "editor.error.name": "Give the automation a name.",
   "editor.error.prompt": "Write what the agent should look for.",
   "editor.error.promptLong": "The prompt is too long; keep it under 20,000 characters.",
   "editor.error.timeZone": "Choose a time zone from the list.",
   "editor.error.invalid": "This value is not valid.",
   "editor.error.tools": "One of these tools can't be used. Check it under Integrations.",
-  "editor.error.overlap": "A tool can't be both a read tool and an action tool.",
+  "editor.error.overlap": "A tool can't be in both lists.",
   "editor.error.general": "Cronbird could not save this automation: {detail}",
   "onboarding.tools.error": "Cronbird could not connect to this integration.",
   "update.unavailable":
@@ -526,6 +527,8 @@ export const en = {
     "The program that starts it, as written in the tool's setup guide, e.g. npx or docker.",
   "hosts.formHint":
     "Links in results from this tool open only when they go to one of these sites, e.g. github.com. Separate them with commas.",
+  "tools.intro":
+    "Cronbird only lets the AI read. Anything that changes something waits for your approval.",
 } as const;
 
 export type MessageKey = keyof typeof en;
