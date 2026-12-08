@@ -38,7 +38,13 @@ export function stdioEnv(
   secrets: Readonly<Record<string, string>>,
   source: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> {
+  const given = { ...minimalEnv(source), ...secrets };
+  // Windows names are case-insensitive: a masked SYSTEMROOT would shadow the
+  // SystemRoot we pass on, so names we set are never masked in any case.
+  const set = new Set(Object.keys(given).map((n) => n.toLowerCase()));
   const masked: Record<string, string | undefined> = {};
-  for (const name of Object.keys(getDefaultEnvironment())) masked[name] = undefined;
-  return { ...masked, ...minimalEnv(source), ...secrets } as Record<string, string>;
+  for (const name of Object.keys(getDefaultEnvironment())) {
+    if (!set.has(name.toLowerCase())) masked[name] = undefined;
+  }
+  return { ...masked, ...given } as Record<string, string>;
 }
