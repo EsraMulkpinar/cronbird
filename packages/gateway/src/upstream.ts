@@ -1,0 +1,402 @@
+import { randomBytes } from "node:crypto";
+import type { DiscoveredTool, Integration } from "@cronbird/core";
+import { canonicalJson } from "@cronbird/core";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { type CallToolResult, CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import {
+  isAuthError,
+  isConnectionError,
+  NeedsAuthError,
+  responseErrorIsDefinite,
+  sendFailureIsDefinite,
+} from "./classify.js";
+import { stdioEnv } from "./env.js";
+import { type OAuthStorage, StoredOAuthProvider } from "./oauth.js";
+import { startRedirectServer } from "./redirect-server.js";
+import { errorMessage, resultText } from "./result.js";
+
+export type UpstreamCallOutcome =
+  | { readonly ok: true; readonly result: CallToolResult; readonly text: string }
+  | {
+      readonly ok: false;
+      /** True only when the request certainly did not take effect. */
+      readonly definite: boolean;
+      readonly error: string;
+    };
+
+export type UpstreamStatus =
+  | { readonly state: "unknown" }
+  | { readonly state: "connecting" }
+  | { readonly state: "connected" }
+  | { readonly state: "needs-auth" }
+  | { readonly state: "error"; readonly error: string };
+
+export interface CallOptions {
+  readonly signal?: AbortSignal;
+  readonly timeoutMs: number;
+}
+
+export interface UpstreamPoolOptions {
+  readonly clientInfo: { readonly name: string; readonly version: string };
+  /** Values for a stdio integration's secretEnv names (from the OS keychain). */
+  resolveSecretEnv(
+    integrationId: string,
+    names: readonly string[],
+  ): Promise<Record<string, string>>;
+  /** Persists OAuth client registration and tokens for HTTP integrations. */
+  readonly oauthStorage: OAuthStorage;
+  /** Opens the authorization URL in the user's browser. */
+  openBrowser(url: string): Promise<void>;
+  log?(line: string): void;
+  /** How long connecting (spawn or HTTP handshake) may take. Default 30 s. */
+  readonly connectTimeoutMs?: number;
+}
+
+interface Connection {
+  readonly key: string;
+  readonly client: Client;
+  readonly transport: Transport;
+  /** Send failures by request params object, to tell "never sent" from "sent, then lost". */
+  readonly sendErrors: WeakMap<object, unknown>;
+  closed: boolean;
+}
+
+const DEFAULT_CONNECT_TIMEOUT_MS = 30_000;
+const MAX_TOOL_PAGES = 100;
+
+/**
+ * Cronbird's own MCP client connections to the user's servers. Connects lazily,
+ * reconnects lazily after a connection dropped, and never retries a call.
+ */
+export class UpstreamPool {
+  private readonly connections = new Map<string, Connection>();
+  private readonly pending = new Map<string, Promise<Connection>>();
+  private readonly states = new Map<string, UpstreamStatus>();
+
+  constructor(private readonly options: UpstreamPoolOptions) {}
+
+  async listTools(integration: Integration): Promise<DiscoveredTool[]> {
+    const conn = await this.connect(integration);
+    const tools: DiscoveredTool[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_TOOL_PAGES; page++) {
+      const result = await conn.client
+        .listTools(cursor === undefined ? {} : { cursor })
+        .catch((error: unknown) => {
+          this.afterError(integration.id, conn, error, false);
+          throw error;
+        });
+      for (const tool of result.tools) {
+        tools.push({
+          name: tool.name,
+          description: tool.description ?? "",
+          inputSchema: tool.inputSchema,
+        });
+      }
+      cursor = result.nextCursor;
+      if (cursor === undefined) break;
+    }
+    return tools;
+  }
+
+  /**
+   * Calls a tool once. `definite: false` means the call may have taken effect;
+   * the caller must not send it again on its own.
+   */
+  async callTool(
+    integration: Integration,
+    tool: string,
+    args: Record<string, unknown>,
+    opts: CallOptions,
+  ): Promise<UpstreamCallOutcome> {
+    if (opts.signal?.aborted) return { ok: false, definite: true, error: "cancelled" };
+    let conn: Connection;
+    try {
+      conn = await this.connect(integration, opts.signal);
+    } catch (error) {
+      // Nothing was sent: the connection was never made.
+      return { ok: false, definite: true, error: `could not connect: ${errorMessage(error)}` };
+    }
+    if (opts.signal?.aborted) return { ok: false, definite: true, error: "cancelled" };
+
+    // A fresh object per call, so a failed send can be found again by identity.
+    const params = { name: tool, arguments: args };
+    try {
+      const result = await conn.client.request(
+        { method: "tools/call", params },
+        CallToolResultSchema,
+        { timeout: opts.timeoutMs, maxTotalTimeout: opts.timeoutMs, ...signalOption(opts.signal) },
+      );
+      const text = resultText(result);
+      if (result.isError) {
+        return { ok: false, definite: true, error: text || "the tool reported an error" };
+      }
+      return { ok: true, result, text };
+    } catch (error) {
+      const sendError = conn.sendErrors.get(params);
+      this.afterError(integration.id, conn, sendError ?? error, sendError !== undefined);
+      const definite =
+        sendError !== undefined ? sendFailureIsDefinite(sendError) : responseErrorIsDefinite(error);
+      return { ok: false, definite, error: errorMessage(sendError ?? error) };
+    }
+  }
+
+  /**
+   * Interactive OAuth sign-in for an HTTP integration: opens the browser and waits
+   * (at most five minutes) for the redirect to a loopback port. Resolves once
+   * connected.
+   */
+  async authorize(integration: Integration): Promise<void> {
+    const transport = integration.transport;
+    if (transport.type !== "http") throw new Error("only HTTP integrations use OAuth");
+    await this.disconnect(integration.id);
+
+    let stored = await this.options.oauthStorage.load(integration.id);
+    const preferredPort = stored?.redirectUrl ? Number(new URL(stored.redirectUrl).port) : 0;
+    const state = randomBytes(24).toString("base64url");
+    const redirect = await startRedirectServer({ state, preferredPort });
+    try {
+      if (stored && stored.redirectUrl !== redirect.redirectUrl) {
+        // The client was registered with another redirect URL; register again.
+        const { clientInformation: _c, tokens: _t, redirectUrl: _r, ...rest } = stored;
+        stored = rest;
+      }
+      const provider = new StoredOAuthProvider({
+        integrationId: integration.id,
+        clientName: this.options.clientInfo.name,
+        storage: this.options.oauthStorage,
+        initial: stored,
+        interactive: {
+          redirectUrl: redirect.redirectUrl,
+          state,
+          openBrowser: (url) => this.options.openBrowser(url.toString()),
+        },
+      });
+      this.states.set(integration.id, { state: "connecting" });
+      const first = this.httpTransport(transport.url, provider);
+      const client = this.newClient();
+      let needsSignIn = false;
+      try {
+        await client.connect(first);
+      } catch (error) {
+        if (!isAuthError(error)) throw error;
+        needsSignIn = true;
+      } finally {
+        // Background connections never use the interactive provider.
+        await client.close().catch(() => undefined);
+      }
+      if (needsSignIn) {
+        const code = await redirect.code;
+        await first.finishAuth(code);
+        this.log(`${integration.id}: authorized`);
+      }
+      await this.connect(integration);
+    } catch (error) {
+      this.states.set(integration.id, { state: "error", error: errorMessage(error) });
+      throw error;
+    } finally {
+      redirect.close();
+    }
+  }
+
+  status(integrationId: string): UpstreamStatus {
+    return this.states.get(integrationId) ?? { state: "unknown" };
+  }
+
+  async disconnect(integrationId: string): Promise<void> {
+    const conn = this.connections.get(integrationId);
+    this.connections.delete(integrationId);
+    this.states.delete(integrationId);
+    if (conn) {
+      conn.closed = true;
+      await conn.client.close().catch(() => undefined);
+    }
+  }
+
+  async closeAll(): Promise<void> {
+    await Promise.all([...this.connections.keys()].map((id) => this.disconnect(id)));
+  }
+
+  private async connect(integration: Integration, signal?: AbortSignal): Promise<Connection> {
+    const key = canonicalJson(integration.transport);
+    const existing = this.connections.get(integration.id);
+    if (existing && !existing.closed && existing.key === key) return existing;
+    if (existing) await this.disconnect(integration.id);
+
+    let pending = this.pending.get(integration.id);
+    if (!pending) {
+      pending = this.open(integration, key).finally(() => this.pending.delete(integration.id));
+      this.pending.set(integration.id, pending);
+    }
+    if (!signal) return pending;
+    return Promise.race([
+      pending,
+      new Promise<never>((_, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("cancelled")), { once: true });
+      }),
+    ]);
+  }
+
+  private async open(integration: Integration, key: string): Promise<Connection> {
+    this.states.set(integration.id, { state: "connecting" });
+    const client = this.newClient();
+    let transport: Transport;
+    try {
+      transport = await this.createTransport(integration);
+    } catch (error) {
+      this.states.set(integration.id, { state: "error", error: errorMessage(error) });
+      throw error;
+    }
+    const sendErrors = trackSendErrors(transport);
+    const timeoutMs = this.options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        client.connect(transport, { timeout: timeoutMs }),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("timed out connecting")), timeoutMs);
+        }),
+      ]);
+    } catch (error) {
+      await client.close().catch(() => undefined);
+      this.states.set(
+        integration.id,
+        isAuthError(error)
+          ? { state: "needs-auth" }
+          : { state: "error", error: errorMessage(error) },
+      );
+      throw isAuthError(error) && !(error instanceof NeedsAuthError) ? new NeedsAuthError() : error;
+    } finally {
+      clearTimeout(timer);
+    }
+    return this.adopt(integration, client, transport, key, sendErrors);
+  }
+
+  private adopt(
+    integration: Integration,
+    client: Client,
+    transport: Transport,
+    key: string,
+    sendErrors: WeakMap<object, unknown>,
+  ): Connection {
+    const conn: Connection = { key, client, transport, sendErrors, closed: false };
+    client.onclose = () => {
+      if (conn.closed) return;
+      conn.closed = true;
+      if (this.connections.get(integration.id) === conn) {
+        this.connections.delete(integration.id);
+        this.states.set(integration.id, { state: "error", error: "connection closed" });
+      }
+    };
+    this.connections.set(integration.id, conn);
+    this.states.set(integration.id, { state: "connected" });
+    this.log(`${integration.id}: connected`);
+    return conn;
+  }
+
+  /** Drops a connection that a failure showed to be unusable; the next call reconnects. */
+  private afterError(
+    integrationId: string,
+    conn: Connection,
+    error: unknown,
+    sendFailed: boolean,
+  ): void {
+    const auth = isAuthError(error);
+    if (!auth && !sendFailed && !isConnectionError(error)) return;
+    if (this.connections.get(integrationId) === conn) this.connections.delete(integrationId);
+    conn.closed = true;
+    this.states.set(
+      integrationId,
+      auth ? { state: "needs-auth" } : { state: "error", error: errorMessage(error) },
+    );
+    void conn.client.close().catch(() => undefined);
+  }
+
+  private async createTransport(integration: Integration): Promise<Transport> {
+    const t = integration.transport;
+    if (t.type === "stdio") {
+      const resolved =
+        t.secretEnv.length > 0
+          ? await this.options.resolveSecretEnv(integration.id, t.secretEnv)
+          : {};
+      const secrets: Record<string, string> = {};
+      for (const name of t.secretEnv) {
+        const value = resolved[name];
+        if (value === undefined) throw new Error(`missing secret ${name}`);
+        secrets[name] = value;
+      }
+      const transport = new StdioClientTransport({
+        command: t.command,
+        args: [...t.args],
+        env: stdioEnv(secrets),
+        stderr: "pipe",
+      });
+      transport.stderr?.on("data", (chunk: Buffer) => {
+        for (const line of chunk.toString("utf8").split(/\r?\n/)) {
+          if (line.trim() !== "") this.log(`${integration.id} stderr: ${line}`);
+        }
+      });
+      return transport;
+    }
+    const stored = await this.options.oauthStorage.load(integration.id);
+    const provider = new StoredOAuthProvider({
+      integrationId: integration.id,
+      clientName: this.options.clientInfo.name,
+      storage: this.options.oauthStorage,
+      initial: stored,
+    });
+    return this.httpTransport(t.url, provider);
+  }
+
+  private httpTransport(url: string, provider: StoredOAuthProvider): StreamableHTTPClientTransport {
+    return new StreamableHTTPClientTransport(new URL(url), {
+      authProvider: provider,
+      // Do not keep retrying a dropped stream in the background.
+      reconnectionOptions: {
+        maxReconnectionDelay: 30_000,
+        initialReconnectionDelay: 1_000,
+        reconnectionDelayGrowFactor: 1.5,
+        maxRetries: 0,
+      },
+    });
+  }
+
+  private newClient(): Client {
+    return new Client(
+      { name: this.options.clientInfo.name, version: this.options.clientInfo.version },
+      { capabilities: {} },
+    );
+  }
+
+  private log(line: string): void {
+    this.options.log?.(line);
+  }
+}
+
+/**
+ * Wraps `transport.send` to remember which requests failed to send, keyed by
+ * their params object. The SDK rejects the request with the same error either
+ * way; only this tells "never delivered" apart from "delivered, answer lost".
+ */
+function trackSendErrors(transport: Transport): WeakMap<object, unknown> {
+  const errors = new WeakMap<object, unknown>();
+  const send = transport.send.bind(transport);
+  transport.send = async (message, options) => {
+    try {
+      await send(message, options);
+    } catch (error) {
+      if ("method" in message && "id" in message && typeof message.params === "object") {
+        errors.set(message.params, error);
+      }
+      throw error;
+    }
+  };
+  return errors;
+}
+
+function signalOption(signal: AbortSignal | undefined): { signal?: AbortSignal } {
+  return signal ? { signal } : {};
+}

@@ -6,8 +6,14 @@ import type { ToolRef } from "./domain.js";
  *   proposed ─approve─▶ approved ─start─▶ executing ─succeeded─▶ done
  *      │                   │                  ├─failed────▶ failed ─reset─▶ proposed
  *      │                   │                  └─unknown───▶ unknown
- *      │                   └─precondition changed─▶ stale
+ *      │                   ├─precondition changed─▶ stale
+ *      │                   └─precheck-failed─▶ failed
  *      └─dismiss─▶ dismissed   (also from failed and stale)
+ *
+ * `precheck-failed`: the precondition could not be read again (the read tool
+ * errored or the server was unreachable). The write was never sent, so this is
+ * a definite failure the user may retry, not `unknown`; and it is not `stale`,
+ * because nothing is known to have changed.
  *
  * Two rules carry the safety model:
  * - Only the user moves an action out of `proposed`. The agent never does.
@@ -68,6 +74,8 @@ export type ActionEvent =
   | { readonly type: "approve"; readonly at: string; readonly edits?: ToolArgs }
   | { readonly type: "dismiss" }
   | { readonly type: "start"; readonly preconditionSignature?: string }
+  /** The precondition read failed before the write was sent. */
+  | { readonly type: "precheck-failed"; readonly at: string; readonly error: string }
   | { readonly type: "succeeded"; readonly at: string; readonly result: string }
   | { readonly type: "failed"; readonly at: string; readonly error: string }
   | { readonly type: "unknown"; readonly at: string; readonly error: string }
@@ -114,6 +122,10 @@ export function transition(action: Action, event: ActionEvent): TransitionResult
       }
       return to("executing");
     }
+    case "precheck-failed":
+      return from === "approved"
+        ? to("failed", { error: event.error, finishedAt: event.at })
+        : refuse(`cannot fail the precondition check when ${from}`);
     case "succeeded":
       return from === "executing"
         ? to("done", { result: event.result, finishedAt: event.at })
