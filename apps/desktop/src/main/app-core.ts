@@ -533,6 +533,9 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
     },
     remove: async (id) => {
       const integration = this.#requireIntegration(id);
+      // A sign-in still waiting must not store a token after its keys are gone.
+      this.#signIns.get(integration.id)?.abort();
+      this.#devicePolls.delete(integration.id);
       await this.#d.upstream.disconnect(integration.id);
       this.#d.secrets.deletePrefix(secretKeys.integrationPrefix(integration.id));
       this.#d.store.deleteIntegration(integration.id);
@@ -600,6 +603,9 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       }
       const done = pollForToken({ fetch, clientId, code, signal: controller.signal })
         .then(async (token) => {
+          if (controller.signal.aborted || !this.#d.store.getIntegration(integration.id)) {
+            throw new Error("authorization cancelled");
+          }
           // The shape StoredOAuthProvider reads, so the connection sends it as Bearer.
           const stored = {
             clientInformation: { client_id: clientId, token_endpoint_auth_method: "none" },

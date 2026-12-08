@@ -492,6 +492,29 @@ describe("integration sign-in and tool switches", () => {
     });
   });
 
+  it("stores no token when the integration is removed while GitHub waits", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const fetch = deps.github.fetch;
+    deps.github = {
+      ...deps.github,
+      fetch: async (url, init) => {
+        if (!url.endsWith("/device/code")) await gate;
+        return fetch(url, init);
+      },
+    };
+    core = new AppCore(deps);
+    await core.integrations.save(github);
+    await core.integrations.githubDeviceStart("github");
+    await new Promise((r) => setTimeout(r, 20));
+    await core.integrations.remove("github");
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(deps.secrets.get("integration:github:oauth")).toBeNull();
+  });
+
   it("hides the device flow without a client id", async () => {
     deps.github = { ...deps.github, clientId: () => "" };
     core = new AppCore(deps);
