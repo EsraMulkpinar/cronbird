@@ -1,0 +1,283 @@
+/**
+ * The contract between the main process and the window.
+ *
+ * The window is untrusted (it renders text from outside services), so this is
+ * the whole of what it can do. Every method is a request the main process
+ * validates; nothing here hands the window a capability it could misuse, e.g.
+ * there is no "call tool" method: approving an action goes through the
+ * approval state machine in the main process.
+ */
+import type {
+  Action,
+  ActionLogEntry,
+  Automation,
+  InboxItem,
+  Integration,
+  ProviderKind,
+  ProviderStatus,
+  RunLimits,
+  RunTrigger,
+  Schedule,
+  ToolCall,
+  ToolClass,
+  ToolProblem,
+  ToolRef,
+  UndoEntry,
+} from "@cronbird/core/types";
+
+export type { Action, Automation, InboxItem, Integration, ProviderKind, ToolClass, UndoEntry };
+
+export type Topic =
+  | "inbox"
+  | "automations"
+  | "runs"
+  | "integrations"
+  | "providers"
+  | "settings"
+  | "undo";
+
+export interface RunSummary {
+  readonly id: string;
+  readonly automationId: string;
+  readonly trigger: RunTrigger;
+  readonly status: "running" | "succeeded" | "failed" | "cancelled";
+  readonly provider: ProviderKind;
+  readonly startedAt: string;
+  readonly finishedAt?: string;
+  readonly error?: string;
+  readonly itemCount: number;
+  readonly toolCallCount: number;
+  readonly costUsd?: number;
+}
+
+export interface RunView extends RunSummary {
+  readonly warnings: readonly string[];
+  readonly note: string;
+  readonly logTail: string;
+  readonly calls: readonly ToolCall[];
+  readonly items: readonly InboxEntryView[];
+}
+
+export interface InboxEntryView {
+  readonly item: InboxItem;
+  readonly automationName: string;
+  readonly actions: readonly Action[];
+  readonly seen: boolean;
+}
+
+export interface InboxView {
+  readonly entries: readonly InboxEntryView[];
+  /** Actions on items no longer in the inbox that still need a look (failed, unknown...). */
+  readonly attention: readonly InboxEntryView[];
+  /** Automations whose latest run failed, for the header. */
+  readonly failing: readonly {
+    readonly automationId: string;
+    readonly name: string;
+    readonly error: string;
+  }[];
+  /** Undo entries that are due. */
+  readonly undoDue: readonly UndoEntry[];
+}
+
+export interface AutomationView {
+  readonly automation: Automation | null;
+  readonly id: string;
+  /** File problems; the automation cannot run while there are any. */
+  readonly fileErrors: readonly string[];
+  readonly toolProblems: readonly ToolProblem[];
+  readonly lastRun: RunSummary | null;
+  readonly running: boolean;
+  readonly nextDueAt: string | null;
+  readonly filePath: string;
+}
+
+/** What the editor sends. The main process validates it as it would a file. */
+export interface AutomationInput {
+  readonly name: string;
+  readonly description: string;
+  readonly enabled: boolean;
+  readonly provider: ProviderKind;
+  readonly model: string;
+  readonly schedule: Schedule;
+  readonly readTools: readonly ToolRef[];
+  readonly actionTools: readonly ToolRef[];
+  readonly limits: RunLimits;
+  readonly language: string;
+  readonly prompt: string;
+}
+
+export type SaveResult =
+  | { readonly ok: true; readonly id: string }
+  | { readonly ok: false; readonly errors: readonly string[] };
+
+export interface SchedulePreview {
+  readonly ok: boolean;
+  readonly error?: string;
+  /** ISO times of the next few runs. */
+  readonly next: readonly string[];
+}
+
+export interface IntegrationInput {
+  readonly id: string;
+  readonly name: string;
+  readonly transport:
+    | {
+        readonly type: "stdio";
+        readonly command: string;
+        readonly args: readonly string[];
+        /** Values go to the keychain; only names are stored with the integration. */
+        readonly secretEnv: Readonly<Record<string, string>>;
+      }
+    | { readonly type: "http"; readonly url: string };
+  readonly allowedLinkHosts: readonly string[];
+}
+
+export type ConnectionState =
+  | { readonly state: "connected"; readonly toolCount: number }
+  | { readonly state: "needs-auth" }
+  | { readonly state: "error"; readonly error: string }
+  | { readonly state: "unknown" };
+
+export interface IntegrationView {
+  readonly integration: Integration;
+  readonly connection: ConnectionState;
+  /** Automations that use this integration. */
+  readonly usedBy: readonly string[];
+}
+
+export interface ProviderInfo {
+  readonly kind: ProviderKind;
+  readonly status: ProviderStatus;
+  /** For openai-api: whether a key is stored. Never the key itself. */
+  readonly hasKey?: boolean;
+}
+
+export interface TemplateView {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  /** Kinds of integrations the template expects, e.g. "GitHub", "Slack". */
+  readonly needs: readonly string[];
+  readonly prompt: string;
+  readonly schedule: Schedule;
+  /** Tool names the template suggests; the user maps them to their integrations. */
+  readonly suggestedReadTools: readonly string[];
+  readonly suggestedActionTools: readonly string[];
+}
+
+export type Language = "system" | "en" | "tr";
+
+export interface Settings {
+  readonly language: Language;
+  /** Check GitHub Releases for updates. The only request Cronbird makes on its own. */
+  readonly updateChecks: boolean;
+  readonly launchAtLogin: boolean;
+  readonly notifications: boolean;
+  readonly defaultProvider: ProviderKind;
+  readonly defaultTimeZone: string;
+  readonly onboardingDone: boolean;
+  /** Pause all schedules (manual runs still work). */
+  readonly paused: boolean;
+}
+
+export interface UpdateState {
+  readonly state: "idle" | "checking" | "available" | "downloaded" | "none" | "error" | "disabled";
+  readonly version?: string;
+  readonly error?: string;
+}
+
+export interface AppInfo {
+  readonly version: string;
+  readonly platform: string;
+  readonly automationsDir: string;
+  readonly dataDir: string;
+}
+
+export interface CronbirdApi {
+  /** Called when data behind a topic changed; the window re-fetches. Returns an unsubscribe. */
+  onChange(listener: (topic: Topic) => void): () => void;
+
+  inbox: {
+    get(): Promise<InboxView>;
+    markSeen(subject: string, signature: string): Promise<void>;
+    unmarkSeen(subject: string): Promise<void>;
+  };
+
+  actions: {
+    /** Approves with the given edits and executes. Resolves with the action's final state. */
+    approve(actionId: string, edits: Readonly<Record<string, unknown>>): Promise<Action>;
+    dismiss(actionId: string): Promise<Action>;
+    /** Only for `failed` actions: back to proposed. */
+    retry(actionId: string): Promise<Action>;
+    log(actionId: string): Promise<readonly ActionLogEntry[]>;
+  };
+
+  automations: {
+    list(): Promise<readonly AutomationView[]>;
+    get(id: string): Promise<AutomationView | null>;
+    /** Creates (no id) or updates (id given; renaming keeps the id). */
+    save(input: AutomationInput, id?: string): Promise<SaveResult>;
+    remove(id: string): Promise<void>;
+    setEnabled(id: string, enabled: boolean): Promise<void>;
+    runNow(id: string): Promise<{ readonly runId: string } | { readonly error: string }>;
+    /** Runs without touching the inbox; the result is a run with trigger "dry-run". */
+    dryRun(id: string): Promise<{ readonly runId: string } | { readonly error: string }>;
+    cancelRun(runId: string): Promise<void>;
+    previewSchedule(cron: string, timeZone: string): Promise<SchedulePreview>;
+    openFolder(): Promise<void>;
+  };
+
+  runs: {
+    list(automationId?: string): Promise<readonly RunSummary[]>;
+    get(runId: string): Promise<RunView | null>;
+  };
+
+  integrations: {
+    list(): Promise<readonly IntegrationView[]>;
+    save(
+      input: IntegrationInput,
+    ): Promise<{ readonly ok: true } | { readonly ok: false; readonly error: string }>;
+    remove(id: string): Promise<void>;
+    /** Connects, lists tools and merges them (new tools start blocked). */
+    refresh(id: string): Promise<IntegrationView>;
+    /** Starts the MCP OAuth flow in the user's browser for an HTTP integration. */
+    authorize(id: string): Promise<IntegrationView>;
+    classify(id: string, tool: string, cls: ToolClass): Promise<void>;
+    /** Hosts that links from this integration may point to. */
+    setAllowedHosts(id: string, hosts: readonly string[]): Promise<void>;
+  };
+
+  providers: {
+    status(): Promise<readonly ProviderInfo[]>;
+    setOpenAiKey(key: string | null): Promise<void>;
+  };
+
+  templates: {
+    list(): Promise<readonly TemplateView[]>;
+  };
+
+  undo: {
+    list(): Promise<readonly UndoEntry[]>;
+    add(entry: {
+      readonly title: string;
+      readonly note: string;
+      readonly due: string;
+    }): Promise<void>;
+    complete(id: string): Promise<void>;
+    remove(id: string): Promise<void>;
+  };
+
+  settings: {
+    get(): Promise<Settings>;
+    update(patch: Partial<Settings>): Promise<Settings>;
+  };
+
+  app: {
+    info(): Promise<AppInfo>;
+    /** Opens an http(s) link in the default browser if its host is allowed. */
+    openExternal(url: string): Promise<void>;
+    updateState(): Promise<UpdateState>;
+    checkForUpdates(): Promise<UpdateState>;
+    installUpdate(): Promise<void>;
+  };
+}

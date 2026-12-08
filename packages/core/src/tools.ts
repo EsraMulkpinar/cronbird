@@ -1,4 +1,11 @@
-import type { Automation, Integration, IntegrationTool, ToolClass, ToolRef } from "./domain.js";
+import type {
+  Automation,
+  Integration,
+  IntegrationTool,
+  ToolClass,
+  ToolProblem,
+  ToolRef,
+} from "./domain.js";
 import { toolRefKey } from "./domain.js";
 import { signatureOf } from "./signature.js";
 
@@ -56,16 +63,6 @@ export function reconcileTools(
 /** The user's decision for one tool: records the class and the hash they saw. */
 export function classifyTool(tool: IntegrationTool, cls: ToolClass): IntegrationTool {
   return { ...tool, class: cls, reviewedHash: tool.hash };
-}
-
-export interface ToolProblem {
-  readonly tool: string;
-  readonly problem:
-    | "missing-integration"
-    | "missing-tool"
-    | "needs-review"
-    | "not-read"
-    | "not-write";
 }
 
 /**

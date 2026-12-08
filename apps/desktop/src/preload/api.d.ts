@@ -1,6 +1,4 @@
-export interface CronbirdApi {
-  readonly platform: string;
-}
+import type { CronbirdApi } from "../shared/api.js";
 
 declare global {
   interface Window {

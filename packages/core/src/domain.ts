@@ -203,6 +203,17 @@ export interface ActionLogEntry {
   readonly detail: string;
 }
 
+/** Why an automation's tool cannot be used right now. */
+export interface ToolProblem {
+  readonly tool: string;
+  readonly problem:
+    | "missing-integration"
+    | "missing-tool"
+    | "needs-review"
+    | "not-read"
+    | "not-write";
+}
+
 export function toolRefKey(ref: ToolRef): string {
   return `${ref.integrationId}/${ref.tool}`;
 }
