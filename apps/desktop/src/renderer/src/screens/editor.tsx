@@ -51,7 +51,8 @@ export function EditorScreen({
     <AutomationEditor
       id={id}
       template={template}
-      onSaved={nav.pop}
+      // A new automation opens on its own page, where "Try it now" waits.
+      onSaved={(saved) => (id ? nav.pop() : nav.replace({ screen: "runs", automationId: saved }))}
       onDeleted={nav.pop}
       onBack={nav.pop}
     />

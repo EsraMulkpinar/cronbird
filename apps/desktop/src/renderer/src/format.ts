@@ -383,3 +383,27 @@ export function humanizeToolName(name: string): string {
   const text = words.join(" ").toLowerCase();
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** What fixes a failed run, so the error can carry its fix as a button. */
+export type ErrorFix =
+  | { readonly kind: "settings" }
+  | { readonly kind: "integration"; readonly id: string }
+  | { readonly kind: "integrations" }
+  | { readonly kind: "edit" }
+  | { readonly kind: "retry" };
+
+/** Reads a run error from the main process (English, at its source). */
+export function errorFix(error: string): ErrorFix {
+  if (
+    /not signed in|sign-in expired|key was refused|API key|Install (Claude Code|the Codex CLI)|is too old|Could not start/i.test(
+      error,
+    )
+  )
+    return { kind: "settings" };
+  const tool = /Tools are not ready: ([a-z0-9-]+)\//.exec(error);
+  if (tool?.[1]) return { kind: "integration", id: tool[1] };
+  if (/could not connect|missing secret|timed out connecting|authorization/i.test(error))
+    return { kind: "integrations" };
+  if (/no read tools|Choose at least one read tool/i.test(error)) return { kind: "edit" };
+  return { kind: "retry" };
+}

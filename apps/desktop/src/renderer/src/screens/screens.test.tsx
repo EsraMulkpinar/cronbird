@@ -342,7 +342,7 @@ describe("integration add", () => {
     });
   });
 
-  it("opens Advanced to show an error hidden there", async () => {
+  it("gives a name without Latin letters a readable id", async () => {
     const { api } = await renderApp();
     const save = vi.spyOn(api.integrations, "save");
     await openAdd();
@@ -350,9 +350,7 @@ describe("integration add", () => {
     await userEvent.type(screen.getByLabelText("Name"), "!!!");
     await userEvent.type(screen.getByLabelText("Command"), "wiki-mcp");
     await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
-    expect(save).not.toHaveBeenCalled();
-    expect(await screen.findByText("Lower-case letters, digits and dashes only.")).toBeTruthy();
-    expect(screen.getByLabelText("Short id")).toBeTruthy();
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ id: "integration" }));
   });
 });
 
@@ -632,5 +630,57 @@ describe("onboarding", () => {
     await userEvent.click(screen.getByRole("button", { name: "Skip setup" }));
     expect(update).toHaveBeenCalledWith({ onboardingDone: true });
     expect(await screen.findByRole("tablist")).toBeTruthy();
+  });
+});
+
+describe("next steps", () => {
+  it("puts the fix for a failed run on a button", async () => {
+    const { api } = await renderApp();
+    const runNow = vi.spyOn(api.automations, "runNow");
+    await openTab("Runs");
+    const failed = document.querySelector("li.row.is-fail .row-main") as HTMLElement;
+    await userEvent.click(failed);
+    await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(runNow).toHaveBeenCalled();
+  });
+
+  it("offers Try it now right after a new automation is saved", async () => {
+    const { api } = await renderApp();
+    const dryRun = vi.spyOn(api.automations, "dryRun");
+    await openTab("Automations");
+    await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Create blank" }));
+    await userEvent.type(await screen.findByLabelText("Name"), "Mine");
+    await userEvent.type(screen.getByLabelText("What to look for"), "Look.");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("heading", { name: "Mine" })).toBeTruthy();
+    // One primary button on the page: the safe test run.
+    const tryNow = await screen.findByRole("button", { name: "Try it now" });
+    expect(document.querySelectorAll(".btn-primary")).toHaveLength(1);
+    await userEvent.click(tryNow);
+    expect(dryRun).toHaveBeenCalled();
+  });
+
+  it("says which templates are ready and lists them first", async () => {
+    await renderApp();
+    await openTab("Automations");
+    await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
+    const rows = await screen.findAllByRole("listitem");
+    const labels = rows.map((r) => r.querySelector(".row-line")?.textContent ?? "");
+    const firstNotReady = labels.findIndex((l) => l.startsWith("Needs"));
+    const lastReady = labels.lastIndexOf("Ready to use");
+    expect(lastReady).toBeGreaterThanOrEqual(0);
+    if (firstNotReady >= 0) expect(lastReady).toBeLessThan(firstNotReady);
+  });
+
+  it("only offers an AI that is set up as the default", async () => {
+    await renderApp();
+    await openTab("Settings");
+    const select = (await screen.findByLabelText("Which AI")) as HTMLSelectElement;
+    await vi.waitFor(() => {
+      const openai = [...select.options].find((o) => o.value === "openai-api");
+      expect(openai?.disabled).toBe(true);
+      expect(openai?.textContent).toMatch(/needs setup/);
+    });
   });
 });

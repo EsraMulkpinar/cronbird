@@ -4,6 +4,7 @@ import {
   cx,
   dateTime,
   duration,
+  errorFix,
   money,
   providerLabel,
   relativeTime,
@@ -22,6 +23,7 @@ import {
   ErrorText,
   LoadError,
   Loading,
+  Menu,
   Page,
 } from "../ui/ui.js";
 import { automationStatus } from "./automations.js";
@@ -141,6 +143,7 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
   };
 
   const status = view && q.data ? automationStatus(view, q.data.paused, t, now) : null;
+  const noRuns = q.data !== undefined && q.data.runs.length === 0;
   const schedule = automation ? scheduleText(automation.schedule.cron, t) : null;
 
   return (
@@ -158,11 +161,8 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
               {t("automations.edit")}
             </Button>
           ) : null}
-          <Button icon="flask" disabled={broken || view?.running} onClick={() => run("dryRun")}>
-            {t("automations.dryRun")}
-          </Button>
           <Button
-            variant="primary"
+            variant={noRuns ? "default" : "primary"}
             icon="play"
             disabled={broken || view?.running}
             busy={start.busy}
@@ -170,6 +170,18 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
           >
             {t("automations.runNow")}
           </Button>
+          {noRuns ? null : (
+            <Menu
+              label={t("item.more")}
+              items={[
+                {
+                  label: t("automations.dryRun"),
+                  icon: "flask",
+                  onSelect: () => void run("dryRun"),
+                },
+              ]}
+            />
+          )}
         </>
       }
     >
@@ -210,10 +222,10 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
             </dl>
           ) : null}
           {status?.fail && view?.lastRun?.status === "failed" && view.lastRun.error ? (
-            <p className="warning-line">
-              <Icon name="warning" />
-              <span className="pre">{t.message(view.lastRun.error)}</span>
-            </p>
+            <div className="outcome tone-fail" role="alert">
+              <p className="pre">{t.message(view.lastRun.error)}</p>
+              <RunFixActions automationId={automationId} error={view.lastRun.error} />
+            </div>
           ) : null}
           {view && view.fileErrors.length > 0 ? (
             <div className="warning-block" role="note">
@@ -240,6 +252,17 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
                     <span>
                       <code>{p.tool}</code> {t(`toolProblem.${p.problem}`)}
                     </span>
+                    <Button
+                      small
+                      icon="plug"
+                      onClick={() =>
+                        p.problem === "missing-integration"
+                          ? nav.setTab("integrations")
+                          : nav.push({ screen: "integration", id: p.tool.split("/")[0] ?? "" })
+                      }
+                    >
+                      {t("run.fix.integration")}
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -249,7 +272,18 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
           <section className="section" aria-label={t("runs.title")}>
             <h3 className="section-title">{t("runs.title")}</h3>
             {q.data.runs.length === 0 ? (
-              <p className="muted">{t("runs.empty")}</p>
+              <div className="first-try">
+                <p>{t("runs.tryBody")}</p>
+                <Button
+                  variant="primary"
+                  icon="flask"
+                  disabled={broken || view?.running}
+                  busy={start.busy}
+                  onClick={() => run("dryRun")}
+                >
+                  {t("runs.tryNow")}
+                </Button>
+              </div>
             ) : (
               <ul className="list in-box">
                 {q.data.runs.map((r) => (
@@ -290,6 +324,76 @@ export function RunScreen({ runId }: { readonly runId: string }) {
     >
       <RunDetail runId={runId} />
     </Page>
+  );
+}
+
+/**
+ * The fix for a failed run, as buttons: the screen that fixes it first, then
+ * Try again. Try again opens the new run.
+ */
+export function RunFixActions({
+  automationId,
+  error,
+  dryRun = false,
+}: {
+  readonly automationId: string;
+  readonly error: string;
+  /** Try again as a test run, like the run that failed. */
+  readonly dryRun?: boolean;
+}) {
+  const t = useT();
+  const nav = useNav();
+  const again = useMutation();
+  const fix = errorFix(error);
+  const retry = async () => {
+    const result = await again.run(() =>
+      dryRun ? api().automations.dryRun(automationId) : api().automations.runNow(automationId),
+    );
+    if (!result) return;
+    if ("error" in result) again.setError(result.error);
+    else nav.replace({ screen: "run", runId: result.runId });
+  };
+  const fixButton =
+    fix.kind === "settings" ? (
+      <Button variant="primary" icon="settings" onClick={() => nav.setTab("settings")}>
+        {t("run.fix.settings")}
+      </Button>
+    ) : fix.kind === "integration" ? (
+      <Button
+        variant="primary"
+        icon="plug"
+        onClick={() => nav.push({ screen: "integration", id: fix.id })}
+      >
+        {t("run.fix.integration")}
+      </Button>
+    ) : fix.kind === "integrations" ? (
+      <Button variant="primary" icon="plug" onClick={() => nav.setTab("integrations")}>
+        {t("run.fix.integrations")}
+      </Button>
+    ) : fix.kind === "edit" ? (
+      <Button
+        variant="primary"
+        icon="pencil"
+        onClick={() => nav.push({ screen: "editor", id: automationId })}
+      >
+        {t("run.fix.edit")}
+      </Button>
+    ) : null;
+  return (
+    <>
+      <div className="button-row">
+        {fixButton}
+        <Button
+          variant={fixButton ? "default" : "primary"}
+          icon="refresh"
+          busy={again.busy}
+          onClick={retry}
+        >
+          {t("run.fix.retry")}
+        </Button>
+      </div>
+      <ErrorText error={again.error} />
+    </>
   );
 }
 
@@ -443,6 +547,13 @@ function RunBody({ run }: { readonly run: RunView }) {
         <div className="outcome tone-fail" role="alert">
           <div className="outcome-title">{t("run.error")}</div>
           <p className="pre">{t.message(run.error)}</p>
+          {run.status === "failed" ? (
+            <RunFixActions
+              automationId={run.automationId}
+              error={run.error}
+              dryRun={run.trigger === "dry-run"}
+            />
+          ) : null}
         </div>
       ) : null}
       <RunWarnings warnings={run.warnings} />

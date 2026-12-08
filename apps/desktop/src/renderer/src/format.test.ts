@@ -117,3 +117,19 @@ describe("humanizeToolName", () => {
     expect(humanizeToolName("__")).toBe("__");
   });
 });
+
+describe("errorFix", () => {
+  it("names the screen that fixes a run error", async () => {
+    const { errorFix } = await import("./format.js");
+    expect(errorFix("claude-cli: Claude Code is not signed in. Run `claude` once.").kind).toBe(
+      "settings",
+    );
+    expect(errorFix("Tools are not ready: chat/read_thread (needs-review)")).toEqual({
+      kind: "integration",
+      id: "chat",
+    });
+    expect(errorFix("could not connect: ECONNREFUSED").kind).toBe("integrations");
+    expect(errorFix("The automation has no read tools.").kind).toBe("edit");
+    expect(errorFix("API Error: 529 overloaded_error").kind).toBe("retry");
+  });
+});

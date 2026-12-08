@@ -2742,3 +2742,26 @@ button.row-main::before {
   vertical-align: 1px;
   color: var(--muted);
 }
+
+.first-try {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 16px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+}
+
+.first-try p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.outcome .button-row {
+  margin-top: 10px;
+}
+.row-line.is-ready {
+  color: var(--accent-text);
+}

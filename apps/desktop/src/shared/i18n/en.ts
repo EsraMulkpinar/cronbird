@@ -539,6 +539,16 @@ export const en = {
   "approval.unknownHint": "Look in the app it was sent to, then mark it checked.",
   "log.event.checked": "You checked it",
   "approval.openNew": "Open the new draft",
+  "run.fix.retry": "Try again",
+  "run.fix.settings": "Go to Settings",
+  "run.fix.integration": "Open tool",
+  "run.fix.integrations": "Open Integrations",
+  "run.fix.edit": "Edit automation",
+  "runs.tryBody": "See what it finds. Nothing is sent.",
+  "runs.tryNow": "Try it now",
+  "settings.notReady": "{name} (needs setup)",
+  "templates.ready": "Ready to use",
+  "templates.needs": "Needs {needs}",
 } as const;
 
 export type MessageKey = keyof typeof en;
