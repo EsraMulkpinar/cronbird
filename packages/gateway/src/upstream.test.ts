@@ -23,8 +23,13 @@ function stdio(id = "fixture", secretEnv: readonly string[] = ["API_TOKEN"]): In
   });
 }
 
-function newPool(log: string[] = [], opened: string[] = []) {
+function newPool(
+  log: string[] = [],
+  opened: string[] = [],
+  dynamicHeaders?: (i: Integration) => Promise<Record<string, string>>,
+) {
   return new UpstreamPool({
+    ...(dynamicHeaders ? { dynamicHeaders } : {}),
     clientInfo: { name: "cronbird-test", version: "0.0.0" },
     resolveSecretEnv: async (_id, names) =>
       Object.fromEntries(names.map((n) => [n, `secret-for-${n}`])),
@@ -206,7 +211,13 @@ async function httpServer(
       const start = Number(req.params?.cursor ?? 0);
       const page = names.slice(start, start + size);
       return {
-        tools: page.map((name) => ({ name, inputSchema: { type: "object" as const } })),
+        tools: page.map((name) => ({
+          name,
+          inputSchema: { type: "object" as const },
+          ...(name === "tool_0"
+            ? { annotations: { readOnlyHint: true, title: "Tool zero", bogus: 1 } }
+            : {}),
+        })),
         ...(start + size < names.length ? { nextCursor: String(start + size) } : {}),
       };
     });
@@ -263,6 +274,9 @@ describe("UpstreamPool over HTTP", () => {
     const i = integration("remote", [], { type: "http", url: server.url });
     const tools = await pool.listTools(i);
     expect(tools.map((t) => t.name)).toEqual(["tool_0", "tool_1", "tool_2", "tool_3", "tool_4"]);
+    // Only known annotation fields are kept.
+    expect(tools[0]?.annotations).toEqual({ readOnlyHint: true, title: "Tool zero" });
+    expect(tools[1]?.annotations).toBeUndefined();
     expect(await pool.callTool(i, "tool_1", {}, { timeoutMs: 5000 })).toMatchObject({
       ok: true,
       text: "called tool_1",
@@ -294,6 +308,29 @@ describe("UpstreamPool over HTTP", () => {
       secretHeaders: ["Authorization"],
     });
     expect(await pool.listTools(i)).toHaveLength(5);
+  });
+
+  it("sends dynamic headers worked out at connection time", async () => {
+    const server = await httpServer({ requireHeader: ["Authorization", "Bearer from-cli"] });
+    const seen: string[] = [];
+    const pool = newPool([], [], async (i) => {
+      seen.push(i.id);
+      return { Authorization: "Bearer from-cli" };
+    });
+    cleanup.push(server.close, () => pool.closeAll());
+    const i = integration("cli", [], { type: "http", url: server.url });
+    expect(await pool.listTools(i)).toHaveLength(5);
+    expect(seen).toEqual(["cli"]);
+  });
+
+  it("stops waiting for the browser when the sign-in is cancelled", async () => {
+    const server = await httpServer({ auth: true });
+    const pool = newPool();
+    cleanup.push(server.close, () => pool.closeAll());
+    const i = integration("cancel", [], { type: "http", url: server.url });
+    const controller = new AbortController();
+    controller.abort();
+    await expect(pool.authorize(i, controller.signal)).rejects.toThrow("authorization cancelled");
   });
 
   it("fails definitely when nothing listens", async () => {

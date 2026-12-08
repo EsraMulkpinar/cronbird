@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { DiscoveredTool, Integration } from "@cronbird/core";
+import type { DiscoveredTool, Integration, ToolAnnotations } from "@cronbird/core";
 import { canonicalJson } from "@cronbird/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -50,6 +50,12 @@ export interface UpstreamPoolOptions {
   readonly oauthStorage: OAuthStorage;
   /** Opens the authorization URL in the user's browser. */
   openBrowser(url: string): Promise<void>;
+  /**
+   * Header values worked out when connecting (e.g. a token read from another
+   * program), sent like secret headers: only to the server's own origin, and
+   * never stored or logged.
+   */
+  dynamicHeaders?(integration: Integration): Promise<Record<string, string>>;
   log?(line: string): void;
   /** How long connecting (spawn or HTTP handshake) may take. Default 30 s. */
   readonly connectTimeoutMs?: number;
@@ -90,10 +96,12 @@ export class UpstreamPool {
           throw error;
         });
       for (const tool of result.tools) {
+        const annotations = pickAnnotations(tool.annotations);
         tools.push({
           name: tool.name,
           description: tool.description ?? "",
           inputSchema: tool.inputSchema,
+          ...(annotations ? { annotations } : {}),
         });
       }
       cursor = result.nextCursor;
@@ -147,17 +155,20 @@ export class UpstreamPool {
   /**
    * Interactive OAuth sign-in for an HTTP integration: opens the browser and waits
    * (at most five minutes) for the redirect to a loopback port. Resolves once
-   * connected.
+   * connected. Aborting `signal` stops waiting ("authorization cancelled").
    */
-  async authorize(integration: Integration): Promise<void> {
+  async authorize(integration: Integration, signal?: AbortSignal): Promise<void> {
     const transport = integration.transport;
     if (transport.type !== "http") throw new Error("only HTTP integrations use OAuth");
+    if (signal?.aborted) throw new Error("authorization cancelled");
     await this.disconnect(integration.id);
 
     let stored = await this.options.oauthStorage.load(integration.id);
     const preferredPort = stored?.redirectUrl ? Number(new URL(stored.redirectUrl).port) : 0;
     const state = randomBytes(24).toString("base64url");
     const redirect = await startRedirectServer({ state, preferredPort });
+    const onAbort = () => redirect.close();
+    signal?.addEventListener("abort", onAbort, { once: true });
     try {
       if (stored && stored.redirectUrl !== redirect.redirectUrl) {
         // The client was registered with another redirect URL; register again.
@@ -192,6 +203,7 @@ export class UpstreamPool {
         // Background connections never use the interactive provider.
         await client.close().catch(() => undefined);
       }
+      if (signal?.aborted) throw new Error("authorization cancelled");
       if (needsSignIn) {
         const code = await redirect.code;
         await first.finishAuth(code);
@@ -199,9 +211,17 @@ export class UpstreamPool {
       }
       await this.connect(integration);
     } catch (error) {
-      this.states.set(integration.id, { state: "error", error: errorMessage(error) });
+      // Cancelled, timed out or refused in the browser: still not signed in.
+      const message = errorMessage(error);
+      this.states.set(
+        integration.id,
+        message.startsWith("authorization ")
+          ? { state: "needs-auth" }
+          : { state: "error", error: message },
+      );
       throw error;
     } finally {
+      signal?.removeEventListener("abort", onAbort);
       redirect.close();
     }
   }
@@ -358,9 +378,11 @@ export class UpstreamPool {
   /** Header values for an HTTP integration's secretHeaders (from the OS keychain). */
   private async secretHeaders(integration: Integration): Promise<Record<string, string>> {
     const t = integration.transport;
-    if (t.type !== "http" || !t.secretHeaders?.length) return {};
+    if (t.type !== "http") return {};
+    const dynamic = (await this.options.dynamicHeaders?.(integration)) ?? {};
+    if (!t.secretHeaders?.length) return { ...dynamic };
     const resolved = await this.options.resolveSecretEnv(integration.id, t.secretHeaders);
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...dynamic };
     for (const name of t.secretHeaders) {
       const value = resolved[name];
       if (value === undefined || value === "") throw new Error(`missing secret header ${name}`);
@@ -430,6 +452,24 @@ function trackSendErrors(transport: Transport): WeakMap<object, unknown> {
     }
   };
   return errors;
+}
+
+/** Keeps only the known annotation fields with the right types. */
+function pickAnnotations(raw: unknown): ToolAnnotations | undefined {
+  if (raw === null || typeof raw !== "object") return undefined;
+  const a = raw as Record<string, unknown>;
+  const out: { -readonly [K in keyof ToolAnnotations]: ToolAnnotations[K] } = {};
+  if (typeof a.title === "string" && a.title.trim() !== "")
+    out.title = a.title.trim().slice(0, 120);
+  for (const key of [
+    "readOnlyHint",
+    "destructiveHint",
+    "idempotentHint",
+    "openWorldHint",
+  ] as const) {
+    if (typeof a[key] === "boolean") out[key] = a[key];
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 function signalOption(signal: AbortSignal | undefined): { signal?: AbortSignal } {
