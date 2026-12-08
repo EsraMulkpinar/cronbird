@@ -115,6 +115,7 @@ function DefaultsFields({
   readonly onPatch: (p: Partial<Settings>) => void;
 }) {
   const t = useT();
+  const providers = useQuery(["providers"], () => api().providers.status());
   const zones = useMemo(() => {
     let list: string[] = [];
     try {
@@ -136,9 +137,22 @@ function DefaultsFields({
               onPatch({ defaultProvider: e.target.value as Settings["defaultProvider"] })
             }
           >
-            <option value="claude-cli">{t("provider.claude-cli")}</option>
-            <option value="codex-cli">{t("provider.codex-cli")}</option>
-            <option value="openai-api">{t("provider.openai-api")}</option>
+            {(["claude-cli", "codex-cli", "openai-api"] as const).map((kind) => {
+              // Only an AI that is set up can be the default; the current one stays listed.
+              const ready =
+                providers.data?.find((p) => p.kind === kind)?.status.state === "ready" ||
+                providers.data === undefined;
+              const name = providerLabel(kind, t);
+              return (
+                <option
+                  key={kind}
+                  value={kind}
+                  disabled={!ready && settings.defaultProvider !== kind}
+                >
+                  {ready ? name : t("settings.notReady", { name })}
+                </option>
+              );
+            })}
           </select>
         )}
       </Field>
