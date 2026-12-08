@@ -199,7 +199,11 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       this.#checkActionStillAllowed(action);
       const cleanEdits = sanitizeEdits(edits, action.editable);
       try {
-        return await this.#d.execute(action, cleanEdits);
+        const result = await this.#d.execute(action, cleanEdits);
+        // Sent: the item is dealt with, so it stops counting as waiting.
+        const item = result.state === "done" ? this.#d.store.getItem(action.itemId) : null;
+        if (item) this.#d.store.snooze(item.subject, item.signature, this.#now().toISOString());
+        return result;
       } finally {
         this.#d.changed("inbox");
       }

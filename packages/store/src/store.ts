@@ -16,7 +16,7 @@ import type {
   ToolCall,
   UndoEntry,
 } from "@cronbird/core";
-import { FINAL_ACTION_STATES } from "@cronbird/core";
+import { FINAL_ACTION_STATES, toolRefKey } from "@cronbird/core";
 import { MIGRATIONS } from "./migrations.js";
 
 type Row = Record<string, SQLInputValue>;
@@ -295,7 +295,10 @@ export class Store {
           item.signature,
           item.createdAt,
         );
-        for (const action of actions) this.#insertAction(action);
+        for (const action of actions) {
+          if (!dryRun && this.#alreadyHandled(automationId, item, action)) continue;
+          this.#insertAction(action);
+        }
       }
       if (!dryRun) {
         this.#run(
@@ -314,6 +317,26 @@ export class Store {
         );
       }
     });
+  }
+
+  /**
+   * Whether the user already acted on this proposal: an earlier action with
+   * the same tool on the same subject with unchanged facts that was sent,
+   * dismissed or is still in flight. Proposing it again would invite a second
+   * send, so a later run's copy is dropped.
+   */
+  #alreadyHandled(automationId: string, item: InboxItem, action: Action): boolean {
+    const rows = this.#all(
+      `SELECT a.json FROM actions a JOIN items i ON i.id = a.item_id
+       WHERE i.automation_id = ? AND i.subject = ? AND i.signature = ?
+         AND (a.state NOT IN ('proposed', 'dismissed')
+              OR EXISTS (SELECT 1 FROM action_log l WHERE l.action_id = a.id AND l.event = 'dismiss'))`,
+      automationId,
+      item.subject,
+      item.signature,
+    );
+    const key = toolRefKey(action.tool);
+    return rows.some((r) => toolRefKey((JSON.parse(String(r.json)) as Action).tool) === key);
   }
 
   listRunItems(runId: string): InboxEntry[] {

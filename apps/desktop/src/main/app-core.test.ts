@@ -208,6 +208,7 @@ describe("approving actions", () => {
     proposeAction("mentions");
     await core.actions.approve("act-1", { text: "final" });
     expect(executed).toHaveLength(1);
+    expect(store.inbox()[0]?.seen).toBe(true);
     await expect(core.actions.approve("act-1", { thread: "T2" })).rejects.toThrow(
       /cannot be edited/,
     );

@@ -166,6 +166,56 @@ describe("actions", () => {
     expect(store.actionLog("act1").map((e) => e.event)).toEqual(["approve"]);
   });
 
+  it("does not propose again what the user already sent or dismissed", () => {
+    const actionsOf = (runId: string) =>
+      store.listRunItems(runId).flatMap((e) => e.actions.map((x) => x.state));
+    startRun("r1");
+    store.saveRunItems(
+      "r1",
+      "a1",
+      [accepted("r1", "s", "s1", [proposal("r1", "r1-s", "a-1")])],
+      false,
+    );
+    // A run that repeats an untouched proposal replaces it.
+    startRun("r2");
+    store.saveRunItems(
+      "r2",
+      "a1",
+      [accepted("r2", "s", "s1", [proposal("r2", "r2-s", "a-2")])],
+      false,
+    );
+    expect(actionsOf("r2")).toEqual(["proposed"]);
+    startRun("r3");
+    store.saveRunItems(
+      "r3",
+      "a1",
+      [accepted("r3", "s", "s1", [proposal("r3", "r3-s", "a-3")])],
+      false,
+    );
+    expect(actionsOf("r3")).toEqual(["proposed"]);
+    // The user dismisses it: the same facts are not proposed again...
+    const dismissed = transition(store.getAction("a-3") as Action, { type: "dismiss", at: at(5) });
+    if (!dismissed.ok) throw new Error(dismissed.reason);
+    store.updateAction(dismissed.action, "proposed", "dismiss");
+    startRun("r4");
+    store.saveRunItems(
+      "r4",
+      "a1",
+      [accepted("r4", "s", "s1", [proposal("r4", "r4-s", "a-4")])],
+      false,
+    );
+    expect(actionsOf("r4")).toEqual([]);
+    // ...but new facts are.
+    startRun("r5");
+    store.saveRunItems(
+      "r5",
+      "a1",
+      [accepted("r5", "s", "s2", [proposal("r5", "r5-s", "a-5")])],
+      false,
+    );
+    expect(actionsOf("r5")).toEqual(["proposed"]);
+  });
+
   it("turns actions interrupted mid-call into unknown, never back to approved", () => {
     startRun("r1");
     const executing: Action = { ...proposal("r1", "r1-s"), state: "executing" };
