@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type {
   AutomationInput,
   AutomationView,
@@ -17,12 +17,14 @@ import {
   errorMessage,
   presetCron,
   providerLabel,
+  type ScheduleDays,
   type SchedulePreset,
 } from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
 import {
+  Button,
   ErrorText,
   Field,
   InlineConfirm,
@@ -69,12 +71,15 @@ export function AutomationEditor({
   onSaved,
   onDeleted,
   onBack,
+  formId,
 }: {
   readonly id?: string | undefined;
   readonly template?: TemplateView | undefined;
   readonly onSaved: (id: string) => void;
   readonly onDeleted?: () => void;
   readonly onBack?: () => void;
+  /** Set when the caller renders the submit button itself (onboarding's footer). */
+  readonly formId?: string;
 }) {
   const t = useT();
   const q = useQuery(
@@ -110,6 +115,7 @@ export function AutomationEditor({
       onSaved={onSaved}
       {...(onDeleted ? { onDeleted } : {})}
       {...(onBack ? { onBack } : {})}
+      {...(formId ? { formId } : {})}
     />
   );
 }
@@ -122,6 +128,9 @@ interface Form {
   model: string;
   preset: SchedulePreset;
   time: string;
+  every: string;
+  until: string;
+  days: ScheduleDays;
   cron: string;
   timeZone: string;
   catchUp: string;
@@ -152,15 +161,15 @@ function usable(integrations: readonly IntegrationView[], cls: "read" | "write")
 function initialForm(data: EditorData, template: TemplateView | undefined, locale: string): Form {
   const a = data.view?.automation;
   if (a) {
-    const { preset, time } = detectPreset(a.schedule.cron);
+    const { every, ...parts } = detectPreset(a.schedule.cron);
     return {
       name: a.name,
       description: a.description,
       enabled: a.enabled,
       provider: a.provider,
       model: a.model,
-      preset,
-      time,
+      ...parts,
+      every: String(every),
       cron: a.schedule.cron,
       timeZone: a.schedule.timeZone,
       catchUp: String(a.schedule.catchUpMinutes),
@@ -175,7 +184,7 @@ function initialForm(data: EditorData, template: TemplateView | undefined, local
     };
   }
   const cron = template?.schedule.cron ?? "0 9 * * 1-5";
-  const { preset, time } = detectPreset(cron);
+  const { every, ...parts } = detectPreset(cron);
   const pick = (names: readonly string[] | undefined, cls: "read" | "write") => {
     const available = usable(data.integrations, cls);
     // Templates name tools as "<placeholder integration>/<tool>"; match the
@@ -196,8 +205,8 @@ function initialForm(data: EditorData, template: TemplateView | undefined, local
     enabled: true,
     provider: data.settings.defaultProvider,
     model: "",
-    preset,
-    time,
+    ...parts,
+    every: String(every),
     cron,
     // Template schedules mean local time; their "UTC" is only a placeholder.
     timeZone: data.settings.defaultTimeZone,
@@ -225,6 +234,22 @@ function timeZones(current: string): readonly string[] {
 }
 
 type FieldErrors = Partial<Record<keyof Form | "general", string>>;
+
+const scheduleCron = (f: Form) =>
+  presetCron(
+    { preset: f.preset, time: f.time, every: Number(f.every), until: f.until, days: f.days },
+    f.cron,
+  );
+
+/** Fields whose errors the schedule preview reports. */
+const SCHEDULE_FIELDS: readonly (keyof Form)[] = [
+  "preset",
+  "time",
+  "every",
+  "until",
+  "days",
+  "cron",
+];
 
 const NUMBER_FIELDS = {
   timeoutSeconds: "timeout",
@@ -277,6 +302,7 @@ function EditorForm({
   onSaved,
   onDeleted,
   onBack,
+  formId: outerFormId,
 }: {
   readonly data: EditorData;
   readonly id: string | undefined;
@@ -285,23 +311,71 @@ function EditorForm({
   readonly onSaved: (id: string) => void;
   readonly onDeleted?: () => void;
   readonly onBack?: () => void;
+  readonly formId?: string;
 }) {
   const t = useT();
-  const formId = useId();
+  const nav = useNav();
+  const ownFormId = useId();
+  const formId = outerFormId ?? ownFormId;
   const [form, setForm] = useState<Form>(() => initialForm(data, template, t.locale));
   const [errors, setErrors] = useState<FieldErrors>({});
   const save = useMutation();
   const remove = useMutation();
-  const set = <K extends keyof Form>(key: K, value: Form[K]) =>
+  const formRef = useRef<HTMLFormElement>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const [failedSaves, setFailedSaves] = useState(0);
+  const clearError = (keys: readonly (keyof Form)[]) =>
+    setErrors((e) => {
+      if (!keys.some((k) => k in e)) return e;
+      const next = { ...e };
+      for (const k of keys) delete next[k];
+      return next;
+    });
+  const set = <K extends keyof Form>(key: K, value: Form[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
+    // An error goes away once its field is edited; Save checks again.
+    clearError(SCHEDULE_FIELDS.includes(key) ? SCHEDULE_FIELDS : [key]);
+  };
 
-  const cron = presetCron(form.preset, form.time, form.cron);
+  // Unsaved changes: leaving the screen asks first, inside the window.
+  const initial = useRef(form);
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial.current);
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const done = useRef(false);
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const stayRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!onBack) return;
+    return nav.guard((leave) => {
+      if (done.current || !dirtyRef.current) return true;
+      setLeaving(() => leave);
+      return false;
+    });
+  }, [nav, onBack]);
+  useEffect(() => {
+    if (leaving) stayRef.current?.focus();
+  }, [leaving]);
+
+  // After a failed Save, show the first problem: its field, else the summary.
+  useEffect(() => {
+    if (failedSaves === 0) return;
+    const firstError = formRef.current?.querySelector<HTMLElement>(".field-error");
+    const control = firstError?.parentElement?.querySelector<HTMLElement>(
+      "input:not(:disabled), textarea, select",
+    );
+    const target = control ?? summaryRef.current;
+    if (!target) return;
+    target.scrollIntoView?.({ block: "center" });
+    target.focus({ preventScroll: true });
+  }, [failedSaves]);
+
+  const cron = scheduleCron(form);
   const zones = useMemo(() => timeZones(form.timeZone), [form.timeZone]);
   const preview = useSchedulePreview(cron, form.timeZone);
   const needsReadTool = form.enabled && form.readTools.length === 0;
 
   const submit = async () => {
-    if (needsReadTool) return;
     const numbers = {
       timeoutSeconds: Number(form.timeout),
       maxBudgetUsd: Number(form.budget),
@@ -310,6 +384,7 @@ function EditorForm({
       catchUpMinutes: Number(form.catchUp),
     };
     const found: FieldErrors = {};
+    if (needsReadTool) found.readTools = t("editor.needsReadTool");
     if (!form.name.trim()) found.name = t("editor.error.name");
     if (!form.prompt.trim()) found.prompt = t("editor.error.prompt");
     if (preview && !preview.ok) {
@@ -323,6 +398,7 @@ function EditorForm({
     }
     if (Object.keys(found).length > 0) {
       setErrors(found);
+      setFailedSaves((n) => n + 1);
       return;
     }
     const toRef = (key: string) => {
@@ -350,8 +426,13 @@ function EditorForm({
     setErrors({});
     const result = await save.run(() => api().automations.save(input, id));
     if (!result) return;
-    if (result.ok) onSaved(result.id);
-    else setErrors(serverErrors(result.errors, t));
+    if (result.ok) {
+      done.current = true;
+      onSaved(result.id);
+    } else {
+      setErrors(serverErrors(result.errors, t));
+      setFailedSaves((n) => n + 1);
+    }
   };
 
   const hasErrors = Object.keys(errors).length > 0;
@@ -369,7 +450,10 @@ function EditorForm({
               await api().automations.remove(id);
               return true;
             });
-            if (ok) onDeleted();
+            if (ok) {
+              done.current = true;
+              onDeleted();
+            }
           }}
         />
       ) : null}
@@ -395,6 +479,7 @@ function EditorForm({
 
   const body = (
     <form
+      ref={formRef}
       id={formId}
       noValidate
       className="editor"
@@ -404,7 +489,7 @@ function EditorForm({
       }}
     >
       {hasErrors ? (
-        <div className="error-list" role="alert">
+        <div className="error-list" role="alert" ref={summaryRef} tabIndex={-1}>
           <div className="error-list-title">
             <Icon name="warning" />
             {t("editor.errors")}
@@ -475,19 +560,23 @@ function EditorForm({
               <select
                 id={fid}
                 className="input"
+                aria-invalid={errors.preset ? true : undefined}
                 value={form.preset}
                 onChange={(e) => {
                   const preset = e.target.value as SchedulePreset;
                   setForm((f) => ({
                     ...f,
                     preset,
-                    cron: preset === "custom" ? presetCron(f.preset, f.time, f.cron) : f.cron,
+                    // Custom starts from the schedule shown so far.
+                    cron: preset === "custom" ? scheduleCron(f) : f.cron,
                   }));
+                  clearError(SCHEDULE_FIELDS);
                 }}
               >
                 <option value="weekdays">{t("schedule.preset.weekdays")}</option>
-                <option value="hourly">{t("schedule.preset.hourly")}</option>
                 <option value="daily">{t("schedule.preset.daily")}</option>
+                <option value="hourly">{t("schedule.preset.hourly")}</option>
+                <option value="hours">{t("schedule.preset.hours")}</option>
                 <option value="custom">{t("schedule.preset.custom")}</option>
               </select>
             )}
@@ -505,12 +594,69 @@ function EditorForm({
               )}
             </Field>
           ) : null}
+          {form.preset === "hours" ? (
+            <>
+              <Field label={t("editor.every")}>
+                {(fid) => (
+                  <select
+                    id={fid}
+                    className="input"
+                    value={form.every}
+                    onChange={(e) => set("every", e.target.value)}
+                  >
+                    {[1, 2, 3, 4, 6].map((n) => (
+                      <option key={n} value={String(n)}>
+                        {t.plural("schedule.every", n)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+              <Field label={t("editor.days")}>
+                {(fid) => (
+                  <select
+                    id={fid}
+                    className="input"
+                    value={form.days}
+                    onChange={(e) => set("days", e.target.value as ScheduleDays)}
+                  >
+                    <option value="1-5">{t("editor.days.weekdays")}</option>
+                    <option value="*">{t("editor.days.all")}</option>
+                  </select>
+                )}
+              </Field>
+              <Field label={t("editor.from")}>
+                {(fid) => (
+                  <input
+                    id={fid}
+                    type="time"
+                    className="input"
+                    value={form.time}
+                    onChange={(e) => set("time", e.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label={t("editor.until")}>
+                {(fid) => (
+                  <input
+                    id={fid}
+                    type="time"
+                    step={3600}
+                    className="input"
+                    value={form.until}
+                    onChange={(e) => set("until", e.target.value)}
+                  />
+                )}
+              </Field>
+            </>
+          ) : null}
           {form.preset === "custom" ? (
             <Field label={t("editor.cron")} hint={t("editor.cronHint")} error={errors.cron ?? null}>
               {(fid, d) => (
                 <input
                   id={fid}
                   aria-describedby={d}
+                  aria-invalid={errors.cron ? true : undefined}
                   className="input mono"
                   value={form.cron}
                   spellCheck={false}
@@ -546,6 +692,7 @@ function EditorForm({
                 aria-describedby={d}
                 type="number"
                 min={0}
+                aria-invalid={errors.catchUp ? true : undefined}
                 className="input"
                 value={form.catchUp}
                 onChange={(e) => set("catchUp", e.target.value)}
@@ -647,12 +794,49 @@ function EditorForm({
         </Field>
       </Section>
 
-      {onBack ? null : <div className="form-footer">{buttons}</div>}
+      {onBack || outerFormId ? null : <div className="form-footer">{buttons}</div>}
     </form>
   );
 
+  const footer = leaving ? (
+    <div
+      className="leave-confirm"
+      role="alertdialog"
+      aria-labelledby={`${formId}-leave`}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        setLeaving(null);
+      }}
+    >
+      <span id={`${formId}-leave`}>{t("editor.unsaved")}</span>
+      <span className="foot-spacer" />
+      <button
+        ref={stayRef}
+        type="button"
+        className="btn btn-default"
+        onClick={() => setLeaving(null)}
+      >
+        {t("editor.keepEditing")}
+      </button>
+      <Button
+        variant="danger"
+        onClick={() => {
+          done.current = true;
+          const leave = leaving;
+          setLeaving(null);
+          leave();
+        }}
+      >
+        {t("editor.leave")}
+      </Button>
+    </div>
+  ) : (
+    buttons
+  );
+
   return onBack ? (
-    <Page title={title} onBack={onBack} footer={buttons}>
+    <Page title={title} onBack={onBack} footer={footer}>
       {body}
     </Page>
   ) : (
@@ -681,6 +865,7 @@ function NumberField({
           type="number"
           min={0}
           step={step ?? "1"}
+          aria-invalid={error ? true : undefined}
           className="input"
           value={value}
           onChange={(e) => onChange(e.target.value)}

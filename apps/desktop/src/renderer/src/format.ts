@@ -64,35 +64,85 @@ export function runDuration(startedAt: string, finishedAt: string | undefined): 
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** The presets the editor offers, recognised again from a cron expression. */
-export type SchedulePreset = "weekdays" | "hourly" | "daily" | "custom";
+export type SchedulePreset = "weekdays" | "daily" | "hourly" | "hours" | "custom";
 
-export function detectPreset(cron: string): { preset: SchedulePreset; time: string } {
+/** Which days a preset runs on: weekdays or every day. */
+export type ScheduleDays = "1-5" | "*";
+
+/** The editor's schedule fields, read from and turned back into cron. */
+export interface ScheduleParts {
+  readonly preset: SchedulePreset;
+  /** "HH:MM": the time of day, or the first run of the "hours" window. */
+  readonly time: string;
+  /** "hours": run every this many hours. */
+  readonly every: number;
+  /** "hours": the last hour of the window, "HH:MM" (its minutes follow `time`). */
+  readonly until: string;
+  readonly days: ScheduleDays;
+}
+
+const DEFAULT_PARTS: ScheduleParts = {
+  preset: "custom",
+  time: "09:00",
+  every: 1,
+  until: "17:00",
+  days: "1-5",
+};
+
+const hhmm = (h: number, m: number) => `${pad(h)}:${pad(m)}`;
+
+export function detectPreset(cron: string): ScheduleParts {
   const fields = cron.trim().split(/\s+/);
   if (fields.length === 5) {
     const [m, h, dom, mon, dow] = fields as [string, string, string, string, string];
-    const isNum = (v: string, max: number) => /^\d{1,2}$/.test(v) && Number(v) <= max;
-    if (dom === "*" && mon === "*") {
-      if (m === "0" && h === "*" && dow === "1-5") return { preset: "hourly", time: "09:00" };
-      if (isNum(m, 59) && isNum(h, 23)) {
-        const time = `${pad(Number(h))}:${pad(Number(m))}`;
-        if (dow === "1-5") return { preset: "weekdays", time };
-        if (dow === "*") return { preset: "daily", time };
+    const num = (v: string, max: number) =>
+      /^\d{1,2}$/.test(v) && Number(v) <= max ? Number(v) : null;
+    const minute = num(m, 59);
+    if (dom === "*" && mon === "*" && (dow === "1-5" || dow === "*")) {
+      const days: ScheduleDays = dow;
+      if (m === "0" && h === "*" && dow === "1-5") return { ...DEFAULT_PARTS, preset: "hourly" };
+      const hour = num(h, 23);
+      if (minute !== null && hour !== null) {
+        const time = hhmm(hour, minute);
+        return { ...DEFAULT_PARTS, preset: dow === "1-5" ? "weekdays" : "daily", time, days };
+      }
+      // "0 9-17/2 * * 1-5": every 2 hours from 09:00 to 17:00.
+      const range = /^(\d{1,2})-(\d{1,2})(?:\/(\d{1,2}))?$/.exec(h);
+      if (minute !== null && range) {
+        const from = num(range[1] ?? "", 23);
+        const to = num(range[2] ?? "", 23);
+        const every = range[3] === undefined ? 1 : Number(range[3]);
+        if (from !== null && to !== null && from < to && every >= 1 && every <= 12) {
+          return {
+            preset: "hours",
+            time: hhmm(from, minute),
+            every,
+            until: hhmm(to, minute),
+            days,
+          };
+        }
       }
     }
   }
-  return { preset: "custom", time: "09:00" };
+  return DEFAULT_PARTS;
 }
 
-export function presetCron(preset: SchedulePreset, time: string, custom: string): string {
-  const [h = "9", m = "0"] = time.split(":");
+export function presetCron(parts: ScheduleParts, custom: string): string {
+  const [h = "9", m = "0"] = parts.time.split(":");
   const hm = `${Number(m)} ${Number(h)}`;
-  switch (preset) {
+  switch (parts.preset) {
     case "weekdays":
       return `${hm} * * 1-5`;
     case "hourly":
       return "0 * * * 1-5";
     case "daily":
       return `${hm} * * *`;
+    case "hours": {
+      const from = Number(h);
+      const to = Number(parts.until.split(":")[0] ?? "17");
+      const step = parts.every > 1 ? `/${parts.every}` : "";
+      return `${Number(m)} ${from}-${to}${step} * * ${parts.days}`;
+    }
     case "custom":
       return custom;
   }
@@ -103,14 +153,28 @@ export function presetCron(preset: SchedulePreset, time: string, custom: string)
  * itself, which the caller shows in a monospace font.
  */
 export function scheduleText(cron: string, t: Translator): { text: string; mono: boolean } {
-  const { preset, time } = detectPreset(cron);
-  switch (preset) {
+  const parts = detectPreset(cron);
+  switch (parts.preset) {
     case "weekdays":
-      return { text: t("schedule.words.weekdays", { time }), mono: false };
+      return { text: t("schedule.words.weekdays", { time: parts.time }), mono: false };
     case "hourly":
       return { text: t("schedule.words.hourly"), mono: false };
     case "daily":
-      return { text: t("schedule.words.daily", { time }), mono: false };
+      return { text: t("schedule.words.daily", { time: parts.time }), mono: false };
+    case "hours": {
+      const [fh = 0, fm = 0] = parts.time.split(":").map(Number);
+      const to = Number(parts.until.split(":")[0]);
+      // The last run of the window: "9-18/2" ends at 17:00, not 18:00.
+      const last = fh + Math.floor((to - fh) / parts.every) * parts.every;
+      return {
+        text: t.plural("schedule.words.range", parts.every, {
+          from: parts.time,
+          to: hhmm(last, fm),
+          days: t(parts.days === "1-5" ? "schedule.days.weekdays" : "schedule.days.all"),
+        }),
+        mono: false,
+      };
+    }
     case "custom":
       break;
   }
@@ -168,4 +232,34 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 export function isSlug(value: string): boolean {
   return SLUG.test(value);
+}
+
+/** Letters that NFKD does not take apart into a base letter and a mark. */
+const ASCII_FOLD: Readonly<Record<string, string>> = {
+  ı: "i",
+  İ: "i",
+  ğ: "g",
+  ş: "s",
+  ç: "c",
+  ö: "o",
+  ü: "u",
+  ß: "ss",
+  æ: "ae",
+  ø: "o",
+  œ: "oe",
+  đ: "d",
+  ł: "l",
+};
+
+/** An id from a display name: "Sohbet Çatı" becomes "sohbet-cati". */
+export function slugFromName(value: string): string {
+  return value
+    .replace(/[ıİğşçöüßæøœđł]/gi, (ch) => ASCII_FOLD[ch] ?? ASCII_FOLD[ch.toLowerCase()] ?? ch)
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 63)
+    .replace(/-+$/, "");
 }
