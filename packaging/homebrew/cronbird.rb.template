@@ -1,0 +1,31 @@
+cask "cronbird" do
+  arch arm: "arm64", intel: "x64"
+
+  version "{{VERSION}}"
+  sha256 arm:   "{{SHA256_ARM64}}",
+         intel: "{{SHA256_X64}}"
+
+  url "https://github.com/EsraMulkpinar/cronbird/releases/download/v#{version}/Cronbird-#{version}-mac-#{arch}.dmg"
+  name "Cronbird"
+  desc "Scheduled AI automations that wait for your approval"
+  homepage "https://github.com/EsraMulkpinar/cronbird"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  # Cronbird updates itself from GitHub Releases (unless turned off in Settings).
+  auto_updates true
+  depends_on macos: ">= :monterey"
+
+  app "Cronbird.app"
+
+  zap trash: [
+    "~/Library/Application Support/Cronbird",
+    "~/Library/Caches/cronbird-updater",
+    "~/Library/Logs/Cronbird",
+    "~/Library/Preferences/dev.cronbird.app.plist",
+    "~/Library/Saved Application State/dev.cronbird.app.savedState",
+  ]
+end

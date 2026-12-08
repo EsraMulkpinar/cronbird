@@ -1,0 +1,86 @@
+# Packaging for macOS, Windows and Linux. See docs/adr/0007-packaging-and-updates.md.
+#
+# electron-vite bundles everything (workspace packages and npm dependencies)
+# into out/, so the app ships only out/ and package.json: no node_modules.
+#
+# Signing and notarization are driven by environment variables and skipped when
+# they are absent, so unsigned local and CI builds work:
+#   macOS:   CSC_LINK + CSC_KEY_PASSWORD (Developer ID Application .p12)
+#            notarization: APPLE_API_KEY + APPLE_API_KEY_ID + APPLE_API_ISSUER,
+#            or APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID
+#   Windows: CSC_LINK + CSC_KEY_PASSWORD (.pfx), or Azure Trusted Signing
+#            (passed by the release workflow as win.azureSignOptions overrides)
+appId: dev.cronbird.app
+productName: Cronbird
+copyright: Copyright © 2026 Cronbird contributors
+
+directories:
+  buildResources: build
+  output: release
+
+files:
+  - out/**
+  - package.json
+  - "!node_modules/**"
+
+extraResources:
+  - from: resources/tray
+    to: tray
+
+asar: true
+# Nothing native to rebuild: storage uses node:sqlite (ADR 0006).
+npmRebuild: false
+nodeGypRebuild: false
+electronLanguages: [en, tr]
+
+mac:
+  category: public.app-category.productivity
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    # The zip is what electron-updater downloads on macOS.
+    - target: zip
+      arch: [arm64, x64]
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  darkModeSupport: true
+  # A Dock icon is kept on purpose (no LSUIElement); see ADR 0007.
+
+dmg:
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+
+win:
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+
+nsis:
+  # One installer for both architectures; installs per user, no admin rights.
+  oneClick: true
+  perMachine: false
+  artifactName: ${productName}-Setup-${version}.${ext}
+  deleteAppDataOnUninstall: false
+
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  category: Utility
+  synopsis: Scheduled AI automations that wait for your approval
+  maintainer: Cronbird contributors
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}
+
+# Update feed: electron-builder writes latest-mac.yml, latest.yml (Windows) and
+# latest-linux.yml next to the artifacts; electron-updater reads them from the
+# GitHub release. Releases start as drafts and are published by hand.
+publish:
+  provider: github
+  owner: EsraMulkpinar
+  repo: cronbird
+  releaseType: draft
+  updaterCacheDirName: cronbird-updater

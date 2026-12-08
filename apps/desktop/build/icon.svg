@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Cronbird</title>
+  <!-- Cronbird: a round bird whose body is a clock face. -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#1E3A5F"/>
+  <!-- tail -->
+  <path d="M300 520 L150 400 L200 640 Z" fill="#F08A24"/>
+  <!-- legs -->
+  <path d="M455 790 V850 M545 790 V850" stroke="#F08A24" stroke-width="34" stroke-linecap="round"/>
+  <!-- body -->
+  <circle cx="500" cy="560" r="255" fill="#FFB547"/>
+  <!-- beak -->
+  <path d="M728 430 L848 474 L722 512 Z" fill="#F08A24"/>
+  <!-- dial -->
+  <circle cx="478" cy="596" r="165" fill="#FFF3DA"/>
+  <!-- hands -->
+  <path d="M478 596 V490 M478 596 L556 642" stroke="#1E3A5F" stroke-width="40" stroke-linecap="round" fill="none"/>
+  <circle cx="478" cy="596" r="26" fill="#1E3A5F"/>
+  <!-- eye -->
+  <circle cx="650" cy="440" r="30" fill="#1E3A5F"/>
+</svg>

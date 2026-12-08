@@ -1,0 +1,148 @@
+# Launch checklist
+
+Things only the repository owner can do: accounts, money, secrets and settings.
+The code side (workflows, packaging config) is already in place. Each item says
+exactly what to do and what name the workflows expect.
+
+Secrets go to **Settings → Secrets and variables → Actions → New repository
+secret**. Variables go to the **Variables** tab of the same page.
+
+## 1. Before the repository goes public
+
+- [ ] **Scan for secrets in the whole history**, not just the current tree:
+
+  ```sh
+  brew install gitleaks
+  gitleaks git --verbose .            # every commit
+  ```
+
+  If something real turns up, revoke it first, then rewrite history
+  (`git filter-repo`) before publishing. A revoked secret in history is harmless;
+  a live one is not.
+
+- [ ] **Search for anything company- or person-specific**: internal host names,
+      ticket ids, customer names, real names, e-mail addresses.
+
+  ```sh
+  git log -p | grep -inE 'internal|corp|@[a-z0-9-]+\.(com|io)' | less
+  ```
+
+- [ ] **Check commit author e-mails.** `git log --format='%an <%ae>' | sort -u`.
+      To hide a personal address in future commits, use the GitHub `noreply` address
+      (GitHub → Settings → Emails → "Keep my email addresses private").
+- [ ] **Make it public:** Settings → General → Danger Zone → Change visibility.
+
+## 2. Repository settings
+
+- [ ] **Private vulnerability reporting** (SECURITY.md points to it): Settings →
+      Security → Code security → Private vulnerability reporting → Enable.
+- [ ] **Dependabot alerts and security updates**: same page, enable both.
+      (Version updates are configured in `.github/dependabot.yml`.)
+- [ ] **Secret scanning and push protection**: same page, enable both (free for
+      public repositories).
+- [ ] **Branch protection for `main`**: Settings → Rules → Rulesets → New branch
+      ruleset:
+  - Target: default branch.
+  - Require a pull request before merging.
+  - Require status checks: all three `Lint, typecheck, test, build (...)` jobs
+    and `Package smoke test (linux, unpacked)`.
+  - Block force pushes. Restrict deletions.
+- [ ] **Tag protection**: a second ruleset targeting tags `v*`, restricted to
+      maintainers, so only they can trigger a release.
+- [ ] **Actions permissions**: Settings → Actions → General → Workflow
+      permissions → "Read repository contents". The release workflow asks for
+      `contents: write` itself.
+
+## 3. macOS signing and notarization
+
+Without these, macOS builds are unsigned: Gatekeeper blocks them on first open
+and auto-update cannot verify them.
+
+- [ ] Join the [Apple Developer Program](https://developer.apple.com/programs/)
+      (yearly fee). An individual account is fine.
+- [ ] Create a **Developer ID Application** certificate (Xcode → Settings →
+      Accounts → Manage Certificates, or developer.apple.com → Certificates). Export
+      it from Keychain Access as a `.p12` with a password.
+- [ ] Add secrets:
+  - `MAC_CERTIFICATE_P12_BASE64`: `base64 -i cert.p12 | pbcopy`
+  - `MAC_CERTIFICATE_PASSWORD`: the export password
+- [ ] For notarization, create an **App Store Connect API key** (App Store
+      Connect → Users and Access → Integrations → App Store Connect API → Team Keys,
+      role "Developer"). Download the `.p8` once. Add secrets:
+  - `APPLE_API_KEY_P8`: the contents of the `.p8` file
+  - `APPLE_API_KEY_ID`: the key id
+  - `APPLE_API_ISSUER`: the issuer id shown above the keys list
+
+  Alternative (less recommended): `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`
+  (from [account.apple.com](https://account.apple.com) → App-Specific Passwords)
+  and `APPLE_TEAM_ID`. The API key wins if both are set.
+
+## 4. Windows signing
+
+Without it, Windows builds are unsigned and SmartScreen warns on install.
+Choose one:
+
+- [ ] **Azure Trusted Signing** (usually cheapest; requires identity validation
+      for an individual or organization in supported regions):
+  1. Create a Trusted Signing account and a certificate profile in Azure.
+  2. Create an app registration (service principal) with the "Trusted Signing
+     Certificate Profile Signer" role on the account.
+  3. Secrets: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`.
+  4. Variables: `AZURE_SIGNING_ENDPOINT` (e.g. `https://weu.codesigning.azure.net`),
+     `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE`, `AZURE_SIGNING_PUBLISHER`
+     (the certificate's subject CN, exactly).
+- [ ] **Or a code-signing certificate** as a `.pfx` file (OV certificates on
+      hardware tokens cannot be exported and do not work this way):
+  - `WIN_CERTIFICATE_PFX_BASE64`: `base64 -i cert.pfx`
+  - `WIN_CERTIFICATE_PASSWORD`
+
+If both are configured, the `.pfx` is used.
+
+## 5. First release
+
+- [ ] Rename `## [Unreleased]` in `CHANGELOG.md` to `## [0.1.0] - YYYY-MM-DD`, add
+      a new empty Unreleased section, commit.
+- [ ] Tag and push: `git tag v0.1.0 && git push origin v0.1.0`. The version in the
+      app comes from the tag.
+- [ ] Wait for the **Release** workflow. It creates a draft release with the
+      installers, `latest*.yml` update files, the SBOM and the changelog section.
+- [ ] Download and try each installer, then **publish** the draft. Auto-update
+      only sees published releases.
+
+## 6. Homebrew tap
+
+- [ ] Create a public repository `homebrew-tap` under the same owner.
+- [ ] Follow [`packaging/homebrew/README.md`](../packaging/homebrew/README.md) for
+      each release (only for notarized builds).
+
+## 7. Domain and website
+
+- [ ] Buy `cronbird.app` and/or `cronbird.dev` (both were free on 2026-12-08).
+      `.app` and `.dev` are HTTPS-only, which suits GitHub Pages.
+- [ ] Turn on GitHub Pages: Settings → Pages → Source: "Deploy from a branch",
+      `main`, `/docs` (or a separate `gh-pages` branch for a landing page).
+- [ ] Custom domain: add it in Settings → Pages, then at the registrar create
+      `A` records for the apex to `185.199.108.153`, `185.199.109.153`,
+      `185.199.110.153`, `185.199.111.153` (and `AAAA` records if you want IPv6), and
+      a `CNAME` for `www` to `<owner>.github.io`. Tick "Enforce HTTPS" once the
+      certificate is issued.
+- [ ] Verify the domain for the account (Settings → Pages → Verified domains) so
+      nobody else can claim it on GitHub Pages.
+- [ ] Keep the site static: no analytics, no trackers, no third-party fonts
+      loaded at run time (ADR 0005).
+
+## 8. Optional: reserve the npm name
+
+Nothing is published to npm, but the name `cronbird` can be reserved to avoid
+confusion:
+
+- [ ] `npm login`, then publish a placeholder from an empty folder with a
+      `package.json` (`"name": "cronbird"`, `"version": "0.0.0"`, a README that
+      points to the repository). Or create an npm organization `cronbird` to hold
+      `@cronbird/*`.
+
+## 9. After launch
+
+- [ ] Watch the Security tab for private reports; SECURITY.md promises an
+      answer within a week.
+- [ ] Rotate signing secrets if a maintainer leaves or a secret leaks.

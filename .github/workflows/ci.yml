@@ -33,3 +33,32 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Audit production dependencies (advisory)
+        if: matrix.os == 'ubuntu-latest'
+        continue-on-error: true
+        run: pnpm audit --prod --audit-level high
+
+  package:
+    name: Package smoke test (linux, unpacked)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build and package without installers or publishing
+        run: pnpm --filter @cronbird/desktop dist:dir --publish never
+      - name: Packaged app contains no node_modules
+        run: |
+          set -euo pipefail
+          res=apps/desktop/release/linux-unpacked/resources
+          # The asar header is JSON listing every file; electron-vite bundles
+          # all dependencies, so node_modules must not appear in it.
+          if head -c 1000000 "$res/app.asar" | grep -a -q '"node_modules"'; then
+            echo "::error::app.asar contains node_modules"; exit 1
+          fi
+          test -f "$res/tray/tray.png"
