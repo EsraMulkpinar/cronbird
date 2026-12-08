@@ -81,6 +81,19 @@ describe("UpstreamPool over stdio", () => {
       "TMP",
       "LANG",
       "API_TOKEN",
+      // libuv adds these system variables to every child on Windows.
+      ...(process.platform === "win32"
+        ? [
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "LOGONSERVER",
+            "SYSTEMDRIVE",
+            "SYSTEMROOT",
+            "USERDOMAIN",
+            "USERNAME",
+            "WINDIR",
+          ]
+        : []),
     ]);
     // macOS adds __CF_USER_TEXT_ENCODING to every process it starts.
     const extra = Object.keys(env).filter((k) => !allowed.has(k) && !k.startsWith("__CF"));
