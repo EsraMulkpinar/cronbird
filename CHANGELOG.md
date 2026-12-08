@@ -27,3 +27,21 @@ GitHub release notes.
   and a Homebrew cask template.
 - Documentation: architecture, automation authoring, providers, threat model,
   launch checklist and architecture decision records.
+- Desktop app: inbox, approval screen, automations, editor, run history,
+  integrations with tool review, settings and onboarding, in English and Turkish,
+  with light and dark mode.
+- Local MCP gateway: runs see only read tools; write tools run only after your
+  approval, after a fresh precondition read, and never retry an unknown outcome.
+- Providers: your own `claude` and `codex` CLIs (with a sign-in check) and an
+  OpenAI API key kept in the OS keychain.
+- Remote MCP servers with OAuth sign-in or keychain-held headers.
+- Hand-off of an inbox item to a coding agent (T3 Code, Claude Code, or copy).
+- Launch at login on macOS, Windows and Linux; the tray menu and notifications
+  follow the language setting.
+
+### Security
+
+- Electron fuses: no run-as-node, no `NODE_OPTIONS` or inspect flags, asar
+  integrity checked.
+- Secret scanning of the git history in CI.
+- Log files readable only by you.
