@@ -1,54 +1,358 @@
 import { join } from "node:path";
-import { app, BrowserWindow, shell } from "electron";
+import { pathToFileURL } from "node:url";
+import type { ProviderKind, Runner } from "@cronbird/core";
+import { approveAndExecute, Gateway, signatureOfResult, UpstreamPool } from "@cronbird/gateway";
+import { createRunner } from "@cronbird/runners";
+import { Store } from "@cronbird/store";
+import { listTemplates } from "@cronbird/templates";
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  Notification,
+  nativeImage,
+  powerMonitor,
+  safeStorage,
+  session,
+  shell,
+  Tray,
+} from "electron";
+import type { Topic } from "../shared/api.js";
+import { CHANGE_CHANNEL, INVOKE_CHANNEL } from "../shared/ipc.js";
+import { AppCore } from "./app-core.js";
+import { AutomationRepo } from "./automation-repo.js";
 import { isSafeExternalUrl } from "./external-url.js";
+import { dispatch } from "./ipc.js";
+import { Logger } from "./logger.js";
+import { RunService } from "./run-service.js";
+import { Scheduler } from "./scheduler.js";
+import { SecretStore, secretKeys } from "./secrets.js";
+import { createUpdater } from "./updater.js";
 
-/**
- * The renderer is untrusted: it shows text that came from outside services.
- * It gets no Node access, runs sandboxed and talks to this process only
- * through the preload bridge.
- */
-function createWindow(): BrowserWindow {
-  const window = new BrowserWindow({
-    width: 420,
-    height: 640,
-    minWidth: 360,
-    minHeight: 480,
-    show: false,
-    title: "Cronbird",
-    webPreferences: {
-      preload: join(import.meta.dirname, "../preload/index.cjs"),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      webSecurity: true,
-    },
-  });
+const devUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
+const rendererFile = join(import.meta.dirname, "../renderer/index.html");
+const startHidden = process.argv.includes("--hidden");
 
-  window.once("ready-to-show", () => window.show());
+// Tests and side-by-side development can point the app at another data folder.
+if (process.env.CRONBIRD_USER_DATA) app.setPath("userData", process.env.CRONBIRD_USER_DATA);
 
-  // Links open in the user's browser, never inside the app.
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    if (isSafeExternalUrl(url)) void shell.openExternal(url);
-    return { action: "deny" };
-  });
-  window.webContents.on("will-navigate", (event) => event.preventDefault());
-
-  const devUrl = process.env.ELECTRON_RENDERER_URL;
-  if (!app.isPackaged && devUrl) {
-    void window.loadURL(devUrl);
-  } else {
-    void window.loadFile(join(import.meta.dirname, "../renderer/index.html"));
-  }
-  return window;
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  void main();
 }
 
-app.whenReady().then(() => {
-  createWindow();
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
-});
+async function main(): Promise<void> {
+  await app.whenReady();
+  const dataDir = app.getPath("userData");
+  const log = new Logger(join(dataDir, "logs"), !app.isPackaged);
+  log.info(`Cronbird ${app.getVersion()} starting on ${process.platform}`);
 
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
-});
+  lockDownSessions();
+
+  const store = new Store(join(dataDir, "cronbird.db"));
+  const failed = store.failInterruptedRuns(new Date().toISOString());
+  const unknown = store.markInterruptedActionsUnknown(new Date().toISOString());
+  if (failed || unknown.length) log.info(`recovered: ${failed} runs, ${unknown.length} actions`);
+
+  const secrets = new SecretStore(join(dataDir, "secrets.json"), {
+    isEncryptionAvailable: () => safeStorage.isEncryptionAvailable(),
+    encryptString: (s) => safeStorage.encryptString(s),
+    decryptString: (b) => safeStorage.decryptString(b),
+    backend: () =>
+      process.platform === "linux" ? safeStorage.getSelectedStorageBackend() : "os-keychain",
+  });
+
+  const repo = new AutomationRepo(
+    process.env.CRONBIRD_AUTOMATIONS_DIR ?? join(dataDir, "automations"),
+  );
+
+  let window: BrowserWindow | null = null;
+  const changed = (topic: Topic) => {
+    window?.webContents.send(CHANGE_CHANNEL, topic);
+    if (topic === "inbox") updateBadge();
+  };
+
+  const pool = new UpstreamPool({
+    clientInfo: { name: "Cronbird", version: app.getVersion() },
+    resolveSecretEnv: async (integrationId, names) =>
+      Object.fromEntries(
+        names.map((name) => [
+          name,
+          secrets.get(secretKeys.integrationEnv(integrationId, name)) ?? "",
+        ]),
+      ),
+    oauthStorage: {
+      load: async (id) => {
+        const raw = secrets.get(secretKeys.integrationOAuth(id));
+        return raw ? JSON.parse(raw) : null;
+      },
+      save: async (id, value) =>
+        secrets.set(secretKeys.integrationOAuth(id), JSON.stringify(value)),
+      clear: async (id) => secrets.delete(secretKeys.integrationOAuth(id)),
+    },
+    openBrowser: async (url) => {
+      if (isSafeExternalUrl(url)) await shell.openExternal(url);
+    },
+    log: (line) => log.info(`mcp: ${line}`),
+  });
+
+  const gateway = new Gateway(pool, { log: (line) => log.info(`gateway: ${line}`) });
+  await gateway.start();
+
+  const runners = new Map<ProviderKind, Runner>();
+  const runnerFor = (kind: ProviderKind): Runner => {
+    let runner = runners.get(kind);
+    if (!runner) {
+      runner = createRunner(kind, {
+        env: process.env,
+        getOpenAiKey: async () => secrets.get(secretKeys.openAiKey),
+      });
+      runners.set(kind, runner);
+    }
+    return runner;
+  };
+
+  let core: AppCore | null = null;
+  const runs = new RunService({
+    store,
+    gateway,
+    runnerFor,
+    integrations: () => store.listIntegrations(),
+    changed,
+    notify: (automation, count) => {
+      if (!core?.settingsValue().notifications || !Notification.isSupported()) return;
+      const notification = new Notification({
+        title: automation.name,
+        body: count === 1 ? "1 new item needs you" : `${count} new items need you`,
+        silent: false,
+      });
+      notification.on("click", () => showWindow());
+      notification.show();
+    },
+    log: (line) => log.info(line),
+  });
+
+  const scheduler = new Scheduler({
+    automations: () => repo.list().flatMap((f) => (f.automation ? [f.automation] : [])),
+    lastDueAt: (id) => store.lastDueAt(id),
+    setLastDueAt: (id, at) => store.setLastDueAt(id, at),
+    isRunning: (id) => runs.isRunning(id),
+    paused: () => core?.settingsValue().paused ?? false,
+    start: (automation, trigger) => {
+      void runs
+        .start(automation, trigger)
+        .catch((error) => log.error("run failed to start", error));
+    },
+    now: () => new Date(),
+    log: (line) => log.info(line),
+  });
+
+  const integrationOf = (id: string) => {
+    const integration = store.getIntegration(id);
+    if (!integration) throw new Error(`integration ${id} is gone`);
+    return integration;
+  };
+
+  core = new AppCore({
+    store,
+    repo,
+    runs,
+    scheduler,
+    secrets,
+    upstream: {
+      listTools: (integration) => pool.listTools(integration),
+      authorize: (integration) => pool.authorize(integration),
+      disconnect: (id) => pool.disconnect(id),
+      status: (id) => {
+        const status = pool.status(id);
+        if (status.state === "connected") {
+          return { state: "connected", toolCount: store.getIntegration(id)?.tools.length ?? 0 };
+        }
+        return status.state === "connecting" ? { state: "unknown" } : status;
+      },
+    },
+    execute: (action, edits) =>
+      approveAndExecute(action, edits, {
+        readPrecondition: async (ref, args) => {
+          const outcome = await pool.callTool(integrationOf(ref.integrationId), ref.tool, args, {
+            timeoutMs: 60_000,
+          });
+          return outcome.ok
+            ? { ok: true, signature: signatureOfResult(outcome.result) }
+            : { ok: false, error: outcome.error };
+        },
+        callWrite: (ref, args) =>
+          pool.callTool(integrationOf(ref.integrationId), ref.tool, args, { timeoutMs: 60_000 }),
+        save: (next, expected, event, detail) => store.updateAction(next, expected, event, detail),
+        now: () => new Date().toISOString(),
+      }),
+    runnerFor,
+    templates: () => listTemplates(),
+    updater: createUpdater({
+      enabled: store.getSetting<{ updateChecks?: boolean }>("settings", {}).updateChecks ?? true,
+      log,
+      changed: () => changed("settings"),
+    }),
+    info: { version: app.getVersion(), platform: process.platform, dataDir },
+    openPath: async (path) => {
+      await shell.openPath(path);
+    },
+    openExternal: (url) => shell.openExternal(url),
+    setLaunchAtLogin: (enabled) =>
+      app.setLoginItemSettings({ openAtLogin: enabled, args: ["--hidden"] }),
+    changed,
+  });
+  const appCore = core;
+
+  const trustedUrl = (url: string) =>
+    devUrl ? url.startsWith(devUrl) : url === pathToFileURL(rendererFile).href;
+  ipcMain.handle(INVOKE_CHANNEL, (event, method: unknown, args: unknown) =>
+    dispatch(appCore, trustedUrl, event, method, args),
+  );
+
+  repo.watch();
+  repo.onChange(() => {
+    changed("automations");
+    scheduler.tick();
+  });
+  scheduler.start();
+  powerMonitor.on("resume", () => scheduler.tick());
+  powerMonitor.on("unlock-screen", () => scheduler.tick());
+
+  // Tray / menu bar ----------------------------------------------------------
+  const tray = createTray();
+  function createTray(): Tray {
+    const dir = app.isPackaged
+      ? join(process.resourcesPath, "tray")
+      : join(app.getAppPath(), "resources", "tray");
+    const icon = nativeImage.createFromPath(
+      join(dir, process.platform === "darwin" ? "trayTemplate.png" : "tray.png"),
+    );
+    if (process.platform === "darwin") icon.setTemplateImage(true);
+    const t = new Tray(icon);
+    t.setToolTip("Cronbird");
+    t.on("click", () => toggleWindow());
+    return t;
+  }
+  function updateTrayMenu(): void {
+    const paused = appCore.settingsValue().paused;
+    tray.setContextMenu(
+      Menu.buildFromTemplate([
+        { label: "Open Cronbird", click: () => showWindow() },
+        { type: "separator" },
+        {
+          label: "Pause schedules",
+          type: "checkbox",
+          checked: paused,
+          click: () => {
+            void appCore.settings.update({ paused: !paused }).then(updateTrayMenu);
+          },
+        },
+        { type: "separator" },
+        { label: "Quit Cronbird", role: "quit" },
+      ]),
+    );
+  }
+  function updateBadge(): void {
+    const unseen = store.inbox().filter((e) => !e.seen).length;
+    if (process.platform === "darwin") tray.setTitle(unseen > 0 ? String(unseen) : "");
+    tray.setToolTip(unseen > 0 ? `Cronbird: ${unseen} waiting` : "Cronbird");
+    app.setBadgeCount(unseen);
+  }
+  // A tray right-click shows the menu on every platform; a left click toggles the window.
+  if (process.platform !== "darwin") tray.on("right-click", () => tray.popUpContextMenu());
+  updateTrayMenu();
+  updateBadge();
+
+  // Window --------------------------------------------------------------------
+  function createWindow(): BrowserWindow {
+    const w = new BrowserWindow({
+      width: 480,
+      height: 760,
+      minWidth: 380,
+      minHeight: 480,
+      show: false,
+      title: "Cronbird",
+      backgroundColor: "#00000000",
+      webPreferences: {
+        preload: join(import.meta.dirname, "../preload/index.cjs"),
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        webSecurity: true,
+        spellcheck: true,
+      },
+    });
+    w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    w.webContents.on("will-navigate", (event) => event.preventDefault());
+    w.on("close", (event) => {
+      // Closing the window keeps Cronbird running in the tray, so schedules keep working.
+      if (!quitting) {
+        event.preventDefault();
+        w.hide();
+      }
+    });
+    if (devUrl) void w.loadURL(devUrl);
+    else void w.loadFile(rendererFile);
+    w.once("ready-to-show", () => {
+      if (!startHidden || process.env.CRONBIRD_SHOW === "1") w.show();
+    });
+    return w;
+  }
+  function showWindow(): void {
+    if (!window || window.isDestroyed()) window = createWindow();
+    window.show();
+    window.focus();
+  }
+  function toggleWindow(): void {
+    if (window?.isVisible() && window.isFocused()) window.hide();
+    else showWindow();
+  }
+
+  window = createWindow();
+  app.on("second-instance", () => showWindow());
+  app.on("activate", () => showWindow());
+
+  let quitting = false;
+  app.on("before-quit", (event) => {
+    if (quitting) return;
+    quitting = true;
+    event.preventDefault();
+    void (async () => {
+      scheduler.stop();
+      repo.close();
+      await runs.shutdown();
+      await pool.closeAll().catch(() => {});
+      await gateway.stop().catch(() => {});
+      store.close();
+      log.info("stopped");
+      app.exit(0);
+    })();
+  });
+  app.on("window-all-closed", () => {
+    // Stay in the tray.
+  });
+}
+
+/**
+ * The window is untrusted: no permissions (camera, notifications from the page,
+ * etc.), no webviews, no new windows, and nothing loads from the network.
+ */
+function lockDownSessions(): void {
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
+    callback(false),
+  );
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  app.on("web-contents-created", (_event, contents) => {
+    contents.on("will-attach-webview", (event) => event.preventDefault());
+    contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  });
+  if (!devUrl) {
+    session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+      const allowed = details.url.startsWith("file:") || details.url.startsWith("devtools:");
+      callback({ cancel: !allowed });
+    });
+  }
+}
