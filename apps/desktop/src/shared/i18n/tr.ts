@@ -252,8 +252,8 @@ export const tr: Messages = {
   "tools.none": "Henüz araç yok. Listelemek için yenile.",
   "tools.new": "Yeni",
   "tools.changed": "Değişti",
-  "tools.reviewHint": "Sen seçene kadar kapalı.",
-  "tools.keep": "Böyle kalsın: {cls}",
+  "tools.reviewHint": "Bu araç değişti, o yüzden kapatıldı.",
+  "tools.keep": "Yeniden aç ({cls})",
   "tools.classFor": "Yapay zekâ {tool} ile ne yapabilir",
 
   "hosts.title": "Bağlantıların açılabileceği siteler",

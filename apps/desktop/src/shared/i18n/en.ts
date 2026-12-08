@@ -250,8 +250,8 @@ export const en = {
   "tools.none": "No tools yet. Refresh to list them.",
   "tools.new": "New",
   "tools.changed": "Changed",
-  "tools.reviewHint": "Off until you choose.",
-  "tools.keep": "Keep: {cls}",
+  "tools.reviewHint": "This tool changed, so it was turned off.",
+  "tools.keep": "Turn back on ({cls})",
   "tools.classFor": "What the AI may do with {tool}",
 
   "hosts.title": "Sites links may open",

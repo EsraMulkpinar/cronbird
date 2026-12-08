@@ -181,7 +181,9 @@ describe("tool classification", () => {
     const changed = (await screen.findByTitle("add_labels")).closest("li") as HTMLElement;
     expect(within(changed).getByText("Add labels")).toBeTruthy();
     expect(within(changed).getByRole("img", { name: "Changed" })).toBeTruthy();
-    await userEvent.click(within(changed).getByRole("button", { name: "Keep: Asks first" }));
+    await userEvent.click(
+      within(changed).getByRole("button", { name: "Turn back on (Asks first)" }),
+    );
     expect(classify).toHaveBeenCalledWith("github", "add_labels", "write");
     await vi.waitFor(() =>
       expect(within(changed).queryByRole("img", { name: "Changed" })).toBeNull(),
