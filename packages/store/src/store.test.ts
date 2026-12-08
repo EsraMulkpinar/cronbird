@@ -267,6 +267,37 @@ describe("actions", () => {
     expect(actionsOf("r5")).toEqual(["proposed"]);
   });
 
+  it("does not propose a sent action again when the editable set or key order changes", () => {
+    const actionsOf = (runId: string) =>
+      store.listRunItems(runId).flatMap((e) => e.actions.map((x) => x.state));
+    const act = (runId: string, id: string, args: Action["args"], editable: string[]): Action => ({
+      ...proposal(runId, `${runId}-s`, id),
+      args,
+      editable,
+    });
+    startRun("r1");
+    const sent: Action = {
+      ...act("r1", "a-1", { to: { id: 1, kind: "u" }, text: "hi" }, ["text"]),
+      state: "done",
+    };
+    store.saveRunItems("r1", "a1", [accepted("r1", "s", "s1", [sent])], false);
+    // The model now marks nothing editable and reworded the text.
+    startRun("r2");
+    const reworded = act("r2", "a-2", { to: { id: 1, kind: "u" }, text: "hello" }, []);
+    store.saveRunItems("r2", "a1", [accepted("r2", "s", "s1", [reworded])], false);
+    expect(actionsOf("r2")).toEqual([]);
+    // Same target written with its keys in another order.
+    startRun("r3");
+    const reordered = act("r3", "a-3", { to: { kind: "u", id: 1 }, text: "hi" }, ["text"]);
+    store.saveRunItems("r3", "a1", [accepted("r3", "s", "s1", [reordered])], false);
+    expect(actionsOf("r3")).toEqual([]);
+    // Another target is still proposed.
+    startRun("r4");
+    const other = act("r4", "a-4", { to: { kind: "u", id: 2 }, text: "hi" }, []);
+    store.saveRunItems("r4", "a1", [accepted("r4", "s", "s1", [other])], false);
+    expect(actionsOf("r4")).toEqual(["proposed"]);
+  });
+
   it("turns actions interrupted mid-call into unknown, never back to approved", () => {
     startRun("r1");
     const executing: Action = { ...proposal("r1", "r1-s"), state: "executing" };

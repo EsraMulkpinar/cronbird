@@ -16,7 +16,7 @@ import type {
   ToolCall,
   UndoEntry,
 } from "@cronbird/core";
-import { FINAL_ACTION_STATES, toolRefKey } from "@cronbird/core";
+import { canonicalJson, FINAL_ACTION_STATES, toolRefKey } from "@cronbird/core";
 import { MIGRATIONS } from "./migrations.js";
 
 type Row = Record<string, SQLInputValue>;
@@ -341,8 +341,7 @@ export class Store {
       item.subject,
       item.signature,
     );
-    const key = proposalKey(action);
-    return rows.some((r) => proposalKey(JSON.parse(String(r.json)) as Action) === key);
+    return rows.some((r) => sameProposal(JSON.parse(String(r.json)) as Action, action));
   }
 
   listRunItems(runId: string): InboxEntry[] {
@@ -636,12 +635,18 @@ function toItem(r: Row): InboxItem {
   };
 }
 
-/** What an action targets: its tool and the arguments the user cannot edit. */
-function proposalKey(action: Action): string {
-  const editable = new Set(action.editable);
-  const fixed = Object.keys(action.args)
-    .filter((k) => !editable.has(k))
-    .sort()
-    .map((k) => [k, action.args[k]]);
-  return JSON.stringify([toolRefKey(action.tool), fixed]);
+/**
+ * Whether two actions target the same thing: the same tool and the same
+ * value for every argument neither of them lets the user edit. The model
+ * picks the editable set on each run, so both sets are left out; values are
+ * compared canonically so key order inside objects does not matter.
+ */
+function sameProposal(a: Action, b: Action): boolean {
+  if (toolRefKey(a.tool) !== toolRefKey(b.tool)) return false;
+  const editable = new Set([...a.editable, ...b.editable]);
+  const fixed = (action: Action) =>
+    canonicalJson(
+      Object.fromEntries(Object.entries(action.args).filter(([k]) => !editable.has(k))),
+    );
+  return fixed(a) === fixed(b);
 }
