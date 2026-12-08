@@ -1,0 +1,220 @@
+import { useEffect, useRef, useState } from "react";
+import type { TemplateView } from "../../../shared/api.js";
+import { api, useMutation, useQuery } from "../data.js";
+import type { MessageKey } from "../i18n.js";
+import { useT } from "../locale.js";
+import { Icon } from "../ui/icons.js";
+import { Button, ErrorText, LoadError, Loading } from "../ui/ui.js";
+import { TemplatePicker } from "./automations.js";
+import { AutomationEditor } from "./editor.js";
+import { IntegrationForm, ToolTable } from "./integrations.js";
+import { RunDetail } from "./runs.js";
+import { ProviderList } from "./settings.js";
+
+const STEPS: readonly MessageKey[] = [
+  "onboarding.step.welcome",
+  "onboarding.step.provider",
+  "onboarding.step.integration",
+  "onboarding.step.tools",
+  "onboarding.step.template",
+  "onboarding.step.dryRun",
+];
+
+export function Onboarding({ onClose }: { readonly onClose: () => void }) {
+  const t = useT();
+  const [step, setStep] = useState(0);
+  const [integrationId, setIntegrationId] = useState<string | null>(null);
+  const [template, setTemplate] = useState<TemplateView | "blank" | null>(null);
+  const [automationId, setAutomationId] = useState<string | null>(null);
+  const finish = useMutation();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: focus moves when the step changes
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, [step]);
+
+  const done = async () => {
+    const ok = await finish.run(async () => {
+      await api().settings.update({ onboardingDone: true });
+      return true;
+    });
+    if (ok) onClose();
+  };
+  const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
+  const back = () => setStep((s) => Math.max(s - 1, 0));
+  const title = STEPS[step] ?? "onboarding.step.welcome";
+
+  return (
+    <div className="onboarding">
+      <header className="onboarding-head">
+        <span className="brand">
+          <Icon name="bird" size={18} />
+          Cronbird
+        </span>
+        <Button small variant="ghost" busy={finish.busy} onClick={done}>
+          {t("onboarding.skip")}
+        </Button>
+      </header>
+      <ol className="steps" aria-label={t("onboarding.progress")}>
+        {STEPS.map((key, i) => (
+          <li
+            key={key}
+            className={i === step ? "is-current" : i < step ? "is-done" : undefined}
+            aria-current={i === step ? "step" : undefined}
+          >
+            <span className="sr-only">{t(key)}</span>
+          </li>
+        ))}
+      </ol>
+      <main className="onboarding-body">
+        <p className="muted">{t("onboarding.stepOf", { n: step + 1, total: STEPS.length })}</p>
+        <h2 ref={headingRef} tabIndex={-1}>
+          {t(title)}
+        </h2>
+
+        {step === 0 ? (
+          <div className="welcome">
+            <p>{t("onboarding.welcome.body")}</p>
+            <ul className="promises">
+              <li>
+                <Icon name="check" />
+                {t("onboarding.promise.click")}
+              </li>
+              <li>
+                <Icon name="check" />
+                {t("onboarding.promise.noData")}
+              </li>
+              <li>
+                <Icon name="check" />
+                {t("onboarding.promise.byo")}
+              </li>
+            </ul>
+          </div>
+        ) : null}
+
+        {step === 1 ? (
+          <div>
+            <p>{t("onboarding.provider.body")}</p>
+            <ProviderList />
+          </div>
+        ) : null}
+
+        {step === 2 ? (
+          <div>
+            <p>{t("onboarding.integration.body")}</p>
+            <IntegrationForm
+              onSaved={(id) => {
+                setIntegrationId(id);
+                api()
+                  .integrations.refresh(id)
+                  .catch(() => undefined);
+                next();
+              }}
+            />
+          </div>
+        ) : null}
+
+        {step === 3 ? <ToolsStep integrationId={integrationId} /> : null}
+
+        {step === 4 ? (
+          template === null ? (
+            <div>
+              <p>{t("onboarding.template.body")}</p>
+              <TemplatePicker onPick={setTemplate} onBlank={() => setTemplate("blank")} />
+            </div>
+          ) : (
+            <div>
+              <Button small variant="ghost" icon="back" onClick={() => setTemplate(null)}>
+                {t("onboarding.template.other")}
+              </Button>
+              <AutomationEditor
+                template={template === "blank" ? undefined : template}
+                onSaved={(id) => {
+                  setAutomationId(id);
+                  next();
+                }}
+              />
+            </div>
+          )
+        ) : null}
+
+        {step === 5 ? <DryRunStep automationId={automationId} /> : null}
+
+        <ErrorText error={finish.error} />
+      </main>
+      <footer className="onboarding-foot">
+        {step > 0 ? (
+          <Button variant="ghost" icon="back" onClick={back}>
+            {t("common.back")}
+          </Button>
+        ) : (
+          <span />
+        )}
+        {step === STEPS.length - 1 ? (
+          <Button variant="primary" icon="check" busy={finish.busy} onClick={done}>
+            {t("onboarding.finish")}
+          </Button>
+        ) : step === 2 || step === 4 ? (
+          <Button onClick={next}>{t("onboarding.skipStep")}</Button>
+        ) : (
+          <Button variant="primary" onClick={next}>
+            {step === 0 ? t("onboarding.start") : t("common.next")}
+          </Button>
+        )}
+      </footer>
+    </div>
+  );
+}
+
+function ToolsStep({ integrationId }: { readonly integrationId: string | null }) {
+  const t = useT();
+  const q = useQuery(["integrations"], () => api().integrations.list());
+  if (!q.data) return q.error ? <LoadError error={q.error} onRetry={q.reload} /> : <Loading />;
+  const views = integrationId ? q.data.filter((v) => v.integration.id === integrationId) : q.data;
+  return (
+    <div>
+      <p>{t("onboarding.tools.body")}</p>
+      {views.length === 0 ? <p className="muted">{t("onboarding.tools.none")}</p> : null}
+      {views.map((view) => (
+        <div key={view.integration.id}>
+          <h3 className="group-title">{view.integration.name}</h3>
+          {view.connection.state !== "connected" && view.integration.tools.length === 0 ? (
+            <Loading label={t("onboarding.tools.connecting")} />
+          ) : null}
+          <ToolTable view={view} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DryRunStep({ automationId }: { readonly automationId: string | null }) {
+  const t = useT();
+  const mutation = useMutation();
+  const [runId, setRunId] = useState<string | null>(null);
+  if (!automationId) return <p className="muted">{t("onboarding.dryRun.none")}</p>;
+  return (
+    <div>
+      <p>{t("onboarding.dryRun.body")}</p>
+      {runId ? (
+        <RunDetail runId={runId} />
+      ) : (
+        <Button
+          variant="primary"
+          icon="flask"
+          busy={mutation.busy}
+          onClick={async () => {
+            const result = await mutation.run(() => api().automations.dryRun(automationId));
+            if (!result) return;
+            if ("error" in result) mutation.setError(result.error);
+            else setRunId(result.runId);
+          }}
+        >
+          {t("onboarding.dryRun.start")}
+        </Button>
+      )}
+      <ErrorText error={mutation.error} />
+    </div>
+  );
+}
