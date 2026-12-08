@@ -194,7 +194,7 @@ describe("actions", () => {
     );
     expect(actionsOf("r3")).toEqual(["proposed"]);
     // The user dismisses it: the same facts are not proposed again...
-    const dismissed = transition(store.getAction("a-3") as Action, { type: "dismiss", at: at(5) });
+    const dismissed = transition(store.getAction("a-3") as Action, { type: "dismiss" });
     if (!dismissed.ok) throw new Error(dismissed.reason);
     store.updateAction(dismissed.action, "proposed", "dismiss");
     startRun("r4");
