@@ -225,6 +225,31 @@ describe("integration edit", () => {
     expect(await screen.findByRole("heading", { name: "GitHub work" })).toBeTruthy();
   });
 
+  it("asks before Escape throws away typed changes", async () => {
+    await renderApp();
+    await openEdit();
+    const name = screen.getByLabelText("Name") as HTMLInputElement;
+    await userEvent.clear(name);
+    await userEvent.type(name, "GitHub work");
+    // Escape from a radio button goes Back, which must ask first.
+    screen.getByRole("radio", { name: /^On this computer/ }).focus();
+    await userEvent.keyboard("{Escape}");
+    expect(await screen.findByText("You have unsaved changes.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("GitHub work");
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Leave without saving" }));
+    expect(await screen.findByRole("heading", { name: "GitHub" })).toBeTruthy();
+  });
+
+  it("leaves without asking when nothing changed", async () => {
+    await renderApp();
+    await openEdit();
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("heading", { name: "GitHub" })).toBeTruthy();
+    expect(screen.queryByText("You have unsaved changes.")).toBeNull();
+  });
+
   it("asks for secrets again when the server changes", async () => {
     await renderApp();
     await openEdit();

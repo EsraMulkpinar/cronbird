@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { IntegrationInput, IntegrationView, ToolClass } from "../../../shared/api.js";
 import { api, useMutation, useQuery } from "../data.js";
 import { cx, isHostPattern, isSlug, slugFromName } from "../format.js";
@@ -365,13 +365,86 @@ function HostsEditor({ id, hosts }: { readonly id: string; readonly hosts: reado
   );
 }
 
+/**
+ * Asks before leaving a form with unsaved changes (Back, Escape, a tab), like
+ * the automation editor. Returns the footer to show while asking.
+ */
+function useLeaveConfirm() {
+  const t = useT();
+  const nav = useNav();
+  const dirty = useRef(false);
+  const done = useRef(false);
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const stayRef = useRef<HTMLButtonElement>(null);
+  const labelId = useId();
+  useEffect(
+    () =>
+      nav.guard((leave) => {
+        if (done.current || !dirty.current) return true;
+        setLeaving(() => leave);
+        return false;
+      }),
+    [nav],
+  );
+  useEffect(() => {
+    if (leaving) stayRef.current?.focus();
+  }, [leaving]);
+  const footer = leaving ? (
+    <div
+      className="leave-confirm"
+      role="alertdialog"
+      aria-labelledby={labelId}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        setLeaving(null);
+      }}
+    >
+      <span id={labelId}>{t("editor.unsaved")}</span>
+      <span className="foot-spacer" />
+      <button
+        ref={stayRef}
+        type="button"
+        className="btn btn-default"
+        onClick={() => setLeaving(null)}
+      >
+        {t("editor.keepEditing")}
+      </button>
+      <Button
+        variant="danger"
+        onClick={() => {
+          done.current = true;
+          const leave = leaving;
+          setLeaving(null);
+          leave();
+        }}
+      >
+        {t("editor.leave")}
+      </Button>
+    </div>
+  ) : undefined;
+  return {
+    footer,
+    setDirty: (value: boolean) => {
+      dirty.current = value;
+    },
+    /** Saved: leave without asking. */
+    markDone: () => {
+      done.current = true;
+    },
+  };
+}
+
 export function IntegrationNewScreen() {
   const t = useT();
   const nav = useNav();
+  const guard = useLeaveConfirm();
   return (
-    <Page title={t("integrations.addTitle")} onBack={nav.pop}>
+    <Page title={t("integrations.addTitle")} onBack={nav.pop} footer={guard.footer}>
       <IntegrationForm
+        onDirtyChange={guard.setDirty}
         onSaved={(id) => {
+          guard.markDone();
           nav.replace({ screen: "integration", id });
           // Connect and list tools right away; the detail screen updates live.
           api()
@@ -388,16 +461,20 @@ export function IntegrationEditScreen({ id }: { readonly id: string }) {
   const nav = useNav();
   const q = useQuery(["integrations"], () => api().integrations.list(), id);
   const view = q.data?.find((v) => v.integration.id === id);
+  const guard = useLeaveConfirm();
   return (
     <Page
       title={
         view ? t("integrations.editTitle", { name: view.integration.name }) : t("integrations.edit")
       }
       onBack={nav.pop}
+      footer={guard.footer}
     >
       <IntegrationEditor
         id={id}
+        onDirtyChange={guard.setDirty}
         onSaved={() => {
+          guard.markDone();
           nav.pop();
           api()
             .integrations.refresh(id)
@@ -412,9 +489,11 @@ export function IntegrationEditScreen({ id }: { readonly id: string }) {
 export function IntegrationEditor({
   id,
   onSaved,
+  onDirtyChange,
 }: {
   readonly id: string;
   readonly onSaved: (id: string) => void;
+  readonly onDirtyChange?: (dirty: boolean) => void;
 }) {
   const t = useT();
   // Read once: a live update must not reset what the user is typing.
@@ -422,7 +501,14 @@ export function IntegrationEditor({
   if (!q.data) return q.error ? <LoadError error={q.error} onRetry={q.reload} /> : <Loading />;
   const view = q.data.find((v) => v.integration.id === id);
   if (!view) return <p className="muted">{t("integrations.missing")}</p>;
-  return <IntegrationForm key={id} initial={view.integration} onSaved={onSaved} />;
+  return (
+    <IntegrationForm
+      key={id}
+      initial={view.integration}
+      onSaved={onSaved}
+      onDirtyChange={onDirtyChange}
+    />
+  );
 }
 
 interface EnvRow {
@@ -452,9 +538,12 @@ const presetRow = (p: IntegrationPreset): readonly EnvRow[] => [
 export function IntegrationForm({
   onSaved,
   initial,
+  onDirtyChange,
 }: {
   readonly onSaved: (id: string) => void;
   readonly initial?: Integration;
+  /** Called when the form starts or stops differing from how it opened. */
+  readonly onDirtyChange?: ((dirty: boolean) => void) | undefined;
 }) {
   const t = useT();
   const mutation = useMutation();
@@ -502,6 +591,25 @@ export function IntegrationForm({
   const typeName = useId();
   const presetName = useId();
   const chosen = PRESETS.find((p) => p.id === preset);
+
+  const snapshot = JSON.stringify([
+    preset,
+    token,
+    type,
+    id,
+    name,
+    command,
+    args,
+    url,
+    hosts,
+    env,
+    headers,
+  ]);
+  const opened = useRef(snapshot);
+  const dirty = snapshot !== opened.current;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   const choose = (choice: PresetChoice) => {
     const next = PRESETS.find((p) => p.id === choice);
