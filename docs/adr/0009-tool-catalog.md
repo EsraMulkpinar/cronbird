@@ -39,20 +39,20 @@ vendor that requires a pre-registered client cannot be in this path.
 
 Checked with `curl` from a machine with no Cronbird state.
 
-| Entry | Endpoint | Authorization server | `registration_endpoint` |
-|---|---|---|---|
-| Linear | `https://mcp.linear.app/mcp` | `https://mcp.linear.app` | `https://mcp.linear.app/register` |
-| Notion | `https://mcp.notion.com/mcp` | `https://mcp.notion.com` | `https://mcp.notion.com/register` |
-| Sentry | `https://mcp.sentry.dev/mcp` | `https://mcp.sentry.dev` | `https://mcp.sentry.dev/oauth/register` |
-| Atlassian | `https://mcp.atlassian.com/v2/mcp` | `https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3` | `https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3/dcr/register` |
-| Stripe | `https://mcp.stripe.com` | `https://access.stripe.com/mcp` | `https://access.stripe.com/mcp/oauth2/register` |
-| Vercel | `https://mcp.vercel.com` | `https://vercel.com` | `https://api.vercel.com/login/oauth/register` |
-| Cloudflare | `https://mcp.cloudflare.com/mcp` | `https://mcp.cloudflare.com` | `https://mcp.cloudflare.com/register` |
-| Intercom | `https://mcp.intercom.com/mcp` | `https://mcp.intercom.com` | `https://mcp.intercom.com/register` |
-| Square | `https://mcp.squareup.com/mcp` | `https://mcp.squareup.com` | `https://mcp.squareup.com/register` |
-| Zapier | `https://mcp.zapier.com/api/v1/connect` | `https://mcp.zapier.com` | `https://mcp.zapier.com/api/v1/oauth/register` |
-| Webflow | `https://mcp.webflow.com/mcp` | `https://mcp.webflow.com` | `https://mcp.webflow.com/oauth/register` |
-| monday.com | `https://mcp.monday.com/mcp` | `https://auth.monday.com/mcp` | `https://auth.monday.com/oauth_ms/oauth/register` |
+| Entry      | Endpoint                                | Authorization server                                          | `registration_endpoint`                                                    |
+| ---------- | --------------------------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Linear     | `https://mcp.linear.app/mcp`            | `https://mcp.linear.app`                                      | `https://mcp.linear.app/register`                                          |
+| Notion     | `https://mcp.notion.com/mcp`            | `https://mcp.notion.com`                                      | `https://mcp.notion.com/register`                                          |
+| Sentry     | `https://mcp.sentry.dev/mcp`            | `https://mcp.sentry.dev`                                      | `https://mcp.sentry.dev/oauth/register`                                    |
+| Atlassian  | `https://mcp.atlassian.com/v2/mcp`      | `https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3` | `https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3/dcr/register` |
+| Stripe     | `https://mcp.stripe.com`                | `https://access.stripe.com/mcp`                               | `https://access.stripe.com/mcp/oauth2/register`                            |
+| Vercel     | `https://mcp.vercel.com`                | `https://vercel.com`                                          | `https://api.vercel.com/login/oauth/register`                              |
+| Cloudflare | `https://mcp.cloudflare.com/mcp`        | `https://mcp.cloudflare.com`                                  | `https://mcp.cloudflare.com/register`                                      |
+| Intercom   | `https://mcp.intercom.com/mcp`          | `https://mcp.intercom.com`                                    | `https://mcp.intercom.com/register`                                        |
+| Square     | `https://mcp.squareup.com/mcp`          | `https://mcp.squareup.com`                                    | `https://mcp.squareup.com/register`                                        |
+| Zapier     | `https://mcp.zapier.com/api/v1/connect` | `https://mcp.zapier.com`                                      | `https://mcp.zapier.com/api/v1/oauth/register`                             |
+| Webflow    | `https://mcp.webflow.com/mcp`           | `https://mcp.webflow.com`                                     | `https://mcp.webflow.com/oauth/register`                                   |
+| monday.com | `https://mcp.monday.com/mcp`            | `https://auth.monday.com/mcp`                                 | `https://auth.monday.com/oauth_ms/oauth/register`                          |
 
 Every row: `401` with `resource_metadata`, S256 PKCE, and `none` among
 `token_endpoint_auth_methods_supported`. Endpoints match each vendor's MCP
