@@ -499,4 +499,12 @@ export const tr: Messages = {
   "how.approve.title": "Önerilerini onayla",
   "how.approve.body":
     "Bulduğu şeyler, çoğu zaman hazır bir taslakla, Bekleyenler'e düşer. Sen Onayla'ya basmadan hiçbir şey değişmez.",
+  "lead.inbox":
+    "Otomasyonlarının bulduğu ve sana ihtiyaç duyan şeyler. Birini aç, taslağa bak, sonra onayla ya da vazgeç.",
+  "lead.automations":
+    "Zamanlanmış kontrollerin. Her biri araçlarına belirlediğin saatlerde bakar ve bulduklarını Bekleyenler'e getirir.",
+  "lead.runs": "Otomasyonların her çalışması: neye baktı, ne buldu, bir sorun çıktı mı.",
+  "lead.integrations":
+    "Cronbird'ün bakabildiği uygulamalar (ör. GitHub) ve her birinde neler yapabileceği.",
+  "lead.settings": "Dil, görünüm, hangi yapay zekânın kullanılacağı ve diğer tercihler.",
 };

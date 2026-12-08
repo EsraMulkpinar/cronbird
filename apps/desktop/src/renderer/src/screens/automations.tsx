@@ -28,6 +28,7 @@ export function AutomationsScreen() {
   return (
     <Page
       title={t("tabs.automations")}
+      lead={t("lead.automations")}
       wide
       actions={
         <>

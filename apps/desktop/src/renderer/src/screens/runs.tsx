@@ -87,7 +87,7 @@ export function AllRunsScreen() {
     return { runs, names };
   });
   return (
-    <Page title={t("tabs.runs")} wide>
+    <Page title={t("tabs.runs")} lead={t("lead.runs")} wide>
       {!q.data ? (
         q.error ? (
           <LoadError error={q.error} onRetry={q.reload} />

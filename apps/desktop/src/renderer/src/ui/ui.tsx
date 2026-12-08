@@ -272,6 +272,7 @@ export function Disclosure({
 export function Page({
   title,
   sub,
+  lead,
   onBack,
   actions,
   footer,
@@ -280,6 +281,8 @@ export function Page({
 }: {
   readonly title: string;
   readonly sub?: ReactNode;
+  /** One plain sentence under the header: what this screen is for. */
+  readonly lead?: string;
   readonly onBack?: () => void;
   readonly actions?: ReactNode;
   readonly footer?: ReactNode;
@@ -331,7 +334,10 @@ export function Page({
         {actions ? <div className="page-actions no-drag">{actions}</div> : null}
       </header>
       <div className="page-scroll">
-        <div className={cx("page-body", wide ? "is-wide" : "is-column")}>{children}</div>
+        <div className={cx("page-body", wide ? "is-wide" : "is-column")}>
+          {lead ? <p className="page-lead">{lead}</p> : null}
+          {children}
+        </div>
       </div>
       {footer ? <footer className="page-foot">{footer}</footer> : null}
     </div>

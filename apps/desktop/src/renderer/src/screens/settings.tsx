@@ -26,7 +26,7 @@ export function SettingsScreen() {
   const patch = (p: Partial<Settings>) => update.run(() => api().settings.update(p));
 
   return (
-    <Page title={t("settings.title")}>
+    <Page title={t("settings.title")} lead={t("lead.settings")}>
       {!q.data ? (
         q.error ? (
           <LoadError error={q.error} onRetry={q.reload} />

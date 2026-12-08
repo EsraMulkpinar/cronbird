@@ -449,6 +449,15 @@ input[type="checkbox"] {
   padding-bottom: 24px;
 }
 
+.page-lead {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+
+.page-body.is-wide > .page-lead {
+  margin: 12px 20px;
+}
+
 .page-foot {
   flex: none;
   display: flex;
@@ -1205,6 +1214,7 @@ textarea.input {
 }
 
 .page-body > .section:first-child,
+.page-body > .page-lead + .section,
 .editor > .section:first-of-type {
   margin-top: 0;
 }

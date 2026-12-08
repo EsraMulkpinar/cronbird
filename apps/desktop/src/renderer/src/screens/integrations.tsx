@@ -32,6 +32,7 @@ export function IntegrationsScreen() {
   return (
     <Page
       title={t("integrations.title")}
+      lead={t("lead.integrations")}
       wide
       actions={
         <Button

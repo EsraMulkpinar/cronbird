@@ -32,6 +32,7 @@ export function InboxScreen() {
   return (
     <Page
       title={t("tabs.inbox")}
+      lead={t("lead.inbox")}
       sub={
         view ? <span aria-live="polite">{t.plural("inbox.count", unseen.length)}</span> : undefined
       }

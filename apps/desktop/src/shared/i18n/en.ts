@@ -493,6 +493,14 @@ export const en = {
   "how.approve.title": "Approve what it suggests",
   "how.approve.body":
     "What it finds lands in your Inbox, often with a draft. Nothing changes until you click Approve.",
+  "lead.inbox":
+    "What your automations found that needs you. Open one to check the draft, then approve or dismiss it.",
+  "lead.automations":
+    "Your scheduled checks. Each one looks at your tools at set times and brings what it finds to the Inbox.",
+  "lead.runs": "Every time an automation ran: what it looked at, what it found, and any problems.",
+  "lead.integrations":
+    "The apps Cronbird can look at, such as GitHub, and what it may do in each one.",
+  "lead.settings": "Language, appearance, which AI to use, and other preferences.",
 } as const;
 
 export type MessageKey = keyof typeof en;
