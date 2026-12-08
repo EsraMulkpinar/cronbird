@@ -54,7 +54,6 @@ export const en = {
   "approval.precondition": "Checked again with {tool} before sending.",
   "approval.editableHint": "You can change this before approving.",
   "approval.jsonHint": "JSON. Checked before sending.",
-  "approval.invalidJson": "This is not valid JSON.",
   "approval.noArgs": "Nothing to fill in for this one.",
   "approval.approve": "Approve & send",
   "approval.sending": "Sending…",
@@ -492,6 +491,12 @@ export const en = {
   "tools.filter": "Filter tools",
   "tools.noMatch": "No matching tools.",
   "tools.detailsFor": "Details for {tool}",
+  "approval.mustBe.string": "Enter text.",
+  "approval.mustBe.number": "Enter a number, like 3.",
+  "approval.mustBe.boolean": "Enter true or false.",
+  "approval.mustBe.array": 'Enter a list in square brackets, like ["a", "b"].',
+  "approval.mustBe.object": 'Enter fields in curly braces, like {"name": "value"}.',
+  "approval.mustBe.null": "Leave this as null.",
 } as const;
 
 export type MessageKey = keyof typeof en;

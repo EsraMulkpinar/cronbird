@@ -56,7 +56,6 @@ export const tr: Messages = {
   "approval.precondition": "Göndermeden önce {tool} ile yeniden kontrol edilir.",
   "approval.editableHint": "Onaylamadan önce değiştirebilirsin.",
   "approval.jsonHint": "JSON biçiminde. Göndermeden önce kontrol edilir.",
-  "approval.invalidJson": "Bu geçerli bir JSON değil.",
   "approval.noArgs": "Bunun için doldurulacak bir şey yok.",
   "approval.approve": "Onayla ve gönder",
   "approval.sending": "Gönderiliyor…",
@@ -495,4 +494,10 @@ export const tr: Messages = {
   "tools.filter": "Araçları filtrele",
   "tools.noMatch": "Eşleşen araç yok.",
   "tools.detailsFor": "{tool} ayrıntıları",
+  "approval.mustBe.string": "Metin yaz.",
+  "approval.mustBe.number": "Bir sayı yaz, örneğin 3.",
+  "approval.mustBe.boolean": "true ya da false yaz.",
+  "approval.mustBe.array": 'Köşeli parantez içinde bir liste yaz, örneğin ["a", "b"].',
+  "approval.mustBe.object": 'Süslü parantez içinde alanlar yaz, örneğin {"ad": "değer"}.',
+  "approval.mustBe.null": "Bunu null olarak bırak.",
 };

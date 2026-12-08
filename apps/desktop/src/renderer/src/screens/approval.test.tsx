@@ -53,7 +53,17 @@ describe("approval screen", () => {
     await userEvent.clear(field);
     await userEvent.type(field, "nope");
     await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
-    expect(screen.getByText("This is not valid JSON.")).toBeTruthy();
+    expect(screen.getByText("Enter true or false.")).toBeTruthy();
+    expect(approve).not.toHaveBeenCalled();
+    // The field with the problem is shown and focused, wherever it is on the page.
+    expect(document.activeElement).toBe(field);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+
+    // Valid JSON of another kind is refused too, in plain words.
+    await userEvent.clear(field);
+    await userEvent.type(field, "[[1,2]");
+    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    expect(screen.getByText("Enter true or false.")).toBeTruthy();
     expect(approve).not.toHaveBeenCalled();
 
     await userEvent.clear(field);
@@ -117,5 +127,17 @@ describe("approval screen", () => {
     await openReview("#468 Thank the reviewer");
     expect(await screen.findByRole("region", { name: "History" })).toBeTruthy();
     expect(screen.getAllByText("The connection closed after the request was sent.").length).toBe(2);
+  });
+});
+
+describe("parseEdit", async () => {
+  const { parseEdit } = await import("./approval.js");
+  it("keeps the kind of the original value", () => {
+    expect(parseEdit("3", 1)).toEqual({ ok: true, value: 3 });
+    expect(parseEdit("x", 1)).toEqual({ ok: false, kind: "number" });
+    expect(parseEdit("[1,2]", { a: 1 })).toEqual({ ok: false, kind: "object" });
+    expect(parseEdit('{"a":2}', { a: 1 })).toEqual({ ok: true, value: { a: 2 } });
+    expect(parseEdit("{}", [1])).toEqual({ ok: false, kind: "array" });
+    expect(parseEdit("null", null)).toEqual({ ok: true, value: null });
   });
 });

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Action, InboxEntryView } from "../../../shared/api.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
 import { cx, dateTime, relativeTime } from "../format.js";
@@ -29,6 +29,34 @@ function findEntry(
     if (action) return { entry, action };
   }
   return null;
+}
+
+/** JSON kind of a value, as the main process checks it: an edit keeps the kind. */
+export type ArgKind = "string" | "number" | "boolean" | "array" | "object" | "null";
+export function kindOf(v: unknown): ArgKind {
+  if (v === null) return "null";
+  if (Array.isArray(v)) return "array";
+  if (typeof v === "number") return "number";
+  if (typeof v === "boolean") return "boolean";
+  if (typeof v === "object") return "object";
+  return "string";
+}
+
+/**
+ * Reads an edited non-text field. Returns the parsed value, or the kind the
+ * field must keep when the text is not valid JSON of that kind.
+ */
+export function parseEdit(
+  draft: string,
+  original: unknown,
+): { ok: true; value: unknown } | { ok: false; kind: ArgKind } {
+  const kind = kindOf(original);
+  try {
+    const value: unknown = JSON.parse(draft);
+    return kindOf(value) === kind ? { ok: true, value } : { ok: false, kind };
+  } catch {
+    return { ok: false, kind };
+  }
 }
 
 const toText = (value: unknown): string =>
@@ -168,6 +196,22 @@ function ApprovalBody({
   const mutation = useMutation();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [failedApproves, setFailedApproves] = useState(0);
+  const boxRef = useRef<HTMLElement>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // After a refused approve, show the first problem: its field, focused.
+  useEffect(() => {
+    if (failedApproves === 0) return;
+    const target = boxRef.current?.querySelector<HTMLElement>("[aria-invalid=true]");
+    if (!target) return;
+    target.scrollIntoView?.({ block: "center" });
+    target.focus({ preventScroll: true });
+  }, [failedApproves]);
+  // An error from the main process is shown below everything; bring it into view.
+  useEffect(() => {
+    if (mutation.error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [mutation.error]);
 
   const keys = [...new Set([...Object.keys(action.args), ...action.editable])];
   const editable = new Set(action.editable);
@@ -189,15 +233,15 @@ function ApprovalBody({
         if (draft !== (original ?? "")) edits[key] = draft;
         continue;
       }
-      try {
-        const parsed: unknown = JSON.parse(draft);
-        if (JSON.stringify(parsed) !== JSON.stringify(original)) edits[key] = parsed;
-      } catch {
-        errors[key] = t("approval.invalidJson");
-      }
+      const parsed = parseEdit(draft, original);
+      if (!parsed.ok) errors[key] = t(`approval.mustBe.${parsed.kind}`);
+      else if (JSON.stringify(parsed.value) !== JSON.stringify(original)) edits[key] = parsed.value;
     }
     setFieldErrors(errors);
-    if (Object.keys(errors).length > 0) return;
+    if (Object.keys(errors).length > 0) {
+      setFailedApproves((n) => n + 1);
+      return;
+    }
     const result = await mutation.run(() => api().actions.approve(action.id, edits));
     if (result) onResult(result);
   };
@@ -241,7 +285,7 @@ function ApprovalBody({
     >
       {entry ? <ItemContent entry={entry} /> : null}
 
-      <section className="action-box" aria-label={action.label}>
+      <section className="action-box" aria-label={action.label} ref={boxRef}>
         <div className="action-head">
           <div className="action-name">
             <span className="action-label">{action.label}</span>
@@ -258,7 +302,10 @@ function ApprovalBody({
             json={typeof action.args[key] !== "string" && action.args[key] !== undefined}
             disabled={inFlight}
             error={fieldErrors[key] ?? null}
-            onChange={(v) => setDrafts((d) => ({ ...d, [key]: v }))}
+            onChange={(v) => {
+              setDrafts((d) => ({ ...d, [key]: v }));
+              setFieldErrors(({ [key]: _gone, ...rest }) => rest);
+            }}
           />
         ))}
         {fixedKeys.length > 0 ? (
@@ -294,7 +341,9 @@ function ApprovalBody({
       {canEdit ? <p className="promise">{t("approval.promise")}</p> : null}
 
       <Outcome action={action} onRetry={retry} busy={mutation.busy} />
-      <ErrorText error={mutation.error} />
+      <div ref={errorRef}>
+        <ErrorText error={mutation.error} />
+      </div>
       <ActionLog actionId={action.id} version={action.state} />
     </Page>
   );

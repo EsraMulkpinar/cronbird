@@ -686,6 +686,16 @@ function summary(run: RunDetail): RunSummary {
 /** JSON kind of a value, so an edit cannot turn a number into a string. */
 const kindOf = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
 
+/** "must stay a number", "must stay a list", in plain words. */
+const KIND_WORDS: Readonly<Record<string, string>> = {
+  string: "text",
+  number: "a number",
+  boolean: "true or false",
+  array: "a list",
+  object: "a group of fields",
+  null: "empty",
+};
+
 function sanitizeEdits(edits: unknown, editable: readonly string[], original: ToolArgs): ToolArgs {
   if (edits === null || typeof edits !== "object" || Array.isArray(edits)) {
     throw new Error("Edits must be an object.");
@@ -695,7 +705,8 @@ function sanitizeEdits(edits: unknown, editable: readonly string[], original: To
     if (!editable.includes(key)) throw new Error(`${key} cannot be edited.`);
     const before = original[key];
     if (before !== undefined && kindOf(value) !== kindOf(before)) {
-      throw new Error(`${key} must stay a ${kindOf(before)}.`);
+      const kind = kindOf(before);
+      throw new Error(`${key} must stay ${KIND_WORDS[kind] ?? kind}.`);
     }
     out[key] = JSON.parse(JSON.stringify(value)) as ToolArgs[string];
   }

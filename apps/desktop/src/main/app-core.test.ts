@@ -227,7 +227,7 @@ describe("approving actions", () => {
   it("keeps the type of an edited value", async () => {
     await core.automations.save(input);
     proposeAction("mentions");
-    await expect(core.actions.approve("act-1", { text: 42 })).rejects.toThrow(/stay a string/);
+    await expect(core.actions.approve("act-1", { text: 42 })).rejects.toThrow(/must stay text\./);
     expect(executed).toEqual([]);
   });
 
