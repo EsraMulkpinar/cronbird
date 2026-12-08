@@ -423,8 +423,8 @@ export class Store {
     }));
   }
 
-  /** Actions interrupted mid-call by a crash: their outcome is unknown. */
-  markInterruptedActionsUnknown(at: string): Action[] {
+  /** After a crash: executing actions become unknown, approved-but-unsent ones fail (retryable). */
+  recoverInterruptedActions(at: string): Action[] {
     const rows = this.#all("SELECT json FROM actions WHERE state = 'executing'");
     const changed: Action[] = [];
     for (const row of rows) {
@@ -436,6 +436,18 @@ export class Store {
         error: "Cronbird was closed while this action was being sent.",
       };
       if (this.updateAction(next, "executing", "unknown", next.error ?? "")) changed.push(next);
+    }
+    // Approved but never started: nothing was sent, so it is safe to retry.
+    for (const row of this.#all("SELECT json FROM actions WHERE state = 'approved'")) {
+      const action = JSON.parse(String(row.json)) as Action;
+      const next: Action = {
+        ...action,
+        state: "failed",
+        finishedAt: at,
+        error: "Cronbird was closed before this action was sent. Nothing was sent; you can retry.",
+      };
+      if (this.updateAction(next, "approved", "precheck-failed", next.error ?? ""))
+        changed.push(next);
     }
     return changed;
   }

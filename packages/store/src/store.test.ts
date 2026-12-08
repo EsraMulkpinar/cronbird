@@ -170,8 +170,16 @@ describe("actions", () => {
     startRun("r1");
     const executing: Action = { ...proposal("r1", "r1-s"), state: "executing" };
     store.saveRunItems("r1", "a1", [accepted("r1", "s", "s1", [executing])], false);
-    expect(store.markInterruptedActionsUnknown(at(4)).map((a) => a.state)).toEqual(["unknown"]);
+    expect(store.recoverInterruptedActions(at(4)).map((a) => a.state)).toEqual(["unknown"]);
     expect(store.getAction("act1")?.state).toBe("unknown");
+  });
+
+  it("fails approved actions that never started, so the user can retry them", () => {
+    startRun("r1");
+    const approved: Action = { ...proposal("r1", "r1-s"), state: "approved" };
+    store.saveRunItems("r1", "a1", [accepted("r1", "s", "s1", [approved])], false);
+    expect(store.recoverInterruptedActions(at(4)).map((a) => a.state)).toEqual(["failed"]);
+    expect(store.actionLog("act1").map((e) => e.event)).toEqual(["precheck-failed"]);
   });
 
   it("lists actions that need attention after their item left the inbox", () => {

@@ -62,7 +62,7 @@ async function main(): Promise<void> {
 
   const store = new Store(join(dataDir, "cronbird.db"));
   const failed = store.failInterruptedRuns(new Date().toISOString());
-  const unknown = store.markInterruptedActionsUnknown(new Date().toISOString());
+  const unknown = store.recoverInterruptedActions(new Date().toISOString());
   if (failed || unknown.length) log.info(`recovered: ${failed} runs, ${unknown.length} actions`);
 
   const secrets = new SecretStore(join(dataDir, "secrets.json"), {
