@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { CronbirdApi } from "../../shared/api.js";
 import { App } from "./app.js";
+import "@fontsource-variable/geist";
 import "./styles.css";
 
 const root = document.getElementById("root");
@@ -21,12 +22,18 @@ function render() {
 if ((window as { cronbird?: CronbirdApi }).cronbird === undefined) {
   import("./dev/mock-api.js").then(({ createMockApi }) => {
     const params = new URLSearchParams(window.location.search);
+    const theme = params.get("theme");
     Object.defineProperty(window, "cronbird", {
-      value: createMockApi({ onboardingDone: !params.has("onboarding") }),
+      value: createMockApi({
+        onboardingDone: !params.has("onboarding"),
+        ...(theme === "light" || theme === "dark" ? { theme } : {}),
+      }),
       configurable: true,
     });
     render();
   }, console.error);
 } else {
+  // The window has macOS traffic lights over the sidebar (hiddenInset title bar).
+  if (/Mac/.test(navigator.userAgent)) document.documentElement.dataset.platform = "mac";
   render();
 }
