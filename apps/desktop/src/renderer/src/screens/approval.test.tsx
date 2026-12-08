@@ -18,9 +18,7 @@ describe("approval screen", () => {
     await openReview("#482 Add retry with backoff to webhook delivery");
     expect(screen.getByText("github/create_issue_comment")).toBeTruthy();
     expect(
-      screen.getByText(
-        "When you approve, Cronbird checks once more that nothing has changed, then makes exactly this change, once.",
-      ),
+      screen.getByText("Approving checks once more, then sends this exactly once."),
     ).toBeTruthy();
     expect(screen.getByText("acme")).toBeTruthy();
     // Only `body` is editable.
@@ -93,10 +91,7 @@ describe("approval screen", () => {
 
   it.each([
     ["stale", "The source changed since the draft; nothing was sent."],
-    [
-      "unknown",
-      "Cronbird can't tell whether it went through, so it won't try again. Check the app yourself.",
-    ],
+    ["unknown", "Unclear if it went through, so it won't retry. Check the app."],
     ["failed", "It didn't go through. Nothing was sent."],
   ] as const)("shows the %s outcome", async (outcome, text) => {
     await renderApp({}, (api) => api.outcomes.set("a1", outcome));

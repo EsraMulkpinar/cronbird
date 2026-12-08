@@ -8,6 +8,7 @@ import { Icon } from "../ui/icons.js";
 import {
   Button,
   Chip,
+  Disclosure,
   ErrorText,
   Field,
   InlineConfirm,
@@ -26,7 +27,7 @@ export function SettingsScreen() {
   const patch = (p: Partial<Settings>) => update.run(() => api().settings.update(p));
 
   return (
-    <Page title={t("settings.title")} lead={t("lead.settings")}>
+    <Page title={t("settings.title")}>
       {!q.data ? (
         q.error ? (
           <LoadError error={q.error} onRetry={q.reload} />
@@ -192,14 +193,15 @@ function ProviderRow({ info }: { readonly info: ProviderInfo }) {
           {t("provider.version", { version: s.version })}
           {s.warning ? ` · ${s.warning}` : ""}
         </span>
-      ) : (
+      ) : info.kind === "openai-api" ? null : (
         <span className="hint pre">{t.message(s.hint)}</span>
       )}
-      {s.state !== "ready" && info.kind === "claude-cli" ? (
-        <span className="hint">{t("provider.installClaude")}</span>
-      ) : null}
-      {s.state !== "ready" && info.kind === "codex-cli" ? (
-        <span className="hint">{t("provider.installCodex")}</span>
+      {s.state !== "ready" && info.kind !== "openai-api" ? (
+        <Disclosure summary={t("provider.howTo")}>
+          <p className="hint">
+            {t(info.kind === "claude-cli" ? "provider.installClaude" : "provider.installCodex")}
+          </p>
+        </Disclosure>
       ) : null}
       {info.kind === "openai-api" ? <OpenAiKey hasKey={info.hasKey === true} /> : null}
     </div>
@@ -213,7 +215,7 @@ export function OpenAiKey({ hasKey }: { readonly hasKey: boolean }) {
   const [editing, setEditing] = useState(!hasKey);
   return (
     <div className="openai-key">
-      <span className="hint">{hasKey ? t("openai.stored") : t("openai.none")}</span>
+      {hasKey ? <span className="hint">{t("openai.stored")}</span> : null}
       {editing || !hasKey ? (
         <form
           noValidate
@@ -230,7 +232,12 @@ export function OpenAiKey({ hasKey }: { readonly hasKey: boolean }) {
             setEditing(false);
           }}
         >
-          <Field label={t("openai.label")} hint={t("openai.hint")} error={mutation.error}>
+          <Field
+            className="label-hidden"
+            label={t("openai.label")}
+            hint={t("openai.hint")}
+            error={mutation.error}
+          >
             {(id, d) => (
               <input
                 id={id}
@@ -379,79 +386,81 @@ function UndoSection() {
           ))}
         </ul>
       )}
-      <form
-        noValidate
-        className="undo-form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!title.trim() || !due) return;
-          const ok = await add.run(async () => {
-            await api().undo.add({
-              title: title.trim(),
-              note: note.trim(),
-              due: new Date(due).toISOString(),
+      <Disclosure summary={t("undo.addNew")}>
+        <form
+          noValidate
+          className="undo-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!title.trim() || !due) return;
+            const ok = await add.run(async () => {
+              await api().undo.add({
+                title: title.trim(),
+                note: note.trim(),
+                due: new Date(due).toISOString(),
+              });
+              return true;
             });
-            return true;
-          });
-          if (ok) {
-            setTitle("");
-            setNote("");
-            setDue("");
-          }
-        }}
-      >
-        <div className="grid2">
-          <Field label={t("undo.what")}>
+            if (ok) {
+              setTitle("");
+              setNote("");
+              setDue("");
+            }
+          }}
+        >
+          <div className="grid2">
+            <Field label={t("undo.what")}>
+              {(id) => (
+                <input
+                  id={id}
+                  className="input"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              )}
+            </Field>
+            <Field label={t("undo.due")}>
+              {(id) => (
+                <input
+                  id={id}
+                  type="datetime-local"
+                  className="input"
+                  value={due}
+                  onChange={(e) => setDue(e.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+          <Field label={t("undo.note")}>
             {(id) => (
-              <input
+              <textarea
                 id={id}
                 className="input"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                rows={2}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
               />
             )}
           </Field>
-          <Field label={t("undo.due")}>
-            {(id) => (
-              <input
-                id={id}
-                type="datetime-local"
-                className="input"
-                value={due}
-                onChange={(e) => setDue(e.target.value)}
-              />
-            )}
-          </Field>
-        </div>
-        <Field label={t("undo.note")}>
-          {(id) => (
-            <textarea
-              id={id}
-              className="input"
-              rows={2}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          )}
-        </Field>
-        <div className="button-row">
-          <button
-            type="submit"
-            className="btn btn-default"
-            disabled={add.busy || missing !== null}
-            aria-describedby={missing ? `${formId}-missing` : undefined}
-          >
-            <Icon name="plus" />
-            {t("undo.add")}
-          </button>
-          {missing ? (
-            <span id={`${formId}-missing`} className="hint">
-              {t(missing)}
-            </span>
-          ) : null}
-        </div>
-        <ErrorText error={add.error} />
-      </form>
+          <div className="button-row">
+            <button
+              type="submit"
+              className="btn btn-default"
+              disabled={add.busy || missing !== null}
+              aria-describedby={missing ? `${formId}-missing` : undefined}
+            >
+              <Icon name="plus" />
+              {t("undo.add")}
+            </button>
+            {missing ? (
+              <span id={`${formId}-missing`} className="hint">
+                {t(missing)}
+              </span>
+            ) : null}
+          </div>
+          <ErrorText error={add.error} />
+        </form>
+      </Disclosure>
     </Section>
   );
 }

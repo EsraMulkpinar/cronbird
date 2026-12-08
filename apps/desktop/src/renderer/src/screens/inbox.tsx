@@ -4,7 +4,6 @@ import { api, useMutation, useNow, useQuery } from "../data.js";
 import { cx, dateTime, relativeTime } from "../format.js";
 import { useT } from "../locale.js";
 import { type Nav, useNav } from "../nav.js";
-import { HowItWorks } from "../ui/how-it-works.js";
 import { Icon } from "../ui/icons.js";
 import { ActionStateChip } from "../ui/status.js";
 import {
@@ -21,7 +20,10 @@ import {
 
 export function InboxScreen() {
   const t = useT();
+  const nav = useNav();
   const q = useQuery(["inbox", "undo", "automations"], () => api().inbox.get());
+  // Only to offer "Create automation" when the inbox is empty because there are none.
+  const automations = useQuery(["automations"], () => api().automations.list());
   const [showSeen, setShowSeen] = useState(false);
 
   const view = q.data;
@@ -32,9 +34,10 @@ export function InboxScreen() {
   return (
     <Page
       title={t("tabs.inbox")}
-      lead={t("lead.inbox")}
       sub={
-        view ? <span aria-live="polite">{t.plural("inbox.count", unseen.length)}</span> : undefined
+        view && unseen.length > 0 ? (
+          <span aria-live="polite">{t.plural("inbox.count", unseen.length)}</span>
+        ) : undefined
       }
       actions={
         seenCount > 0 ? (
@@ -67,11 +70,17 @@ export function InboxScreen() {
               ))}
             </ul>
           ) : (
-            <EmptyState
-              title={t("inbox.empty.title")}
-              body={t("inbox.empty.body")}
-              aside={<HowItWorks compact />}
-            />
+            <EmptyState icon="inbox" title={t("inbox.empty.title")} body={t("inbox.empty.body")}>
+              {automations.data?.length === 0 ? (
+                <Button
+                  variant="primary"
+                  icon="plus"
+                  onClick={() => nav.push({ screen: "templates" })}
+                >
+                  {t("automations.create")}
+                </Button>
+              ) : null}
+            </EmptyState>
           )}
         </>
       )}

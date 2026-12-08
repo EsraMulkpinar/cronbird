@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { IntegrationInput, IntegrationView, ToolClass } from "../../../shared/api.js";
 import { api, useMutation, useQuery } from "../data.js";
-import { cx, isHostPattern, isSlug, slugFromName } from "../format.js";
+import { cx, humanizeToolName, isHostPattern, isSlug, slugFromName } from "../format.js";
 import type { MessageKey } from "../i18n.js";
 import { type IntegrationPreset, PRESETS } from "../integration-presets.js";
 import { useT } from "../locale.js";
@@ -20,6 +20,7 @@ import {
   Loading,
   Page,
   Section,
+  ToneDot,
 } from "../ui/ui.js";
 
 type Integration = IntegrationView["integration"];
@@ -34,16 +35,17 @@ export function IntegrationsScreen() {
   return (
     <Page
       title={t("integrations.title")}
-      lead={t("lead.integrations")}
       wide
       actions={
-        <Button
-          variant="primary"
-          icon="plus"
-          onClick={() => nav.push({ screen: "integration-new" })}
-        >
-          {t("integrations.add")}
-        </Button>
+        q.data && q.data.length === 0 ? undefined : (
+          <Button
+            variant="primary"
+            icon="plus"
+            onClick={() => nav.push({ screen: "integration-new" })}
+          >
+            {t("integrations.add")}
+          </Button>
+        )
       }
     >
       {!q.data ? (
@@ -53,7 +55,19 @@ export function IntegrationsScreen() {
           <Loading />
         )
       ) : q.data.length === 0 ? (
-        <EmptyState title={t("integrations.empty.title")} body={t("integrations.empty.body")} />
+        <EmptyState
+          icon="plug"
+          title={t("integrations.empty.title")}
+          body={t("integrations.empty.body")}
+        >
+          <Button
+            variant="primary"
+            icon="plus"
+            onClick={() => nav.push({ screen: "integration-new" })}
+          >
+            {t("integrations.connect")}
+          </Button>
+        </EmptyState>
       ) : (
         <ul className="list">
           {q.data.map((view) => {
@@ -107,13 +121,6 @@ export function IntegrationScreen({ id }: { readonly id: string }) {
   return (
     <Page
       title={view?.integration.name ?? id}
-      sub={
-        view ? (
-          <span className="mono" title={transportSummary(view)}>
-            {transportSummary(view)}
-          </span>
-        ) : undefined
-      }
       onBack={nav.pop}
       actions={
         view ? (
@@ -203,33 +210,62 @@ export function IntegrationScreen({ id }: { readonly id: string }) {
   );
 }
 
-/** The read / write / blocked table. Reused by onboarding. */
-export function ToolTable({ view }: { readonly view: IntegrationView }) {
+/** Above this many tools, a filter field helps find one. */
+const FILTER_FROM = 8;
+
+/**
+ * What the AI may do with each tool: one calm row per tool. Reused by
+ * onboarding, where `bare` drops the title because the step title says it.
+ */
+export function ToolTable({
+  view,
+  bare = false,
+}: {
+  readonly view: IntegrationView;
+  readonly bare?: boolean;
+}) {
   const t = useT();
+  const [filter, setFilter] = useState("");
   const tools = view.integration.tools;
-  return (
-    <Section title={t("tools.title")} description={t("tools.intro")}>
-      <div className="class-legend box-row">
-        <p>
-          <Chip tone="info">{t("tools.class.read")}</Chip> {t("tools.readMeans")}
-        </p>
-        <p>
-          <Chip tone="wait">{t("tools.class.write")}</Chip> {t("tools.writeMeans")}
-        </p>
-        <p>
-          <Chip>{t("tools.class.blocked")}</Chip> {t("tools.blockedMeans")}
-        </p>
-      </div>
-      {tools.length === 0 ? (
-        <p className="muted">{t("tools.none")}</p>
-      ) : (
+  const query = filter.trim().toLowerCase();
+  const shown = query
+    ? tools.filter((tool) =>
+        [tool.name, humanizeToolName(tool.name), tool.description].some((text) =>
+          text.toLowerCase().includes(query),
+        ),
+      )
+    : tools;
+  const list =
+    tools.length === 0 ? (
+      <p className="muted">{t("tools.none")}</p>
+    ) : (
+      <>
+        {tools.length > FILTER_FROM ? (
+          <input
+            type="search"
+            className="input tool-filter"
+            aria-label={t("tools.filter")}
+            placeholder={t("tools.filter")}
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        ) : null}
         <ul className="tool-table">
-          {tools.map((tool) => (
+          {shown.map((tool) => (
             <ToolRow key={tool.name} integrationId={view.integration.id} tool={tool} />
           ))}
         </ul>
-      )}
-    </Section>
+        {shown.length === 0 ? <p className="muted">{t("tools.noMatch")}</p> : null}
+      </>
+    );
+  if (bare) return <div className="tools">{list}</div>;
+  return (
+    <section className="section tools" aria-labelledby={`${view.integration.id}-tools`}>
+      <h3 id={`${view.integration.id}-tools`} className="section-title">
+        {t("tools.title")}
+      </h3>
+      {list}
+    </section>
   );
 }
 
@@ -239,37 +275,42 @@ function ToolRow({ integrationId, tool }: { readonly integrationId: string; read
   const t = useT();
   const mutation = useMutation();
   const name = useId();
+  const moreId = useId();
+  const [open, setOpen] = useState(false);
   const review = needsReview(tool);
+  // Only the user's click classifies a tool; a new or changed one stays Off until then.
   const classify = (cls: ToolClass) =>
     mutation.run(() => api().integrations.classify(integrationId, tool.name, cls));
+  const label = humanizeToolName(tool.name);
+  const badge = review ? (tool.reviewedHash === null ? t("tools.new") : t("tools.changed")) : null;
 
   return (
     <li className={cx("tool-row", review && "needs-review")}>
-      <div className="tool-info">
-        <div className="tool-name-line">
-          <code className="tool-name">{tool.name}</code>
-          {review ? (
-            <Chip tone="wait">
-              {tool.reviewedHash === null ? t("tools.new") : t("tools.changed")}
-            </Chip>
+      <div className="tool-main">
+        <div className="tool-info">
+          <span className="tool-label">
+            {badge ? <ToneDot tone="wait" label={badge} /> : null}
+            <span className="tool-label-text" title={tool.name}>
+              {label}
+            </span>
+          </span>
+          {tool.description ? (
+            <span className="tool-desc" title={tool.description}>
+              {tool.description}
+            </span>
           ) : null}
         </div>
-        {tool.description ? <p className="hint pre">{tool.description}</p> : null}
-        <Disclosure className="tech-details" summary={t("tools.schema")}>
-          <pre className="code-box">{JSON.stringify(tool.inputSchema, null, 2)}</pre>
-        </Disclosure>
-        {review && tool.reviewedHash !== null ? (
-          <p className="hint">{t("tools.reviewHint")}</p>
-        ) : null}
-      </div>
-      <div className="tool-class">
         <div
           className="segmented"
           role="radiogroup"
           aria-label={t("tools.classFor", { tool: tool.name })}
         >
           {CLASSES.map((cls) => (
-            <label key={cls} className={cx("segment", tool.class === cls && "is-on", `seg-${cls}`)}>
+            <label
+              key={cls}
+              className={cx("segment", tool.class === cls && "is-on", `seg-${cls}`)}
+              title={t(`tools.${cls}Means`)}
+            >
               <input
                 type="radio"
                 name={name}
@@ -282,13 +323,34 @@ function ToolRow({ integrationId, tool }: { readonly integrationId: string; read
             </label>
           ))}
         </div>
-        {review && tool.reviewedHash !== null ? (
+        <button
+          type="button"
+          className="icon-btn tool-more-btn"
+          aria-label={t("tools.detailsFor", { tool: label })}
+          title={t("tools.detailsFor", { tool: label })}
+          aria-expanded={open}
+          aria-controls={moreId}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name={open ? "chevron" : "next"} size={14} />
+        </button>
+      </div>
+      {review && tool.reviewedHash !== null ? (
+        <div className="tool-keep">
+          <span className="hint">{t("tools.reviewHint")}</span>
           <Button small busy={mutation.busy} onClick={() => classify(tool.class)}>
             {t("tools.keep", { cls: t(`tools.class.${tool.class}`) })}
           </Button>
-        ) : null}
-        <ErrorText error={mutation.error} />
-      </div>
+        </div>
+      ) : null}
+      {open ? (
+        <div id={moreId} className="tool-more">
+          <code className="tool-name">{tool.name}</code>
+          {tool.description ? <p className="pre">{tool.description}</p> : null}
+          <pre className="code-box">{JSON.stringify(tool.inputSchema, null, 2)}</pre>
+        </div>
+      ) : null}
+      <ErrorText error={mutation.error} />
     </li>
   );
 }
@@ -733,31 +795,27 @@ export function IntegrationForm({
 
   const connection = (
     <>
-      <fieldset className="choice-list horizontal">
+      <fieldset className="tiles">
         <legend>{t("integrationForm.type")}</legend>
-        <label className="choice">
+        <label className="tile">
           <input
             type="radio"
             name={typeName}
             checked={type === "stdio"}
             onChange={() => setType("stdio")}
           />
-          <span className="choice-text">
-            <span>{t("integrationForm.stdio")}</span>
-            <span className="hint">{t("integrationForm.stdioHint")}</span>
-          </span>
+          <span className="tile-title">{t("integrationForm.stdio")}</span>
+          <span className="tile-body">{t("integrationForm.stdioHint")}</span>
         </label>
-        <label className="choice">
+        <label className="tile">
           <input
             type="radio"
             name={typeName}
             checked={type === "http"}
             onChange={() => setType("http")}
           />
-          <span className="choice-text">
-            <span>{t("integrationForm.http")}</span>
-            <span className="hint">{t("integrationForm.httpHint")}</span>
-          </span>
+          <span className="tile-title">{t("integrationForm.http")}</span>
+          <span className="tile-body">{t("integrationForm.httpHint")}</span>
         </label>
       </fieldset>
 
@@ -858,30 +916,24 @@ export function IntegrationForm({
       }}
     >
       {editing ? null : (
-        <fieldset className="choice-list preset-list">
+        <fieldset className="tiles">
           <legend>{t("integrationForm.preset")}</legend>
           {[...PRESETS.map((p) => p.id), "custom" as const].map((choice) => (
-            <label key={choice} className="choice" data-preset={choice}>
+            <label key={choice} className="tile" data-preset={choice}>
               <input
                 type="radio"
                 name={presetName}
                 checked={preset === choice}
                 onChange={() => choose(choice)}
               />
-              <span className="choice-text">
-                <span>{t(`preset.${choice}.title`)}</span>
-                <span className="hint">{t(`preset.${choice}.body`)}</span>
-              </span>
+              <span className="tile-title">{t(`preset.${choice}.title`)}</span>
+              <span className="tile-body">{t(`preset.${choice}.body`)}</span>
             </label>
           ))}
         </fieldset>
       )}
 
-      <Field
-        label={t("integrationForm.name")}
-        hint={t("integrationForm.nameHint")}
-        error={errors.name ?? null}
-      >
+      <Field label={t("integrationForm.name")} error={errors.name ?? null}>
         {(fid, d) => (
           <input
             id={fid}
@@ -923,6 +975,11 @@ export function IntegrationForm({
       ) : (
         connection
       )}
+      {chosen ? (
+        <Disclosure className="token-help" summary={t("preset.github.tokenHow")}>
+          <p className="hint">{t("preset.github.tokenSteps")}</p>
+        </Disclosure>
+      ) : null}
 
       <Disclosure
         className="advanced"
@@ -930,7 +987,6 @@ export function IntegrationForm({
         open={advanced}
         onOpenChange={setAdvanced}
       >
-        <p className="hint">{t("integrationForm.advancedHint")}</p>
         {chosen ? connection : null}
         <Field
           label={t("integrationForm.id")}

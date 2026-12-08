@@ -15,6 +15,7 @@ import {
   dateTime,
   detectPreset,
   errorMessage,
+  humanizeToolName,
   presetCron,
   providerLabel,
   type ScheduleDays,
@@ -25,6 +26,7 @@ import { useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
 import {
   Button,
+  Disclosure,
   ErrorText,
   Field,
   InlineConfirm,
@@ -235,6 +237,16 @@ function timeZones(current: string): readonly string[] {
 
 type FieldErrors = Partial<Record<keyof Form | "general", string>>;
 
+/** Fields under "More options": an error in one opens it. */
+const HIDDEN_FIELDS = [
+  "model",
+  "catchUp",
+  "timeout",
+  "budget",
+  "maxItems",
+  "maxToolCalls",
+] as const satisfies readonly (keyof Form)[];
+
 const scheduleCron = (f: Form) =>
   presetCron(
     { preset: f.preset, time: f.time, every: Number(f.every), until: f.until, days: f.days },
@@ -324,6 +336,7 @@ function EditorForm({
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const [failedSaves, setFailedSaves] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
   const clearError = (keys: readonly (keyof Form)[]) =>
     setErrors((e) => {
       if (!keys.some((k) => k in e)) return e;
@@ -477,6 +490,7 @@ function EditorForm({
     </>
   );
 
+  const hiddenError = HIDDEN_FIELDS.some((k) => errors[k]);
   const body = (
     <form
       ref={formRef}
@@ -540,17 +554,6 @@ function EditorForm({
           value={form.provider}
           onChange={(p) => set("provider", p)}
         />
-        <Field label={t("editor.model")} hint={t("editor.modelHint")} error={errors.model ?? null}>
-          {(fid, d) => (
-            <input
-              id={fid}
-              aria-describedby={d}
-              className="input"
-              value={form.model}
-              onChange={(e) => set("model", e.target.value)}
-            />
-          )}
-        </Field>
       </Section>
 
       <Section title={t("editor.schedule")}>
@@ -681,24 +684,6 @@ function EditorForm({
               </select>
             )}
           </Field>
-          <Field
-            label={t("editor.catchUp")}
-            hint={t("editor.catchUpHint")}
-            error={errors.catchUp ?? null}
-          >
-            {(fid, d) => (
-              <input
-                id={fid}
-                aria-describedby={d}
-                type="number"
-                min={0}
-                aria-invalid={errors.catchUp ? true : undefined}
-                className="input"
-                value={form.catchUp}
-                onChange={(e) => set("catchUp", e.target.value)}
-              />
-            )}
-          </Field>
         </div>
         <SchedulePreviewBox preview={preview} timeZone={form.timeZone} />
       </Section>
@@ -720,36 +705,6 @@ function EditorForm({
           selected={form.actionTools}
           onChange={(v) => set("actionTools", v)}
         />
-      </Section>
-
-      <Section title={t("editor.limits")}>
-        <div className="grid4">
-          <NumberField
-            label={t("editor.field.timeoutSeconds")}
-            error={errors.timeout ?? null}
-            value={form.timeout}
-            onChange={(v) => set("timeout", v)}
-          />
-          <NumberField
-            label={t("editor.field.maxBudgetUsd")}
-            error={errors.budget ?? null}
-            value={form.budget}
-            step="0.05"
-            onChange={(v) => set("budget", v)}
-          />
-          <NumberField
-            label={t("editor.field.maxItems")}
-            error={errors.maxItems ?? null}
-            value={form.maxItems}
-            onChange={(v) => set("maxItems", v)}
-          />
-          <NumberField
-            label={t("editor.field.maxToolCalls")}
-            error={errors.maxToolCalls ?? null}
-            value={form.maxToolCalls}
-            onChange={(v) => set("maxToolCalls", v)}
-          />
-        </div>
       </Section>
 
       <Section title={t("editor.instructions")}>
@@ -793,6 +748,77 @@ function EditorForm({
           )}
         </Field>
       </Section>
+
+      <Disclosure
+        className="more-options"
+        summary={t("editor.more")}
+        open={moreOpen || hiddenError}
+        onOpenChange={setMoreOpen}
+      >
+        <div className="grid2">
+          <Field
+            label={t("editor.model")}
+            hint={t("editor.modelHint")}
+            error={errors.model ?? null}
+          >
+            {(fid, d) => (
+              <input
+                id={fid}
+                aria-describedby={d}
+                className="input"
+                value={form.model}
+                onChange={(e) => set("model", e.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label={t("editor.catchUp")}
+            hint={t("editor.catchUpHint")}
+            error={errors.catchUp ?? null}
+          >
+            {(fid, d) => (
+              <input
+                id={fid}
+                aria-describedby={d}
+                type="number"
+                min={0}
+                aria-invalid={errors.catchUp ? true : undefined}
+                className="input"
+                value={form.catchUp}
+                onChange={(e) => set("catchUp", e.target.value)}
+              />
+            )}
+          </Field>
+        </div>
+        <h4 className="sub-title">{t("editor.limits")}</h4>
+        <div className="grid4">
+          <NumberField
+            label={t("editor.field.timeoutSeconds")}
+            error={errors.timeout ?? null}
+            value={form.timeout}
+            onChange={(v) => set("timeout", v)}
+          />
+          <NumberField
+            label={t("editor.field.maxBudgetUsd")}
+            error={errors.budget ?? null}
+            value={form.budget}
+            step="0.05"
+            onChange={(v) => set("budget", v)}
+          />
+          <NumberField
+            label={t("editor.field.maxItems")}
+            error={errors.maxItems ?? null}
+            value={form.maxItems}
+            onChange={(v) => set("maxItems", v)}
+          />
+          <NumberField
+            label={t("editor.field.maxToolCalls")}
+            error={errors.maxToolCalls ?? null}
+            value={form.maxToolCalls}
+            onChange={(v) => set("maxToolCalls", v)}
+          />
+        </div>
+      </Disclosure>
 
       {onBack || outerFormId ? null : <div className="form-footer">{buttons}</div>}
     </form>
@@ -887,11 +913,15 @@ function ProviderPicker({
   const t = useT();
   const name = useId();
   return (
-    <div className="choice-list" role="radiogroup" aria-label={t("editor.provider")}>
+    <div className="tiles" role="radiogroup" aria-label={t("editor.provider")}>
       {providers.map((p) => {
         const ready = p.status.state === "ready";
         return (
-          <label key={p.kind} className={cx("choice", !ready && "is-disabled")}>
+          <label
+            key={p.kind}
+            className={cx("tile", !ready && "is-disabled")}
+            title={ready ? undefined : t.message(p.status.hint)}
+          >
             <input
               type="radio"
               name={name}
@@ -900,16 +930,11 @@ function ProviderPicker({
               disabled={!ready}
               onChange={() => onChange(p.kind)}
             />
-            <span className="choice-text">
-              <span>{providerLabel(p.kind, t)}</span>
-              {p.status.state === "ready" ? (
-                <span className="hint">
-                  {p.status.version}
-                  {p.status.warning ? ` · ${p.status.warning}` : ""}
-                </span>
-              ) : (
-                <span className="hint">{t.message(p.status.hint)}</span>
-              )}
+            <span className="tile-title">{providerLabel(p.kind, t)}</span>
+            <span className="tile-body">
+              {p.status.state === "ready"
+                ? `${p.status.version}${p.status.warning ? ` · ${p.status.warning}` : ""}`
+                : t(`providerState.${p.status.state}`)}
             </span>
           </label>
         );
@@ -997,7 +1022,7 @@ function ToolPicker({
             : null;
       rows.push({
         key: `${integration.id}/${tool.name}`,
-        label: `${integration.name} / ${tool.name}`,
+        label: `${integration.name} · ${humanizeToolName(tool.name)}`,
         description: tool.description,
         reason,
       });
@@ -1033,8 +1058,12 @@ function ToolPicker({
                   onChange={(e) => toggle(row.key, e.target.checked)}
                 />
                 <span className="choice-text">
-                  <span className="mono">{row.label}</span>
-                  {row.description ? <span className="hint">{row.description}</span> : null}
+                  <span title={row.key}>{row.label}</span>
+                  {row.description && !row.reason ? (
+                    <span className="hint tool-option-desc" title={row.description}>
+                      {row.description}
+                    </span>
+                  ) : null}
                   {row.reason ? <span className="hint reason">{row.reason}</span> : null}
                 </span>
               </label>

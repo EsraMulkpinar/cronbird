@@ -3,7 +3,6 @@ import { api, useMutation, useNow, useQuery } from "../data.js";
 import { cx, relativeTime, scheduleText } from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
-import { HowItWorks } from "../ui/how-it-works.js";
 import { Icon } from "../ui/icons.js";
 import {
   Button,
@@ -28,7 +27,6 @@ export function AutomationsScreen() {
   return (
     <Page
       title={t("tabs.automations")}
-      lead={t("lead.automations")}
       wide
       actions={
         <>
@@ -39,9 +37,11 @@ export function AutomationsScreen() {
           >
             {t("automations.openFolder")}
           </Button>
-          <Button variant="primary" icon="plus" onClick={() => nav.push({ screen: "templates" })}>
-            {t("automations.new")}
-          </Button>
+          {q.data && q.data.list.length === 0 ? null : (
+            <Button variant="primary" icon="plus" onClick={() => nav.push({ screen: "templates" })}>
+              {t("automations.new")}
+            </Button>
+          )}
         </>
       }
     >
@@ -62,15 +62,16 @@ export function AutomationsScreen() {
           <ErrorText error={q.error ?? folder.error} />
           {q.data.list.length === 0 ? (
             <EmptyState
+              icon="clock"
               title={t("automations.empty.title")}
               body={t("automations.empty.body")}
-              aside={<HowItWorks compact />}
             >
-              <Button variant="primary" onClick={() => nav.push({ screen: "templates" })}>
-                {t("automations.fromTemplate")}
-              </Button>
-              <Button onClick={() => nav.push({ screen: "editor" })}>
-                {t("automations.blank")}
+              <Button
+                variant="primary"
+                icon="plus"
+                onClick={() => nav.push({ screen: "templates" })}
+              >
+                {t("automations.create")}
               </Button>
             </EmptyState>
           ) : (
@@ -230,7 +231,9 @@ export function TemplatePicker({
             <li key={template.id} className="row is-plain template">
               <div className="row-main is-static">
                 <span className="row-title template-name">{template.name}</span>
-                <span className="row-desc">{template.description}</span>
+                <span className="row-desc" title={template.description}>
+                  {template.description}
+                </span>
                 <span className="row-sub">
                   <span className={cx("row-source", schedule.mono && "mono")}>{schedule.text}</span>
                   {template.needs.length > 0 ? (

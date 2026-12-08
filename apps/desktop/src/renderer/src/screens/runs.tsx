@@ -87,7 +87,7 @@ export function AllRunsScreen() {
     return { runs, names };
   });
   return (
-    <Page title={t("tabs.runs")} lead={t("lead.runs")} wide>
+    <Page title={t("tabs.runs")} wide>
       {!q.data ? (
         q.error ? (
           <LoadError error={q.error} onRetry={q.reload} />
@@ -95,7 +95,7 @@ export function AllRunsScreen() {
           <Loading />
         )
       ) : q.data.runs.length === 0 ? (
-        <EmptyState title={t("runs.empty")} body={t("runs.emptyBody")} />
+        <EmptyState icon="activity" title={t("runs.empty")} body={t("runs.emptyBody")} />
       ) : (
         <ul className="list">
           {q.data.runs.map((run) => (

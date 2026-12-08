@@ -21,7 +21,7 @@ describe("automation editor", () => {
     await openBlankEditor();
     const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
-    expect(screen.getAllByText(/Choose at least one tool it can read/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Pick a tool it can read/).length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("switch", { name: "Run on its schedule" }));
     expect(save.disabled).toBe(false);
   });
@@ -31,7 +31,7 @@ describe("automation editor", () => {
     const save = vi.spyOn(api.automations, "save");
     await openBlankEditor();
     const read = within(screen.getByRole("group", { name: "Tools it can read" }));
-    await userEvent.click(read.getByText("GitHub / search_pull_requests"));
+    await userEvent.click(read.getByText("GitHub · Search pull requests"));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(save).not.toHaveBeenCalled();
     expect(await screen.findByText("Some fields need a fix before saving.")).toBeTruthy();
@@ -75,11 +75,11 @@ describe("automation editor", () => {
     const write = within(screen.getByRole("group", { name: "Changes it can suggest" }));
     const box = (scope: typeof read, label: string) =>
       scope.getByText(label).closest("label")?.querySelector("input") as HTMLInputElement;
-    expect(box(read, "GitHub / search_pull_requests").disabled).toBe(false);
-    expect(box(read, "GitHub / create_issue_comment").disabled).toBe(true);
-    expect(box(write, "GitHub / create_issue_comment").disabled).toBe(false);
+    expect(box(read, "GitHub · Search pull requests").disabled).toBe(false);
+    expect(box(read, "GitHub · Create issue comment").disabled).toBe(true);
+    expect(box(write, "GitHub · Create issue comment").disabled).toBe(false);
     // Changed since review: blocked for both.
-    expect(box(write, "GitHub / add_labels").disabled).toBe(true);
+    expect(box(write, "GitHub · Add labels").disabled).toBe(true);
   });
 
   it("saves a new automation from a template", async () => {
@@ -113,18 +113,19 @@ describe("tool classification", () => {
     await openTab("Integrations");
     await userEvent.click(await screen.findByRole("button", { name: /GitHub/ }));
 
-    const changed = (await screen.findByText("add_labels")).closest("li") as HTMLElement;
-    expect(within(changed).getByText("Changed since you last checked")).toBeTruthy();
-    await userEvent.click(
-      within(changed).getByRole("button", { name: "Keep: Can change (asks you first)" }),
-    );
+    const changed = (await screen.findByTitle("add_labels")).closest("li") as HTMLElement;
+    expect(within(changed).getByText("Add labels")).toBeTruthy();
+    expect(within(changed).getByRole("img", { name: "Changed" })).toBeTruthy();
+    await userEvent.click(within(changed).getByRole("button", { name: "Keep: Suggest" }));
     expect(classify).toHaveBeenCalledWith("github", "add_labels", "write");
     await vi.waitFor(() =>
-      expect(within(changed).queryByText("Changed since you last checked")).toBeNull(),
+      expect(within(changed).queryByRole("img", { name: "Changed" })).toBeNull(),
     );
 
-    const merge = screen.getByText("merge_pull_request").closest("li") as HTMLElement;
-    await userEvent.click(within(merge).getByRole("radio", { name: "Can read" }));
+    const merge = screen.getByTitle("merge_pull_request").closest("li") as HTMLElement;
+    // Each choice explains itself in a tooltip.
+    expect(within(merge).getByText("Read").getAttribute("title")).toBe("Used to look things up.");
+    await userEvent.click(within(merge).getByRole("radio", { name: "Read" }));
     expect(classify).toHaveBeenCalledWith("github", "merge_pull_request", "read");
   });
 
@@ -374,9 +375,7 @@ describe("onboarding", () => {
     const next = () =>
       userEvent.click(screen.getByRole("button", { name: /^(Next|Get started)$/ }));
 
-    expect(
-      screen.getByText("Nothing is sent on your behalf until you click Approve."),
-    ).toBeTruthy();
+    expect(screen.getByText("Nothing is sent without your approval.")).toBeTruthy();
     await next();
     expect(await screen.findByText("Claude Code CLI")).toBeTruthy();
     await next();
@@ -386,12 +385,14 @@ describe("onboarding", () => {
     await userEvent.type(screen.getByLabelText("Command"), "wiki-mcp");
     await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
 
-    const tool = (await screen.findByText("list_items")).closest("li") as HTMLElement;
-    expect(within(tool).getByText("New: choose what the AI may do")).toBeTruthy();
-    await userEvent.click(within(tool).getByRole("radio", { name: "Can read" }));
-    await vi.waitFor(() =>
-      expect(within(tool).queryByText("New: choose what the AI may do")).toBeNull(),
+    const tool = (await screen.findByTitle("list_items")).closest("li") as HTMLElement;
+    expect(within(tool).getByRole("img", { name: "New" })).toBeTruthy();
+    // A new tool stays Off until the user chooses.
+    expect((within(tool).getByRole("radio", { name: "Off" }) as HTMLInputElement).checked).toBe(
+      true,
     );
+    await userEvent.click(within(tool).getByRole("radio", { name: "Read" }));
+    await vi.waitFor(() => expect(within(tool).queryByRole("img", { name: "New" })).toBeNull());
     await next();
 
     const template = (await screen.findByText("Morning summary")).closest("li") as HTMLElement;
@@ -422,15 +423,13 @@ describe("onboarding", () => {
     expect((screen.getByLabelText("Short id") as HTMLInputElement).value).toBe("sohbet-cati");
     await userEvent.type(screen.getByLabelText("Command"), "chat-mcp");
     await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
-    await screen.findByRole("heading", { name: "Decide what each tool may do" });
+    await screen.findByRole("heading", { name: "What may the AI do?" });
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(((await screen.findByLabelText("Name")) as HTMLInputElement).value).toBe("Sohbet Çatı");
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(save.mock.calls[1]?.[0]).not.toHaveProperty("isNew");
-    expect(
-      await screen.findByRole("heading", { name: "Decide what each tool may do" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "What may the AI do?" })).toBeTruthy();
   });
 
   it("can be skipped", async () => {

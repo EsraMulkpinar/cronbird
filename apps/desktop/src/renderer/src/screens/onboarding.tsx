@@ -85,35 +85,22 @@ export function Onboarding({ onClose }: { readonly onClose: () => void }) {
 
           {step === 0 ? (
             <div className="welcome">
-              <p>{t("onboarding.welcome.body")}</p>
+              <p className="step-lead">{t("onboarding.welcome.body")}</p>
               <HowItWorks />
-              <ul className="promises">
-                <li>
-                  <Icon name="check" />
-                  {t("onboarding.promise.click")}
-                </li>
-                <li>
-                  <Icon name="check" />
-                  {t("onboarding.promise.noData")}
-                </li>
-                <li>
-                  <Icon name="check" />
-                  {t("onboarding.promise.byo")}
-                </li>
-              </ul>
+              <p className="promise-line">{t("onboarding.promise.click")}</p>
             </div>
           ) : null}
 
           {step === 1 ? (
             <div>
-              <p>{t("onboarding.provider.body")}</p>
+              <p className="step-lead">{t("onboarding.provider.body")}</p>
               <ProviderList />
             </div>
           ) : null}
 
           {step === 2 ? (
             <div>
-              <p>{t("onboarding.integration.body")}</p>
+              <p className="step-lead">{t("onboarding.integration.body")}</p>
               {integrationId ? (
                 // Back from the tools step: edit the integration just added.
                 <IntegrationEditor id={integrationId} onSaved={onIntegrationSaved} />
@@ -128,7 +115,7 @@ export function Onboarding({ onClose }: { readonly onClose: () => void }) {
           {step === 4 ? (
             template === null ? (
               <div>
-                <p>{t("onboarding.template.body")}</p>
+                <p className="step-lead">{t("onboarding.template.body")}</p>
                 <TemplatePicker onPick={setTemplate} onBlank={() => setTemplate("blank")} />
               </div>
             ) : (
@@ -198,14 +185,14 @@ function ToolsStep({
   const views = integrationId ? q.data.filter((v) => v.integration.id === integrationId) : q.data;
   return (
     <div>
-      <p>{t("onboarding.tools.body")}</p>
+      <p className="step-lead">{t("onboarding.tools.body")}</p>
       {views.length === 0 ? <p className="muted">{t("onboarding.tools.none")}</p> : null}
       {views.map((view) => {
         const { connection } = view;
         const empty = view.integration.tools.length === 0;
         return (
           <div key={view.integration.id}>
-            <h3 className="section-title">{view.integration.name}</h3>
+            {views.length > 1 ? <h3 className="section-title">{view.integration.name}</h3> : null}
             {connection.state === "error" ? (
               <div className="banner is-fail" role="alert">
                 <Icon name="warning" />
@@ -242,7 +229,7 @@ function ToolsStep({
               <Loading label={t("onboarding.tools.connecting")} />
             ) : null}
             <ErrorText error={ops.error} />
-            {empty && connection.state !== "connected" ? null : <ToolTable view={view} />}
+            {empty && connection.state !== "connected" ? null : <ToolTable view={view} bare />}
           </div>
         );
       })}
@@ -257,7 +244,7 @@ function DryRunStep({ automationId }: { readonly automationId: string | null }) 
   if (!automationId) return <p className="muted">{t("onboarding.dryRun.none")}</p>;
   return (
     <div>
-      <p>{t("onboarding.dryRun.body")}</p>
+      <p className="step-lead">{t("onboarding.dryRun.body")}</p>
       {runId ? (
         <RunDetail runId={runId} />
       ) : (

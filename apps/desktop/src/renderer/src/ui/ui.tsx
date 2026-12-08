@@ -282,7 +282,6 @@ export function Disclosure({
 export function Page({
   title,
   sub,
-  lead,
   onBack,
   actions,
   footer,
@@ -291,8 +290,6 @@ export function Page({
 }: {
   readonly title: string;
   readonly sub?: ReactNode;
-  /** One plain sentence under the header: what this screen is for. */
-  readonly lead?: string;
   readonly onBack?: () => void;
   readonly actions?: ReactNode;
   readonly footer?: ReactNode;
@@ -344,10 +341,7 @@ export function Page({
         {actions ? <div className="page-actions no-drag">{actions}</div> : null}
       </header>
       <div className="page-scroll">
-        <div className={cx("page-body", wide ? "is-wide" : "is-column")}>
-          {lead ? <p className="page-lead">{lead}</p> : null}
-          {children}
-        </div>
+        <div className={cx("page-body", wide ? "is-wide" : "is-column")}>{children}</div>
       </div>
       {footer ? <footer className="page-foot">{footer}</footer> : null}
     </div>
@@ -509,25 +503,27 @@ export function Section({
   );
 }
 
+/** An icon, a title, one short line and at most one button. */
 export function EmptyState({
+  icon,
   title,
   body,
   children,
-  aside,
 }: {
+  readonly icon: IconName;
   readonly title: string;
   readonly body: string;
-  /** Buttons. */
+  /** The one next step, if there is one. */
   readonly children?: ReactNode;
-  /** More explanation below the buttons. */
-  readonly aside?: ReactNode;
 }) {
   return (
     <div className="empty-state">
+      <span className="empty-icon" aria-hidden="true">
+        <Icon name={icon} size={22} />
+      </span>
       <h2>{title}</h2>
       <p>{body}</p>
       {children ? <div className="empty-actions">{children}</div> : null}
-      {aside}
     </div>
   );
 }
