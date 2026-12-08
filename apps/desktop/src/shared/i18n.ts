@@ -8,6 +8,7 @@
  */
 import type { Language } from "./api.js";
 import { en, type MessageKey, type Messages } from "./i18n/en.js";
+import { localizeMessage } from "./i18n/messages.js";
 import { tr } from "./i18n/tr.js";
 
 export type { MessageKey, Messages };
@@ -25,6 +26,8 @@ export type Vars = Readonly<Record<string, string | number>>;
 export interface Translator {
   (key: MessageKey, vars?: Vars): string;
   plural(key: PluralKey, n: number, vars?: Vars): string;
+  /** A message from the main process (error, warning, hint) in this language. */
+  message(text: string): string;
   readonly locale: Locale;
 }
 
@@ -57,6 +60,7 @@ export function translator(locale: Locale): Translator {
   const t = ((key: MessageKey, vars?: Vars) => interpolate(messages[key], vars, locale)) as {
     (key: MessageKey, vars?: Vars): string;
     plural?: Translator["plural"];
+    message?: Translator["message"];
     locale?: Locale;
   };
   t.plural = (key, n, vars) => {
@@ -64,6 +68,7 @@ export function translator(locale: Locale): Translator {
     const chosen = (exact in messages ? exact : `${key}_other`) as MessageKey;
     return interpolate(messages[chosen], { n, ...vars }, locale);
   };
+  t.message = (text) => localizeMessage(text, locale);
   t.locale = locale;
   return t as Translator;
 }

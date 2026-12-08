@@ -383,7 +383,7 @@ function Outcome({
       return (
         <div className="outcome tone-fail" role="alert">
           <div className="outcome-title">{t("approval.failed")}</div>
-          {action.error ? <p className="pre">{action.error}</p> : null}
+          {action.error ? <p className="pre">{t.message(action.error)}</p> : null}
           <Button small icon="refresh" busy={busy} onClick={onRetry}>
             {t("approval.retry")}
           </Button>
@@ -393,7 +393,7 @@ function Outcome({
       return (
         <div className="outcome tone-fail" role="alert">
           <div className="outcome-title">{t("approval.unknown")}</div>
-          {action.error ? <p className="pre">{action.error}</p> : null}
+          {action.error ? <p className="pre">{t.message(action.error)}</p> : null}
         </div>
       );
     case "dismissed":
@@ -420,7 +420,9 @@ function ActionLog({ actionId, version }: { readonly actionId: string; readonly 
               {relativeTime(entry.at, t.locale, now)}
             </time>
             <span className="log-event">{logEventLabel(entry.event, t)}</span>
-            {entry.detail ? <span className="log-detail pre">{entry.detail}</span> : null}
+            {entry.detail ? (
+              <span className="log-detail pre">{t.message(entry.detail)}</span>
+            ) : null}
           </li>
         ))}
       </ol>

@@ -80,11 +80,12 @@ export function Loading({ label }: { readonly label?: string }) {
 }
 
 export function ErrorText({ error }: { readonly error: string | null | undefined }) {
+  const t = useT();
   if (!error) return null;
   return (
     <p className="error-text" role="alert">
       <Icon name="warning" />
-      <span>{error}</span>
+      <span>{t.message(error)}</span>
     </p>
   );
 }

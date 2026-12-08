@@ -95,7 +95,7 @@ function InboxHeader({ view }: { readonly view: InboxView }) {
             <span className="banner-title">{t.plural("inbox.failing", failing.length)}</span>
             {failing.length === 1 && failing[0] ? (
               <span className="banner-detail">
-                {failing[0].name}: {failing[0].error}
+                {failing[0].name}: {t.message(failing[0].error ?? "")}
               </span>
             ) : null}
           </span>

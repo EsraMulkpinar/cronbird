@@ -59,7 +59,7 @@ function RunRow({ run, name }: { readonly run: RunSummary; readonly name?: strin
           </span>
         </span>
         {run.status === "failed" && run.error ? (
-          <span className="row-line is-fail">{run.error}</span>
+          <span className="row-line is-fail">{t.message(run.error)}</span>
         ) : null}
       </button>
       <div className="row-end">
@@ -212,7 +212,7 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
           {status?.fail && view?.lastRun?.status === "failed" && view.lastRun.error ? (
             <p className="warning-line">
               <Icon name="warning" />
-              <span className="pre">{view.lastRun.error}</span>
+              <span className="pre">{t.message(view.lastRun.error)}</span>
             </p>
           ) : null}
           {view && view.fileErrors.length > 0 ? (
@@ -339,7 +339,7 @@ function RunWarnings({ warnings }: { readonly warnings: readonly string[] }) {
                         {list.map((w, i) => (
                           // biome-ignore lint/suspicious/noArrayIndexKey: warnings can repeat
                           <li key={i} className="pre">
-                            {w}
+                            {t.message(w)}
                           </li>
                         ))}
                       </ul>
@@ -352,7 +352,7 @@ function RunWarnings({ warnings }: { readonly warnings: readonly string[] }) {
               // biome-ignore lint/suspicious/noArrayIndexKey: warnings can repeat
               <li key={i} className="notice-line">
                 <Icon name="warning" />
-                <span className="pre">{w}</span>
+                <span className="pre">{t.message(w)}</span>
               </li>
             ))}
       </ul>
@@ -416,7 +416,7 @@ function RunBody({ run }: { readonly run: RunView }) {
       {run.error ? (
         <div className="outcome tone-fail" role="alert">
           <div className="outcome-title">{t("run.error")}</div>
-          <p className="pre">{run.error}</p>
+          <p className="pre">{t.message(run.error)}</p>
         </div>
       ) : null}
       <RunWarnings warnings={run.warnings} />
@@ -438,7 +438,7 @@ function RunBody({ run }: { readonly run: RunView }) {
                   <code>{`${call.tool.integrationId}/${call.tool.tool}`}</code>
                   <span className="muted">{duration(call.durationMs, t.locale)}</span>
                 </div>
-                {call.error ? <p className="field-error pre">{call.error}</p> : null}
+                {call.error ? <p className="field-error pre">{t.message(call.error)}</p> : null}
                 <Disclosure summary={t("run.args")}>
                   <pre className="code-box">{JSON.stringify(call.args, null, 2)}</pre>
                 </Disclosure>

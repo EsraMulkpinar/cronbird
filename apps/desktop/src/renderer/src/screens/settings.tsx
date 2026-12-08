@@ -193,7 +193,7 @@ function ProviderRow({ info }: { readonly info: ProviderInfo }) {
           {s.warning ? ` · ${s.warning}` : ""}
         </span>
       ) : (
-        <span className="hint pre">{s.hint}</span>
+        <span className="hint pre">{t.message(s.hint)}</span>
       )}
       {s.state !== "ready" && info.kind === "claude-cli" ? (
         <span className="hint">{t("provider.installClaude")}</span>

@@ -209,7 +209,7 @@ function ToolsStep({
                 <Icon name="warning" />
                 <span className="banner-text">
                   <span className="banner-title">{t("onboarding.tools.error")}</span>
-                  <span className="banner-detail pre">{connection.error}</span>
+                  <span className="banner-detail pre">{t.message(connection.error)}</span>
                 </span>
                 <Button
                   small

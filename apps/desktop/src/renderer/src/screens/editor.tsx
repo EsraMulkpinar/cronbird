@@ -908,7 +908,7 @@ function ProviderPicker({
                   {p.status.warning ? ` · ${p.status.warning}` : ""}
                 </span>
               ) : (
-                <span className="hint">{p.status.hint}</span>
+                <span className="hint">{t.message(p.status.hint)}</span>
               )}
             </span>
           </label>

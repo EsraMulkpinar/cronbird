@@ -101,7 +101,7 @@ export function automationStatus(
         ? t("automations.justNow")
         : relativeTime(lastRun.startedAt, t.locale, now);
     const failed = t("automations.lastFailed", { when });
-    return { text: lastRun.error ? `${failed}: ${lastRun.error}` : failed, fail: true };
+    return { text: lastRun.error ? `${failed}: ${t.message(lastRun.error)}` : failed, fail: true };
   }
   if (!automation.enabled) return { text: t("automations.off"), fail: false };
   if (paused) return { text: t("automations.pausedShort"), fail: false };
