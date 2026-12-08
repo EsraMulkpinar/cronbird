@@ -21,6 +21,8 @@ export interface SchedulerDeps {
 export class Scheduler {
   readonly #deps: SchedulerDeps;
   #timer: NodeJS.Timeout | null = null;
+  /** Schedule fingerprint per automation, as last seen by this process. */
+  readonly #seen = new Map<string, string>();
 
   constructor(deps: SchedulerDeps) {
     this.#deps = deps;
@@ -41,7 +43,20 @@ export class Scheduler {
     const now = this.#deps.now();
     const paused = this.#deps.paused();
     for (const automation of this.#deps.automations()) {
+      // Enabling an automation or changing its schedule starts counting from
+      // now: due times of the old schedule are not caught up.
+      const fingerprint = JSON.stringify([
+        automation.enabled,
+        automation.schedule.cron,
+        automation.schedule.timeZone,
+      ]);
+      const before = this.#seen.get(automation.id);
+      this.#seen.set(automation.id, fingerprint);
       if (!automation.enabled) continue;
+      if (before !== undefined && before !== fingerprint) {
+        this.rebaseline(automation);
+        continue;
+      }
       const stored = this.#deps.lastDueAt(automation.id);
       if (stored === null) {
         // First time we see this automation: start counting from now, so

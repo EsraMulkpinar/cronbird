@@ -88,4 +88,25 @@ describe("Scheduler", () => {
     expect(h.started).toEqual([]);
     expect(h.scheduler.nextDueAt({ ...automation, enabled: false })).toBeNull();
   });
+
+  it("does not catch up when an automation is enabled or its schedule changes", () => {
+    const daily = { ...automation, schedule: { ...automation.schedule, cron: "0 9 * * *" } };
+    const list: Automation[] = [{ ...daily, enabled: false }];
+    const h = harness({ automations: list });
+    h.state.set("a1", "2026-03-01T09:00:00.000Z"); // ran yesterday, then was disabled
+    h.setNow("2026-03-02T09:30:00Z");
+    h.scheduler.tick();
+    list[0] = daily; // enabled after today's due time
+    h.scheduler.tick();
+    expect(h.started).toEqual([]);
+    list[0] = { ...daily, schedule: { ...daily.schedule, cron: "15 9 * * *" } };
+    h.scheduler.tick();
+    expect(h.started).toEqual([]);
+    h.setNow("2026-03-03T09:00:05Z");
+    h.scheduler.tick();
+    expect(h.started).toEqual([]);
+    h.setNow("2026-03-03T09:15:05Z");
+    h.scheduler.tick();
+    expect(h.started).toEqual(["a1:schedule@2026-03-03T09:15:05.000Z"]);
+  });
 });
