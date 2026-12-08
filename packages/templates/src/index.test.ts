@@ -38,7 +38,7 @@ describe("templates", () => {
       expect(t.schedule.cron.split(" ")[4]).toBe("1-5");
     }
     expect(getTemplate("unanswered-mentions")?.suggestedActionTools).toEqual([
-      "chat/slack_send_message",
+      "slack/slack_send_message",
     ]);
     expect(getTemplate("pr-review-comments")?.needs).toEqual(["GitHub"]);
     expect(getTemplate("nope")).toBeNull();

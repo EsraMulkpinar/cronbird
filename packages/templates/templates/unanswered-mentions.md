@@ -1,6 +1,6 @@
 ---
-name: Unanswered mentions with a reply draft
-description: Chat messages that mention me and that I have not answered, each with a reply draft I can edit and send.
+name: Unanswered Slack mentions with a reply draft
+description: Slack messages that mention me and that I have not answered, each with a reply draft I can edit and send.
 enabled: true
 provider: claude-cli
 schedule:
@@ -8,10 +8,10 @@ schedule:
   timeZone: UTC
 tools:
   read:
-    - chat/slack_read_user_profile
-    - chat/slack_search_public_and_private
-    - chat/slack_read_thread
-  actions: [chat/slack_send_message]
+    - slack/slack_read_user_profile
+    - slack/slack_search_public_and_private
+    - slack/slack_read_thread
+  actions: [slack/slack_send_message]
 language: en
 ---
 
@@ -28,7 +28,7 @@ directly, and that I have not answered yet. Draft a reply for each.
 
 Report one item per unanswered thread:
 
-- subject: `chat:<channel_id>/<parent message_ts>`
+- subject: `slack:<channel_id>/<parent message_ts>`
 - title: who wrote and where, e.g. "Sam in #release".
 - reason: what they need from me, in one sentence.
 - body: the message that mentions me, shortened to at most three sentences.
@@ -40,7 +40,7 @@ Report one item per unanswered thread:
 Propose one action per item, a reply in the thread:
 
 - label: "Reply in thread"
-- tool: `chat/slack_send_message`
+- tool: `slack/slack_send_message`
 - args: `{ "channel_id": "<channel_id>", "thread_ts": "<parent message_ts>",
   "message": "<your draft>" }`
 - editable: `["message"]`

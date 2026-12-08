@@ -12,7 +12,7 @@ tools:
     - github/list_notifications
     - github/search_pull_requests
     - github/search_issues
-    - chat/slack_search_public_and_private
+    - slack/slack_search_public_and_private
   actions: []
 limits:
   maxItems: 1

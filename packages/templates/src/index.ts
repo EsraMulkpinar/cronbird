@@ -19,7 +19,7 @@ import unansweredMentions from "../templates/unanswered-mentions.md?raw";
  * Built-in templates. Each one is a complete automation file in
  * `packages/templates/templates/<id>.md`, so it can be read, tested and copied
  * like any automation. Its tools use placeholder integration ids (`github`,
- * `chat`) that the editor lets the user map to their own integrations; the
+ * `slack`) that the editor lets the user map to their own integrations; the
  * provider and time zone in the file are placeholders too.
  *
  * Bundled as text through Vite's `?raw` imports, so the packaged app reads no
@@ -50,7 +50,7 @@ export interface Template {
 /** What a placeholder integration id stands for, shown as "needs". */
 const INTEGRATION_KINDS: Readonly<Record<string, string>> = {
   github: "GitHub",
-  chat: "Slack or similar chat",
+  slack: "Slack (its MCP server)",
 };
 
 function load(id: string): Automation {
