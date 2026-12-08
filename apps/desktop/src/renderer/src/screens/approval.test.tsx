@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Action } from "../../../shared/api.js";
 import { renderApp } from "../test/render.js";
+import { parseEdit } from "./approval.js";
 
 async function openReview(title: string) {
   const row = (await screen.findByText(title)).closest("li");
@@ -130,8 +131,7 @@ describe("approval screen", () => {
   });
 });
 
-describe("parseEdit", async () => {
-  const { parseEdit } = await import("./approval.js");
+describe("parseEdit", () => {
   it("keeps the kind of the original value", () => {
     expect(parseEdit("3", 1)).toEqual({ ok: true, value: 3 });
     expect(parseEdit("x", 1)).toEqual({ ok: false, kind: "number" });
