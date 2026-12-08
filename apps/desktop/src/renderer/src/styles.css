@@ -1166,6 +1166,20 @@ textarea.input {
   margin-top: 6px;
 }
 
+.integration-form .advanced .disclosure-toggle {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.integration-form .advanced .disclosure-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 10px;
+  padding-left: 18px;
+  border-left: 2px solid var(--border);
+}
+
 .code-box {
   max-height: 320px;
   overflow: auto;

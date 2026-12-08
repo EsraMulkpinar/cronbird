@@ -2,6 +2,8 @@ import { useEffect, useId, useState } from "react";
 import type { IntegrationInput, IntegrationView, ToolClass } from "../../../shared/api.js";
 import { api, useMutation, useQuery } from "../data.js";
 import { cx, isHostPattern, isSlug, slugFromName } from "../format.js";
+import type { MessageKey } from "../i18n.js";
+import { type IntegrationPreset, PRESETS } from "../integration-presets.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
@@ -434,9 +436,18 @@ interface EnvRow {
 const storedRows = (names: readonly string[] | undefined): readonly EnvRow[] =>
   (names ?? []).map((name, i) => ({ key: i + 1, name, value: "", stored: true }));
 
+type PresetChoice = IntegrationPreset["id"] | "custom";
+
+const presetRow = (p: IntegrationPreset): readonly EnvRow[] => [
+  { key: Date.now(), name: p.secret.name, value: "" },
+];
+
 /**
  * Add an integration, or edit one when `initial` is given: the id stays, and
  * empty secret values keep the stored ones. Reused by onboarding.
+ *
+ * Adding starts from a preset (GitHub) that only asks for a token; the
+ * technical fields sit under Advanced. "Something else" shows them up front.
  */
 export function IntegrationForm({
   onSaved,
@@ -449,21 +460,75 @@ export function IntegrationForm({
   const mutation = useMutation();
   const editing = initial !== undefined;
   const tr0 = initial?.transport;
-  const [type, setType] = useState<"stdio" | "http">(tr0?.type ?? "stdio");
+  const start = editing ? undefined : PRESETS[0];
+  const startTr = start?.transport;
+  const [preset, setPreset] = useState<PresetChoice>(start?.id ?? "custom");
+  const [token, setToken] = useState("");
+  const [advanced, setAdvanced] = useState(false);
+  const [type, setType] = useState<"stdio" | "http">(tr0?.type ?? startTr?.type ?? "stdio");
   const [id, setId] = useState(initial?.id ?? "");
-  const [name, setName] = useState(initial?.name ?? "");
-  const [command, setCommand] = useState(tr0?.type === "stdio" ? tr0.command : "");
-  const [args, setArgs] = useState(tr0?.type === "stdio" ? tr0.args.join("\n") : "");
-  const [url, setUrl] = useState(tr0?.type === "http" ? tr0.url : "");
-  const [hosts, setHosts] = useState(initial?.allowedLinkHosts.join(", ") ?? "");
+  const [name, setName] = useState(initial?.name ?? start?.name ?? "");
+  const [command, setCommand] = useState(
+    tr0?.type === "stdio" ? tr0.command : startTr?.type === "stdio" ? startTr.command : "",
+  );
+  const [args, setArgs] = useState(
+    tr0?.type === "stdio"
+      ? tr0.args.join("\n")
+      : startTr?.type === "stdio"
+        ? startTr.args.join("\n")
+        : "",
+  );
+  const [url, setUrl] = useState(
+    tr0?.type === "http" ? tr0.url : startTr?.type === "http" ? startTr.url : "",
+  );
+  const [hosts, setHosts] = useState(
+    (initial?.allowedLinkHosts ?? start?.allowedLinkHosts ?? []).join(", "),
+  );
   const [env, setEnv] = useState<readonly EnvRow[]>(
-    storedRows(tr0?.type === "stdio" ? tr0.secretEnv : undefined),
+    tr0?.type === "stdio"
+      ? storedRows(tr0.secretEnv)
+      : start && startTr?.type === "stdio"
+        ? presetRow(start)
+        : [],
   );
   const [headers, setHeaders] = useState<readonly EnvRow[]>(
-    storedRows(tr0?.type === "http" ? tr0.secretHeaders : undefined),
+    tr0?.type === "http"
+      ? storedRows(tr0.secretHeaders)
+      : start && startTr?.type === "http"
+        ? presetRow(start)
+        : [],
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const typeName = useId();
+  const presetName = useId();
+  const chosen = PRESETS.find((p) => p.id === preset);
+
+  const choose = (choice: PresetChoice) => {
+    const next = PRESETS.find((p) => p.id === choice);
+    if (!name.trim() || name === chosen?.name) setName(next?.name ?? "");
+    setPreset(choice);
+    setToken("");
+    setId("");
+    setErrors({});
+    mutation.setError(null);
+    const tr = next?.transport;
+    setType(tr?.type ?? "stdio");
+    setUrl(tr?.type === "http" ? tr.url : "");
+    setCommand(tr?.type === "stdio" ? tr.command : "");
+    setArgs(tr?.type === "stdio" ? tr.args.join("\n") : "");
+    setEnv(next && tr?.type === "stdio" ? presetRow(next) : []);
+    setHeaders(next && tr?.type === "http" ? presetRow(next) : []);
+    setHosts((next?.allowedLinkHosts ?? []).join(", "));
+  };
+
+  /** The preset's secret row, filled from the token field when one was typed. */
+  const withToken = (rows: readonly EnvRow[]): readonly EnvRow[] => {
+    if (!chosen || !token.trim()) return rows;
+    const value = chosen.secret.prefix + token.trim();
+    return rows.some((r) => r.name.trim() === chosen.secret.name)
+      ? rows.map((r) => (r.name.trim() === chosen.secret.name ? { ...r, value } : r))
+      : [...rows, { key: Date.now(), name: chosen.secret.name, value }];
+  };
 
   const validate = () => {
     const errs: Record<string, string> = {};
@@ -479,13 +544,20 @@ export function IntegrationForm({
       .filter(Boolean);
     const badHost = hostList.find((h) => !isHostPattern(h));
     if (badHost) errs.hosts = t("hosts.invalid", { host: badHost });
-    const envRows = env.filter((r) => r.name.trim());
+    const envRows = (type === "stdio" ? withToken(env) : env).filter((r) => r.name.trim());
     const badEnv = envRows.find((r) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(r.name.trim()));
     if (badEnv) errs.env = t("integrationForm.envInvalid", { name: badEnv.name });
-    const headerRows = headers.filter((r) => r.name.trim());
+    const headerRows = (type === "http" ? withToken(headers) : headers).filter((r) =>
+      r.name.trim(),
+    );
     const badHeader = headerRows.find((r) => !/^[A-Za-z0-9-]+$/.test(r.name.trim()));
     if (type === "http" && badHeader)
       errs.headers = t("integrationForm.headerInvalid", { name: badHeader.name });
+    if (chosen) {
+      const rows = type === "http" ? headerRows : envRows;
+      const secret = rows.find((r) => r.name.trim() === chosen.secret.name);
+      if (!secret?.value.trim()) errs.token = t("form.required");
+    }
     return { errs, finalId, hostList, envRows, headerRows };
   };
 
@@ -499,12 +571,15 @@ export function IntegrationForm({
       const kept = Object.fromEntries(shown.flatMap((k) => (now[k] ? [[k, now[k]]] : [])));
       return Object.keys(kept).length === shown.length ? prev : kept;
     });
-  }, [type, id, name, command, url, hosts, env, headers]);
+  }, [type, id, name, command, url, hosts, env, headers, token, preset]);
 
   const submit = async () => {
     const { errs, finalId, hostList, envRows, headerRows } = validate();
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
+      // A problem in a field under Advanced opens it, so the error can be seen.
+      const hidden = chosen ? ["id", "hosts", "command", "url", "env", "headers"] : ["id", "hosts"];
+      if (hidden.some((k) => errs[k])) setAdvanced(true);
       // Bring the first problem into view (the form can be taller than the window).
       requestAnimationFrame(() => {
         const field = document.querySelector<HTMLElement>(
@@ -546,49 +621,10 @@ export function IntegrationForm({
     else mutation.setError(result.error);
   };
 
-  return (
-    <form
-      noValidate
-      className="integration-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <div className="grid2">
-        <Field label={t("integrationForm.name")} error={errors.name ?? null}>
-          {(fid, d) => (
-            <input
-              id={fid}
-              aria-describedby={d}
-              aria-invalid={errors.name ? true : undefined}
-              className="input"
-              value={name}
-              placeholder="GitHub"
-              onChange={(e) => setName(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field
-          label={t("integrationForm.id")}
-          hint={editing ? t("integrationForm.idFixed") : t("integrationForm.idHint")}
-          error={errors.id ?? null}
-        >
-          {(fid, d) => (
-            <input
-              id={fid}
-              aria-describedby={d}
-              aria-invalid={errors.id ? true : undefined}
-              className="input mono"
-              value={id || slugFromName(name)}
-              placeholder="github"
-              readOnly={editing}
-              onChange={(e) => setId(e.target.value)}
-            />
-          )}
-        </Field>
-      </div>
+  const keepHint = editing ? ` ${t("integrationForm.secretsKeepHint")}` : "";
 
+  const connection = (
+    <>
       <fieldset className="choice-list horizontal">
         <legend>{t("integrationForm.type")}</legend>
         <label className="choice">
@@ -619,7 +655,11 @@ export function IntegrationForm({
 
       {type === "stdio" ? (
         <>
-          <Field label={t("integrationForm.command")} error={errors.command ?? null}>
+          <Field
+            label={t("integrationForm.command")}
+            hint={t("integrationForm.commandHint")}
+            error={errors.command ?? null}
+          >
             {(fid, d) => (
               <input
                 id={fid}
@@ -646,58 +686,20 @@ export function IntegrationForm({
               />
             )}
           </Field>
-          <fieldset className="env-list">
-            <legend>{t("integrationForm.secrets")}</legend>
-            <p className="hint">
-              {t("integrationForm.secretsHint")}
-              {editing ? ` ${t("integrationForm.secretsKeepHint")}` : ""}
-            </p>
-            {env.map((row, i) => (
-              <div key={row.key} className="env-row">
-                <input
-                  className="input mono"
-                  aria-label={t("integrationForm.envName", { n: i + 1 })}
-                  placeholder="API_TOKEN"
-                  value={row.name}
-                  readOnly={row.stored}
-                  spellCheck={false}
-                  onChange={(e) =>
-                    setEnv(env.map((r) => (r.key === row.key ? { ...r, name: e.target.value } : r)))
-                  }
-                />
-                <input
-                  className="input"
-                  type="password"
-                  autoComplete="off"
-                  aria-label={t("integrationForm.envValue", { n: i + 1 })}
-                  placeholder={row.stored ? t("integrationForm.secretKept") : undefined}
-                  value={row.value}
-                  onChange={(e) =>
-                    setEnv(
-                      env.map((r) => (r.key === row.key ? { ...r, value: e.target.value } : r)),
-                    )
-                  }
-                />
-                <Button
-                  small
-                  variant="ghost"
-                  icon="x"
-                  aria-label={t("integrationForm.envRemove", { n: i + 1 })}
-                  onClick={() => setEnv(env.filter((r) => r.key !== row.key))}
-                />
-              </div>
-            ))}
-            <Button
-              small
-              icon="plus"
-              onClick={() =>
-                setEnv([...env, { key: Date.now() + env.length, name: "", value: "" }])
-              }
-            >
-              {t("integrationForm.envAdd")}
-            </Button>
-            {errors.env ? <span className="field-error">{errors.env}</span> : null}
-          </fieldset>
+          <SecretRows
+            legend={t("integrationForm.secrets")}
+            hint={`${t("integrationForm.secretsHint")}${keepHint}`}
+            rows={env}
+            onChange={setEnv}
+            placeholder="API_TOKEN"
+            labels={{
+              name: "integrationForm.envName",
+              value: "integrationForm.envValue",
+              remove: "integrationForm.envRemove",
+              add: "integrationForm.envAdd",
+            }}
+            error={errors.env}
+          />
         </>
       ) : (
         <>
@@ -719,77 +721,142 @@ export function IntegrationForm({
               />
             )}
           </Field>
-          <fieldset className="env-list">
-            <legend>{t("integrationForm.headers")}</legend>
-            <p className="hint">
-              {t("integrationForm.headersHint")}
-              {editing ? ` ${t("integrationForm.secretsKeepHint")}` : ""}
-            </p>
-            {headers.map((row, i) => (
-              <div key={row.key} className="env-row">
-                <input
-                  className="input mono"
-                  aria-label={t("integrationForm.headerName", { n: i + 1 })}
-                  placeholder="Authorization"
-                  value={row.name}
-                  readOnly={row.stored}
-                  spellCheck={false}
-                  onChange={(e) =>
-                    setHeaders(
-                      headers.map((r) => (r.key === row.key ? { ...r, name: e.target.value } : r)),
-                    )
-                  }
-                />
-                <input
-                  className="input"
-                  type="password"
-                  autoComplete="off"
-                  aria-label={t("integrationForm.headerValue", { n: i + 1 })}
-                  placeholder={row.stored ? t("integrationForm.secretKept") : undefined}
-                  value={row.value}
-                  onChange={(e) =>
-                    setHeaders(
-                      headers.map((r) => (r.key === row.key ? { ...r, value: e.target.value } : r)),
-                    )
-                  }
-                />
-                <Button
-                  small
-                  variant="ghost"
-                  icon="x"
-                  aria-label={t("integrationForm.headerRemove", { n: i + 1 })}
-                  onClick={() => setHeaders(headers.filter((r) => r.key !== row.key))}
-                />
-              </div>
-            ))}
-            <Button
-              small
-              icon="plus"
-              onClick={() =>
-                setHeaders([...headers, { key: Date.now() + headers.length, name: "", value: "" }])
-              }
-            >
-              {t("integrationForm.headerAdd")}
-            </Button>
-            {errors.headers ? <span className="field-error">{errors.headers}</span> : null}
-          </fieldset>
+          <SecretRows
+            legend={t("integrationForm.headers")}
+            hint={`${t("integrationForm.headersHint")}${keepHint}`}
+            rows={headers}
+            onChange={setHeaders}
+            placeholder="Authorization"
+            labels={{
+              name: "integrationForm.headerName",
+              value: "integrationForm.headerValue",
+              remove: "integrationForm.headerRemove",
+              add: "integrationForm.headerAdd",
+            }}
+            error={errors.headers}
+          />
         </>
       )}
+    </>
+  );
 
-      <Field label={t("hosts.title")} hint={t("hosts.hint")} error={errors.hosts ?? null}>
+  return (
+    <form
+      noValidate
+      className="integration-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      {editing ? null : (
+        <fieldset className="choice-list preset-list">
+          <legend>{t("integrationForm.preset")}</legend>
+          {[...PRESETS.map((p) => p.id), "custom" as const].map((choice) => (
+            <label key={choice} className="choice" data-preset={choice}>
+              <input
+                type="radio"
+                name={presetName}
+                checked={preset === choice}
+                onChange={() => choose(choice)}
+              />
+              <span className="choice-text">
+                <span>{t(`preset.${choice}.title`)}</span>
+                <span className="hint">{t(`preset.${choice}.body`)}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      <Field
+        label={t("integrationForm.name")}
+        hint={t("integrationForm.nameHint")}
+        error={errors.name ?? null}
+      >
         {(fid, d) => (
           <input
             id={fid}
             aria-describedby={d}
-            aria-invalid={errors.hosts ? true : undefined}
-            className="input mono"
-            value={hosts}
-            placeholder="github.com, *.example.com"
-            spellCheck={false}
-            onChange={(e) => setHosts(e.target.value)}
+            aria-invalid={errors.name ? true : undefined}
+            className="input"
+            value={name}
+            placeholder="GitHub"
+            onChange={(e) => setName(e.target.value)}
           />
         )}
       </Field>
+
+      {chosen ? (
+        <Field
+          label={t("preset.github.token")}
+          hint={t(
+            chosen.id === "github-docker"
+              ? "preset.github.tokenHintDocker"
+              : "preset.github.tokenHint",
+          )}
+          error={errors.token ?? null}
+        >
+          {(fid, d) => (
+            <input
+              id={fid}
+              aria-describedby={d}
+              aria-invalid={errors.token ? true : undefined}
+              className="input mono"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="github_pat_…"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+            />
+          )}
+        </Field>
+      ) : (
+        connection
+      )}
+
+      <Disclosure
+        className="advanced"
+        summary={t("integrationForm.advanced")}
+        open={advanced}
+        onOpenChange={setAdvanced}
+      >
+        <p className="hint">{t("integrationForm.advancedHint")}</p>
+        {chosen ? connection : null}
+        <Field
+          label={t("integrationForm.id")}
+          hint={editing ? t("integrationForm.idFixed") : t("integrationForm.idHint")}
+          error={errors.id ?? null}
+        >
+          {(fid, d) => (
+            <input
+              id={fid}
+              aria-describedby={d}
+              aria-invalid={errors.id ? true : undefined}
+              className="input mono"
+              value={id || slugFromName(name)}
+              placeholder="github"
+              readOnly={editing}
+              onChange={(e) => setId(e.target.value)}
+            />
+          )}
+        </Field>
+        <Field label={t("hosts.title")} hint={t("hosts.formHint")} error={errors.hosts ?? null}>
+          {(fid, d) => (
+            <input
+              id={fid}
+              aria-describedby={d}
+              aria-invalid={errors.hosts ? true : undefined}
+              className="input mono"
+              value={hosts}
+              placeholder="github.com, *.example.com"
+              spellCheck={false}
+              onChange={(e) => setHosts(e.target.value)}
+            />
+          )}
+        </Field>
+      </Disclosure>
 
       <ErrorText error={mutation.error} />
       <div className="form-footer">
@@ -799,5 +866,76 @@ export function IntegrationForm({
         </button>
       </div>
     </form>
+  );
+}
+
+/** Secret environment variables or headers: names in the clear, values hidden. */
+function SecretRows({
+  legend,
+  hint,
+  rows,
+  onChange,
+  placeholder,
+  labels,
+  error,
+}: {
+  readonly legend: string;
+  readonly hint: string;
+  readonly rows: readonly EnvRow[];
+  readonly onChange: (rows: readonly EnvRow[]) => void;
+  readonly placeholder: string;
+  readonly labels: {
+    readonly name: MessageKey;
+    readonly value: MessageKey;
+    readonly remove: MessageKey;
+    readonly add: MessageKey;
+  };
+  readonly error: string | undefined;
+}) {
+  const t = useT();
+  const update = (key: number, change: Partial<EnvRow>) =>
+    onChange(rows.map((r) => (r.key === key ? { ...r, ...change } : r)));
+  return (
+    <fieldset className="env-list">
+      <legend>{legend}</legend>
+      <p className="hint">{hint}</p>
+      {rows.map((row, i) => (
+        <div key={row.key} className="env-row">
+          <input
+            className="input mono"
+            aria-label={t(labels.name, { n: i + 1 })}
+            placeholder={placeholder}
+            value={row.name}
+            readOnly={row.stored}
+            spellCheck={false}
+            onChange={(e) => update(row.key, { name: e.target.value })}
+          />
+          <input
+            className="input"
+            type="password"
+            autoComplete="off"
+            aria-label={t(labels.value, { n: i + 1 })}
+            placeholder={row.stored ? t("integrationForm.secretKept") : undefined}
+            value={row.value}
+            onChange={(e) => update(row.key, { value: e.target.value })}
+          />
+          <Button
+            small
+            variant="ghost"
+            icon="x"
+            aria-label={t(labels.remove, { n: i + 1 })}
+            onClick={() => onChange(rows.filter((r) => r.key !== row.key))}
+          />
+        </div>
+      ))}
+      <Button
+        small
+        icon="plus"
+        onClick={() => onChange([...rows, { key: Date.now() + rows.length, name: "", value: "" }])}
+      >
+        {t(labels.add)}
+      </Button>
+      {error ? <span className="field-error">{error}</span> : null}
+    </fieldset>
   );
 }

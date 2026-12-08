@@ -209,7 +209,7 @@ export const en = {
   "integrations.addTitle": "Add integration",
   "integrations.empty.title": "No integrations yet",
   "integrations.empty.body":
-    "An integration is an MCP server: GitHub, your chat, your tracker. Cronbird connects to it and you decide what each tool may do.",
+    "An integration connects Cronbird to an app you use, such as GitHub. Cronbird can look at it, and you decide what it may change.",
   "integrations.usedBy": "Used by {names}",
   "integrations.toReview_one": "{n} tool to review",
   "integrations.toReview_other": "{n} tools to review",
@@ -228,25 +228,29 @@ export const en = {
 
   "integrationForm.name": "Name",
   "integrationForm.id": "Short id",
-  "integrationForm.idHint": "Used in tool names, e.g. github/create_issue.",
+  "integrationForm.idHint":
+    "Made from the name. Cronbird uses it to tell tools apart, e.g. github/create_issue. Lower-case letters, digits and dashes.",
   "integrationForm.idInvalid": "Lower-case letters, digits and dashes only.",
-  "integrationForm.type": "How to connect",
-  "integrationForm.stdio": "Local command",
-  "integrationForm.stdioHint": "Cronbird starts the server on this computer.",
-  "integrationForm.http": "Remote URL",
-  "integrationForm.httpHint": "A hosted MCP server, usually with sign-in.",
+  "integrationForm.type": "Where it runs",
+  "integrationForm.stdio": "On this computer",
+  "integrationForm.stdioHint": "Cronbird starts it with a command, e.g. npx or docker.",
+  "integrationForm.http": "Online, at an address",
+  "integrationForm.httpHint":
+    "A service on the internet, reached by its URL. Often asks you to sign in.",
   "integrationForm.command": "Command",
   "integrationForm.args": "Arguments",
-  "integrationForm.argsHint": "One per line.",
-  "integrationForm.secrets": "Secret environment variables",
-  "integrationForm.secretsHint": "Values are stored in your system keychain, never in files.",
+  "integrationForm.argsHint":
+    "Everything that comes after the command in the setup guide, one item per line.",
+  "integrationForm.secrets": "Keys and tokens",
+  "integrationForm.secretsHint":
+    "If the setup guide asks for a token, add it here: the name the guide uses (e.g. API_TOKEN) and your token as the value. Stored in your system keychain, never in files.",
   "integrationForm.envName": "Name of variable {n}",
   "integrationForm.envValue": "Value of variable {n}",
   "integrationForm.envRemove": "Remove variable {n}",
-  "integrationForm.envAdd": "Add variable",
+  "integrationForm.envAdd": "Add a key",
   "integrationForm.envInvalid": "“{name}” is not a valid variable name.",
-  "integrationForm.url": "Server URL",
-  "integrationForm.urlHint": "The MCP endpoint, starting with https://.",
+  "integrationForm.url": "Address (URL)",
+  "integrationForm.urlHint": "From the service's setup guide, starting with https://.",
   "integrationForm.urlInvalid": "Enter a full http(s) URL.",
   "integrationForm.save": "Save and connect",
 
@@ -266,13 +270,13 @@ export const en = {
   "tools.schema": "Input schema",
   "tools.classFor": "Class of {tool}",
 
-  "hosts.title": "Allowed link hosts",
-  "hosts.hint": "Links from this integration open only when they point to one of these hosts.",
-  "hosts.none": "No hosts yet; links will not open.",
-  "hosts.add": "Add host",
+  "hosts.title": "Sites links may open",
+  "hosts.hint": "Links in results from this tool open only when they go to one of these sites.",
+  "hosts.none": "No sites yet; links will not open.",
+  "hosts.add": "Add a site",
   "hosts.addButton": "Add",
   "hosts.remove": "Remove {host}",
-  "hosts.invalid": "“{host}” is not a host like example.com or *.example.com.",
+  "hosts.invalid": "“{host}” is not a site like example.com or *.example.com.",
 
   "settings.title": "Settings",
   "settings.general": "General",
@@ -356,7 +360,7 @@ export const en = {
   "onboarding.provider.body":
     "At least one provider must be ready. You can change this per automation.",
   "onboarding.integration.body":
-    "Integrations are MCP servers. Add one now, or skip and do it later under Integrations.",
+    "Pick the app Cronbird should check. You can add more later under Integrations, or skip this for now.",
   "onboarding.tools.body":
     "Every tool starts blocked. Mark the ones the agent may use to look things up as read, and the ones that change things as write.",
   "onboarding.tools.none": "No integration connected yet.",
@@ -438,13 +442,13 @@ export const en = {
   "settings.theme.system": "Same as system",
   "settings.theme.light": "Light",
   "settings.theme.dark": "Dark",
-  "integrationForm.headers": "Secret headers",
+  "integrationForm.headers": "Keys and tokens",
   "integrationForm.headersHint":
-    "Optional, e.g. Authorization. Values are stored in your system keychain, never in files.",
+    "If the setup guide says to send a token, add the header it names (usually Authorization) with a value like “Bearer your-token”. Stored in your system keychain, never in files.",
   "integrationForm.headerName": "Name of header {n}",
   "integrationForm.headerValue": "Value of header {n}",
   "integrationForm.headerRemove": "Remove header {n}",
-  "integrationForm.headerAdd": "Add header",
+  "integrationForm.headerAdd": "Add a header",
   "integrationForm.headerInvalid": "“{name}” is not a valid header name.",
   "integrations.secretHeaders": "Secret headers in the keychain: {names}",
   "schedule.preset.hours": "Every few hours in a time window",
@@ -501,6 +505,27 @@ export const en = {
   "lead.integrations":
     "The apps Cronbird can look at, such as GitHub, and what it may do in each one.",
   "lead.settings": "Language, appearance, which AI to use, and other preferences.",
+  "integrationForm.preset": "Which tool?",
+  "preset.github.title": "GitHub",
+  "preset.github.body": "Pull requests, issues and reviews. Only needs a GitHub token.",
+  "preset.github-docker.title": "GitHub, run on this computer",
+  "preset.github-docker.body":
+    "The same GitHub tools, run with Docker on this computer. Needs Docker and a token.",
+  "preset.custom.title": "Something else",
+  "preset.custom.body":
+    "Any other tool that offers an MCP server. Copy the details from its setup guide.",
+  "preset.github.token": "GitHub token",
+  "preset.github.tokenHint":
+    "Create one at github.com/settings/personal-access-tokens/new and give it access to the repositories Cronbird should check. Stored in your system keychain, never in files.",
+  "preset.github.tokenHintDocker":
+    "Create one at github.com/settings/personal-access-tokens/new and give it access to the repositories Cronbird should check. Docker must be installed and running. Stored in your system keychain, never in files.",
+  "integrationForm.advanced": "Advanced",
+  "integrationForm.advancedHint": "You rarely need to change these. They are filled in for you.",
+  "integrationForm.nameHint": "What to call it in Cronbird, e.g. GitHub or Team chat.",
+  "integrationForm.commandHint":
+    "The program that starts it, as written in the tool's setup guide, e.g. npx or docker.",
+  "hosts.formHint":
+    "Links in results from this tool open only when they go to one of these sites, e.g. github.com. Separate them with commas.",
 } as const;
 
 export type MessageKey = keyof typeof en;

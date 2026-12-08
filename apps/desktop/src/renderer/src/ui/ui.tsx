@@ -235,13 +235,23 @@ export function Disclosure({
   children,
   defaultOpen = false,
   className,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   readonly summary: ReactNode;
   readonly children: ReactNode;
   readonly defaultOpen?: boolean;
   readonly className?: string;
+  /** Set with `onOpenChange` when the parent must open it, e.g. to show an error inside. */
+  readonly open?: boolean;
+  readonly onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [ownOpen, setOwnOpen] = useState(defaultOpen);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const id = useId();
   return (
     <div className={cx("disclosure", className)}>

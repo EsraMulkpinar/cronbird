@@ -129,15 +129,60 @@ describe("tool classification", () => {
     const setHosts = vi.spyOn(api.integrations, "setAllowedHosts");
     await openTab("Integrations");
     await userEvent.click(await screen.findByRole("button", { name: /GitHub/ }));
-    const input = await screen.findByLabelText("Add host");
+    const input = await screen.findByLabelText("Add a site");
     await userEvent.type(input, "https://evil.example/path");
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
-    expect(screen.getByText(/is not a host like example.com/)).toBeTruthy();
+    expect(screen.getByText(/is not a site like example.com/)).toBeTruthy();
     expect(setHosts).not.toHaveBeenCalled();
     await userEvent.clear(input);
     await userEvent.type(input, "*.githubusercontent.com");
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(setHosts).toHaveBeenCalledWith("github", ["github.com", "*.githubusercontent.com"]);
+  });
+});
+
+describe("integration add", () => {
+  async function openAdd() {
+    await openTab("Integrations");
+    await userEvent.click(await screen.findByRole("button", { name: "Add integration" }));
+  }
+
+  it("starts from the GitHub preset and only asks for a token", async () => {
+    const { api } = await renderApp();
+    const save = vi.spyOn(api.integrations, "save");
+    await openAdd();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("GitHub");
+    expect(screen.queryByLabelText("Address (URL)")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByText("Required.")).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("GitHub token"), "github_pat_x");
+    await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
+    await vi.waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save.mock.calls[0]?.[0]).toEqual({
+      id: "github",
+      name: "GitHub",
+      transport: {
+        type: "http",
+        url: "https://api.githubcopilot.com/mcp/",
+        secretHeaders: { Authorization: "Bearer github_pat_x" },
+      },
+      allowedLinkHosts: ["github.com"],
+      isNew: true,
+    });
+  });
+
+  it("opens Advanced to show an error hidden there", async () => {
+    const { api } = await renderApp();
+    const save = vi.spyOn(api.integrations, "save");
+    await openAdd();
+    await userEvent.click(screen.getByRole("radio", { name: /^Something else/ }));
+    await userEvent.type(screen.getByLabelText("Name"), "!!!");
+    await userEvent.type(screen.getByLabelText("Command"), "wiki-mcp");
+    await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
+    expect(save).not.toHaveBeenCalled();
+    expect(await screen.findByText("Lower-case letters, digits and dashes only.")).toBeTruthy();
+    expect(screen.getByLabelText("Short id")).toBeTruthy();
   });
 });
 
@@ -153,6 +198,7 @@ describe("integration edit", () => {
     const { api } = await renderApp();
     const save = vi.spyOn(api.integrations, "save");
     await openEdit();
+    await userEvent.click(screen.getByRole("button", { name: "Advanced" }));
     const id = screen.getByLabelText("Short id") as HTMLInputElement;
     expect(id.value).toBe("github");
     expect(id.readOnly).toBe(true);
@@ -288,6 +334,7 @@ describe("onboarding", () => {
     expect(await screen.findByText("Claude Code CLI")).toBeTruthy();
     await next();
 
+    await userEvent.click(screen.getByRole("radio", { name: /^Something else/ }));
     await userEvent.type(screen.getByLabelText("Name"), "Wiki");
     await userEvent.type(screen.getByLabelText("Command"), "wiki-mcp");
     await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
@@ -320,7 +367,9 @@ describe("onboarding", () => {
     await next();
     await screen.findByText("Claude Code CLI");
     await next();
+    await userEvent.click(screen.getByRole("radio", { name: /^Something else/ }));
     await userEvent.type(screen.getByLabelText("Name"), "Sohbet Çatı");
+    await userEvent.click(screen.getByRole("button", { name: "Advanced" }));
     expect((screen.getByLabelText("Short id") as HTMLInputElement).value).toBe("sohbet-cati");
     await userEvent.type(screen.getByLabelText("Command"), "chat-mcp");
     await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));

@@ -210,7 +210,7 @@ export const tr: Messages = {
   "integrations.addTitle": "Entegrasyon ekle",
   "integrations.empty.title": "Henüz entegrasyon yok",
   "integrations.empty.body":
-    "Entegrasyon bir MCP sunucusudur: GitHub, sohbet uygulaman, iş takip aracın. Cronbird ona bağlanır, her aracın ne yapabileceğine sen karar verirsin.",
+    "Entegrasyon, Cronbird'ü kullandığın bir uygulamaya (ör. GitHub) bağlar. Cronbird ona bakabilir; neleri değiştirebileceğine sen karar verirsin.",
   "integrations.usedBy": "Kullanan: {names}",
   "integrations.toReview_one": "İncelenecek {n} araç",
   "integrations.toReview_other": "İncelenecek {n} araç",
@@ -229,25 +229,29 @@ export const tr: Messages = {
 
   "integrationForm.name": "Ad",
   "integrationForm.id": "Kısa kimlik",
-  "integrationForm.idHint": "Araç adlarında kullanılır, ör. github/create_issue.",
+  "integrationForm.idHint":
+    "Addan oluşturulur. Cronbird araçları ayırt etmek için kullanır, ör. github/create_issue. Küçük harf, rakam ve tire.",
   "integrationForm.idInvalid": "Yalnızca küçük harf, rakam ve tire.",
-  "integrationForm.type": "Bağlantı şekli",
-  "integrationForm.stdio": "Yerel komut",
-  "integrationForm.stdioHint": "Cronbird sunucuyu bu bilgisayarda başlatır.",
-  "integrationForm.http": "Uzak adres",
-  "integrationForm.httpHint": "Barındırılan bir MCP sunucusu, genelde girişle.",
+  "integrationForm.type": "Nerede çalışıyor",
+  "integrationForm.stdio": "Bu bilgisayarda",
+  "integrationForm.stdioHint": "Cronbird onu bir komutla başlatır, ör. npx ya da docker.",
+  "integrationForm.http": "İnternette, bir adreste",
+  "integrationForm.httpHint":
+    "Adresiyle ulaşılan çevrimiçi bir hizmet. Çoğu zaman giriş yapmanı ister.",
   "integrationForm.command": "Komut",
-  "integrationForm.args": "Argümanlar",
-  "integrationForm.argsHint": "Her satıra bir tane.",
-  "integrationForm.secrets": "Gizli ortam değişkenleri",
-  "integrationForm.secretsHint": "Değerler dosyalarda değil, sistem anahtar zincirinde saklanır.",
+  "integrationForm.args": "Komuttan sonrası",
+  "integrationForm.argsHint":
+    "Kurulum rehberinde komuttan sonra gelen her şey, her satıra bir tane.",
+  "integrationForm.secrets": "Anahtarlar ve token'lar",
+  "integrationForm.secretsHint":
+    "Kurulum rehberi bir token istiyorsa buraya ekle: rehberdeki adı (ör. API_TOKEN) ve değer olarak kendi token'ını. Dosyalarda değil, sistem anahtar zincirinde saklanır.",
   "integrationForm.envName": "{n}. değişkenin adı",
   "integrationForm.envValue": "{n}. değişkenin değeri",
   "integrationForm.envRemove": "{n}. değişkeni kaldır",
-  "integrationForm.envAdd": "Değişken ekle",
+  "integrationForm.envAdd": "Anahtar ekle",
   "integrationForm.envInvalid": "“{name}” geçerli bir değişken adı değil.",
-  "integrationForm.url": "Sunucu adresi",
-  "integrationForm.urlHint": "https:// ile başlayan MCP adresi.",
+  "integrationForm.url": "Adres (URL)",
+  "integrationForm.urlHint": "Hizmetin kurulum rehberinden; https:// ile başlar.",
   "integrationForm.urlInvalid": "Tam bir http(s) adresi gir.",
   "integrationForm.save": "Kaydet ve bağlan",
 
@@ -267,14 +271,14 @@ export const tr: Messages = {
   "tools.schema": "Girdi şeması",
   "tools.classFor": "{tool} sınıfı",
 
-  "hosts.title": "İzin verilen bağlantı adresleri",
+  "hosts.title": "Bağlantıların açılabileceği siteler",
   "hosts.hint":
-    "Bu entegrasyondan gelen bağlantılar yalnızca bu adreslerden birine gidiyorsa açılır.",
-  "hosts.none": "Henüz adres yok; bağlantılar açılmaz.",
-  "hosts.add": "Adres ekle",
+    "Bu araçtan gelen sonuçlardaki bağlantılar yalnızca bu sitelerden birine gidiyorsa açılır.",
+  "hosts.none": "Henüz site yok; bağlantılar açılmaz.",
+  "hosts.add": "Site ekle",
   "hosts.addButton": "Ekle",
-  "hosts.remove": "{host} adresini kaldır",
-  "hosts.invalid": "“{host}”, example.com ya da *.example.com gibi bir adres değil.",
+  "hosts.remove": "{host} sitesini kaldır",
+  "hosts.invalid": "“{host}”, example.com ya da *.example.com gibi bir site değil.",
 
   "settings.title": "Ayarlar",
   "settings.general": "Genel",
@@ -360,7 +364,7 @@ export const tr: Messages = {
   "onboarding.provider.body":
     "En az bir sağlayıcı hazır olmalı. Bunu her otomasyon için ayrıca değiştirebilirsin.",
   "onboarding.integration.body":
-    "Entegrasyonlar MCP sunucularıdır. Şimdi bir tane ekle ya da atlayıp sonra Entegrasyonlar'dan ekle.",
+    "Cronbird'ün kontrol edeceği uygulamayı seç. Sonra Entegrasyonlar'dan başkalarını ekleyebilir ya da şimdilik bu adımı atlayabilirsin.",
   "onboarding.tools.body":
     "Her araç engelli başlar. Ajanın bilgi almak için kullanabileceklerini okuma, bir şeyi değiştirenleri yazma olarak işaretle.",
   "onboarding.tools.none": "Henüz bağlı entegrasyon yok.",
@@ -443,9 +447,9 @@ export const tr: Messages = {
   "settings.theme.system": "Sistemle aynı",
   "settings.theme.light": "Açık",
   "settings.theme.dark": "Koyu",
-  "integrationForm.headers": "Gizli başlıklar",
+  "integrationForm.headers": "Anahtarlar ve token'lar",
   "integrationForm.headersHint":
-    "İsteğe bağlı, ör. Authorization. Değerler dosyalarda değil, sistem anahtar zincirinde saklanır.",
+    "Kurulum rehberi bir token gönderilmesini söylüyorsa, verdiği başlığı (genelde Authorization) “Bearer token'ın” gibi bir değerle ekle. Dosyalarda değil, sistem anahtar zincirinde saklanır.",
   "integrationForm.headerName": "{n}. başlığın adı",
   "integrationForm.headerValue": "{n}. başlığın değeri",
   "integrationForm.headerRemove": "{n}. başlığı kaldır",
@@ -507,4 +511,26 @@ export const tr: Messages = {
   "lead.integrations":
     "Cronbird'ün bakabildiği uygulamalar (ör. GitHub) ve her birinde neler yapabileceği.",
   "lead.settings": "Dil, görünüm, hangi yapay zekânın kullanılacağı ve diğer tercihler.",
+  "integrationForm.preset": "Hangi araç?",
+  "preset.github.title": "GitHub",
+  "preset.github.body":
+    "Pull request'ler, issue'lar ve incelemeler. Yalnızca bir GitHub token'ı gerekir.",
+  "preset.github-docker.title": "GitHub, bu bilgisayarda çalışsın",
+  "preset.github-docker.body":
+    "Aynı GitHub araçları, bu bilgisayarda Docker ile çalışır. Docker ve bir token gerekir.",
+  "preset.custom.title": "Başka bir araç",
+  "preset.custom.body":
+    "MCP sunucusu olan herhangi bir araç. Bilgileri onun kurulum rehberinden kopyala.",
+  "preset.github.token": "GitHub token'ı",
+  "preset.github.tokenHint":
+    "github.com/settings/personal-access-tokens/new adresinden oluştur ve Cronbird'ün bakacağı depolara erişim ver. Dosyalarda değil, sistem anahtar zincirinde saklanır.",
+  "preset.github.tokenHintDocker":
+    "github.com/settings/personal-access-tokens/new adresinden oluştur ve Cronbird'ün bakacağı depolara erişim ver. Docker kurulu ve açık olmalı. Dosyalarda değil, sistem anahtar zincirinde saklanır.",
+  "integrationForm.advanced": "Gelişmiş",
+  "integrationForm.advancedHint": "Bunları değiştirmen pek gerekmez; senin için dolduruldu.",
+  "integrationForm.nameHint": "Cronbird'de görünecek adı, ör. GitHub ya da Ekip sohbeti.",
+  "integrationForm.commandHint":
+    "Onu başlatan program; aracın kurulum rehberinde yazar, ör. npx ya da docker.",
+  "hosts.formHint":
+    "Bu araçtan gelen sonuçlardaki bağlantılar yalnızca bu sitelerden birine gidiyorsa açılır, ör. github.com. Virgülle ayır.",
 };
