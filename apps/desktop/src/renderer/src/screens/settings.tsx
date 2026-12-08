@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { Language, ProviderInfo, Settings, UndoEntry } from "../../../shared/api.js";
+import type { Language, ProviderInfo, Settings, Theme, UndoEntry } from "../../../shared/api.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
 import { cx, dateTime, providerLabel, relativeTime } from "../format.js";
 import { useT } from "../locale.js";
@@ -13,8 +13,8 @@ import {
   InlineConfirm,
   LoadError,
   Loading,
+  Page,
   Section,
-  SubHeader,
   Toggle,
 } from "../ui/ui.js";
 
@@ -26,8 +26,7 @@ export function SettingsScreen() {
   const patch = (p: Partial<Settings>) => update.run(() => api().settings.update(p));
 
   return (
-    <div className="screen-body settings">
-      <SubHeader title={t("settings.title")} />
+    <Page title={t("settings.title")}>
       {!q.data ? (
         q.error ? (
           <LoadError error={q.error} onRetry={q.reload} />
@@ -49,6 +48,20 @@ export function SettingsScreen() {
                   <option value="system">{t("settings.language.system")}</option>
                   <option value="en">English</option>
                   <option value="tr">Türkçe</option>
+                </select>
+              )}
+            </Field>
+            <Field label={t("settings.theme")}>
+              {(id) => (
+                <select
+                  id={id}
+                  className="input"
+                  value={q.data?.theme}
+                  onChange={(e) => patch({ theme: e.target.value as Theme })}
+                >
+                  <option value="system">{t("settings.theme.system")}</option>
+                  <option value="light">{t("settings.theme.light")}</option>
+                  <option value="dark">{t("settings.theme.dark")}</option>
                 </select>
               )}
             </Field>
@@ -80,14 +93,16 @@ export function SettingsScreen() {
           <UndoSection />
 
           <Section title={t("settings.onboarding")}>
-            <Button icon="bird" onClick={nav.openOnboarding}>
-              {t("settings.onboardingOpen")}
-            </Button>
+            <div className="box-row">
+              <Button icon="bird" onClick={nav.openOnboarding}>
+                {t("settings.onboardingOpen")}
+              </Button>
+            </div>
           </Section>
           <AboutSection />
         </>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -206,16 +221,21 @@ export function OpenAiKey({ hasKey }: { readonly hasKey: boolean }) {
           onSubmit={async (e) => {
             e.preventDefault();
             if (!key.trim()) return;
-            await mutation.run(() => api().providers.setOpenAiKey(key.trim()));
+            const ok = await mutation.run(async () => {
+              await api().providers.setOpenAiKey(key.trim());
+              return true;
+            });
+            if (!ok) return;
             setKey("");
             setEditing(false);
           }}
         >
-          <Field label={t("openai.label")} hint={t("openai.hint")}>
+          <Field label={t("openai.label")} hint={t("openai.hint")} error={mutation.error}>
             {(id, d) => (
               <input
                 id={id}
                 aria-describedby={d}
+                aria-invalid={mutation.error ? true : undefined}
                 type="password"
                 autoComplete="off"
                 className="input mono"
@@ -269,19 +289,25 @@ function UpdatesSection({
   const q = useQuery(["settings"], () => api().app.updateState());
   const mutation = useMutation();
   const state = q.data;
+  // Checks are on but the updater still says "disabled": this build cannot update
+  // itself (development or unpackaged).
+  const unavailable = settings.updateChecks && state?.state === "disabled";
   return (
     <Section title={t("settings.updates")}>
       <Toggle
         label={t("settings.updateChecks")}
-        hint={t("settings.updateChecksHint")}
-        checked={settings.updateChecks}
+        hint={unavailable ? t("update.unavailable") : t("settings.updateChecksHint")}
+        checked={settings.updateChecks && !unavailable}
+        disabled={unavailable}
         onChange={(v) => onPatch({ updateChecks: v })}
       />
-      <div className="button-row">
+      <div className="box-row">
         <span className="hint" aria-live="polite">
-          {state ? t(`update.${state.state}`, { version: state.version ?? "" }) : null}
+          {state && !unavailable
+            ? t(`update.${state.state}`, { version: state.version ?? "" })
+            : null}
         </span>
-        {state?.state === "downloaded" ? (
+        {unavailable ? null : state?.state === "downloaded" ? (
           <Button
             small
             variant="primary"

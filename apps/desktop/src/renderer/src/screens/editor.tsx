@@ -28,8 +28,9 @@ import {
   InlineConfirm,
   LoadError,
   Loading,
+  Page,
   Section,
-  SubHeader,
+  Toggle,
 } from "../ui/ui.js";
 
 export function EditorScreen({
@@ -39,13 +40,15 @@ export function EditorScreen({
   readonly id?: string | undefined;
   readonly template?: TemplateView | undefined;
 }) {
-  const t = useT();
   const nav = useNav();
   return (
-    <div className="screen-body">
-      <SubHeader title={id ? t("editor.editTitle") : t("editor.newTitle")} onBack={nav.pop} />
-      <AutomationEditor id={id} template={template} onSaved={nav.pop} onDeleted={nav.pop} />
-    </div>
+    <AutomationEditor
+      id={id}
+      template={template}
+      onSaved={nav.pop}
+      onDeleted={nav.pop}
+      onBack={nav.pop}
+    />
   );
 }
 
@@ -56,17 +59,24 @@ interface EditorData {
   readonly view: AutomationView | null;
 }
 
+/**
+ * The automation form. Inside a screen (onBack given) it is a page with its
+ * buttons in the footer; in onboarding it is a plain form.
+ */
 export function AutomationEditor({
   id,
   template,
   onSaved,
   onDeleted,
+  onBack,
 }: {
   readonly id?: string | undefined;
   readonly template?: TemplateView | undefined;
   readonly onSaved: (id: string) => void;
   readonly onDeleted?: () => void;
+  readonly onBack?: () => void;
 }) {
+  const t = useT();
   const q = useQuery(
     ["integrations", "providers"],
     async (): Promise<EditorData> => {
@@ -80,14 +90,26 @@ export function AutomationEditor({
     },
     id ?? template?.id ?? "",
   );
-  if (!q.data) return q.error ? <LoadError error={q.error} onRetry={q.reload} /> : <Loading />;
+  const title = id ? t("editor.editTitle") : t("editor.newTitle");
+  if (!q.data) {
+    const wait = q.error ? <LoadError error={q.error} onRetry={q.reload} /> : <Loading />;
+    return onBack ? (
+      <Page title={title} onBack={onBack}>
+        {wait}
+      </Page>
+    ) : (
+      wait
+    );
+  }
   return (
     <EditorForm
       data={q.data}
       id={id}
       template={template}
+      title={title}
       onSaved={onSaved}
       {...(onDeleted ? { onDeleted } : {})}
+      {...(onBack ? { onBack } : {})}
     />
   );
 }
@@ -202,22 +224,72 @@ function timeZones(current: string): readonly string[] {
   return zones.includes(current) ? zones : [current, ...zones];
 }
 
+type FieldErrors = Partial<Record<keyof Form | "general", string>>;
+
+const NUMBER_FIELDS = {
+  timeoutSeconds: "timeout",
+  maxBudgetUsd: "budget",
+  maxItems: "maxItems",
+  maxToolCalls: "maxToolCalls",
+  catchUpMinutes: "catchUp",
+} as const;
+
+/** Turns the main process's "path: message" errors into friendly messages next to fields. */
+function serverErrors(errors: readonly string[], t: ReturnType<typeof useT>): FieldErrors {
+  const out: FieldErrors = {};
+  const unmapped: string[] = [];
+  for (const raw of errors) {
+    const colon = raw.indexOf(":");
+    const path = colon > 0 ? raw.slice(0, colon).trim() : "";
+    const head = path.split(".");
+    const last = head[head.length - 1] ?? "";
+    if (path === "name") out.name = t("editor.error.name");
+    else if (path === "description") out.description = t("editor.error.invalid");
+    else if (path === "prompt" || raw.startsWith("the instructions"))
+      out.prompt = raw.includes("longer") ? t("editor.error.promptLong") : t("editor.error.prompt");
+    else if (path === "schedule" && raw.includes("time zone"))
+      out.timeZone = t("editor.error.timeZone");
+    else if (path === "schedule.timeZone") out.timeZone = t("editor.error.timeZone");
+    else if (path.startsWith("schedule.catchUpMinutes"))
+      out.catchUp = t("editor.notANumber", { field: t("editor.field.catchUpMinutes") });
+    else if (path.startsWith("schedule")) out.cron = t("editor.previewError");
+    else if (head[0] === "limits" && last in NUMBER_FIELDS) {
+      const key = last as keyof typeof NUMBER_FIELDS;
+      out[NUMBER_FIELDS[key]] = t("editor.notANumber", { field: t(`editor.field.${key}`) });
+    } else if (path.startsWith("readTools")) out.readTools = t("editor.error.tools");
+    else if (path.startsWith("actionTools") || raw.startsWith("a tool cannot be both"))
+      out.actionTools = raw.startsWith("a tool cannot be both")
+        ? t("editor.error.overlap")
+        : t("editor.error.tools");
+    else if (path === "provider" || path === "model") out.model = t("editor.error.invalid");
+    else if (path === "language") out.language = t("editor.error.invalid");
+    else unmapped.push(raw);
+  }
+  if (unmapped.length > 0) out.general = t("editor.error.general", { detail: unmapped.join("; ") });
+  return out;
+}
+
 function EditorForm({
   data,
   id,
   template,
+  title,
   onSaved,
   onDeleted,
+  onBack,
 }: {
   readonly data: EditorData;
   readonly id: string | undefined;
   readonly template: TemplateView | undefined;
+  readonly title: string;
   readonly onSaved: (id: string) => void;
   readonly onDeleted?: () => void;
+  readonly onBack?: () => void;
 }) {
   const t = useT();
+  const formId = useId();
   const [form, setForm] = useState<Form>(() => initialForm(data, template, t.locale));
-  const [errors, setErrors] = useState<readonly string[]>([]);
+  const [errors, setErrors] = useState<FieldErrors>({});
   const save = useMutation();
   const remove = useMutation();
   const set = <K extends keyof Form>(key: K, value: Form[K]) =>
@@ -225,8 +297,11 @@ function EditorForm({
 
   const cron = presetCron(form.preset, form.time, form.cron);
   const zones = useMemo(() => timeZones(form.timeZone), [form.timeZone]);
+  const preview = useSchedulePreview(cron, form.timeZone);
+  const needsReadTool = form.enabled && form.readTools.length === 0;
 
   const submit = async () => {
+    if (needsReadTool) return;
     const numbers = {
       timeoutSeconds: Number(form.timeout),
       maxBudgetUsd: Number(form.budget),
@@ -234,13 +309,20 @@ function EditorForm({
       maxToolCalls: Number(form.maxToolCalls),
       catchUpMinutes: Number(form.catchUp),
     };
-    const bad = Object.entries(numbers)
-      .filter(([, v]) => !Number.isFinite(v) || v < 0)
-      .map(([k]) =>
-        t("editor.notANumber", { field: t(`editor.field.${k as keyof typeof numbers}`) }),
-      );
-    if (bad.length > 0) {
-      setErrors(bad);
+    const found: FieldErrors = {};
+    if (!form.name.trim()) found.name = t("editor.error.name");
+    if (!form.prompt.trim()) found.prompt = t("editor.error.prompt");
+    if (preview && !preview.ok) {
+      if (form.preset === "custom") found.cron = t("editor.previewError");
+      else found.preset = t("editor.previewError");
+    }
+    for (const [k, v] of Object.entries(numbers)) {
+      const key = k as keyof typeof numbers;
+      if (form[NUMBER_FIELDS[key]].trim() === "" || !Number.isFinite(v) || v < 0)
+        found[NUMBER_FIELDS[key]] = t("editor.notANumber", { field: t(`editor.field.${key}`) });
+    }
+    if (Object.keys(found).length > 0) {
+      setErrors(found);
       return;
     }
     const toRef = (key: string) => {
@@ -265,15 +347,55 @@ function EditorForm({
       language: form.language,
       prompt: form.prompt,
     };
-    setErrors([]);
+    setErrors({});
     const result = await save.run(() => api().automations.save(input, id));
     if (!result) return;
     if (result.ok) onSaved(result.id);
-    else setErrors(result.errors);
+    else setErrors(serverErrors(result.errors, t));
   };
 
-  return (
+  const hasErrors = Object.keys(errors).length > 0;
+  const buttons = (
+    <>
+      {id && onDeleted ? (
+        <InlineConfirm
+          small={false}
+          label={t("editor.delete")}
+          prompt={t("editor.deleteConfirm")}
+          confirmLabel={t("editor.deleteYes")}
+          busy={remove.busy}
+          onConfirm={async () => {
+            const ok = await remove.run(async () => {
+              await api().automations.remove(id);
+              return true;
+            });
+            if (ok) onDeleted();
+          }}
+        />
+      ) : null}
+      <span className="foot-spacer" />
+      {needsReadTool ? (
+        <span className="hint foot-hint" id={`${formId}-save-hint`}>
+          {t("editor.needsReadTool")}
+        </span>
+      ) : null}
+      <button
+        type="submit"
+        form={formId}
+        className="btn btn-primary"
+        disabled={save.busy || needsReadTool}
+        aria-busy={save.busy || undefined}
+        aria-describedby={needsReadTool ? `${formId}-save-hint` : undefined}
+      >
+        {save.busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="check" />}
+        {t("editor.save")}
+      </button>
+    </>
+  );
+
+  const body = (
     <form
+      id={formId}
       noValidate
       className="editor"
       onSubmit={(e) => {
@@ -281,22 +403,37 @@ function EditorForm({
         void submit();
       }}
     >
+      {hasErrors ? (
+        <div className="error-list" role="alert">
+          <div className="error-list-title">
+            <Icon name="warning" />
+            {t("editor.errors")}
+          </div>
+          {errors.general ? <p className="pre">{errors.general}</p> : null}
+        </div>
+      ) : null}
+      <ErrorText error={save.error ?? remove.error} />
+
       <Section title={t("editor.basics")}>
         <div className="grid2">
-          <Field label={t("editor.name")}>
-            {(fid) => (
+          <Field label={t("editor.name")} error={errors.name ?? null}>
+            {(fid, d) => (
               <input
                 id={fid}
+                aria-describedby={d}
+                aria-invalid={errors.name ? true : undefined}
                 className="input"
                 value={form.name}
                 onChange={(e) => set("name", e.target.value)}
               />
             )}
           </Field>
-          <Field label={t("editor.description")}>
-            {(fid) => (
+          <Field label={t("editor.description")} error={errors.description ?? null}>
+            {(fid, d) => (
               <input
                 id={fid}
+                aria-describedby={d}
+                aria-invalid={errors.description ? true : undefined}
                 className="input"
                 value={form.description}
                 onChange={(e) => set("description", e.target.value)}
@@ -304,6 +441,12 @@ function EditorForm({
             )}
           </Field>
         </div>
+        <Toggle
+          label={t("editor.enabled")}
+          hint={t("editor.enabledHint")}
+          checked={form.enabled}
+          onChange={(v) => set("enabled", v)}
+        />
       </Section>
 
       <Section title={t("editor.provider")}>
@@ -312,7 +455,7 @@ function EditorForm({
           value={form.provider}
           onChange={(p) => set("provider", p)}
         />
-        <Field label={t("editor.model")} hint={t("editor.modelHint")}>
+        <Field label={t("editor.model")} hint={t("editor.modelHint")} error={errors.model ?? null}>
           {(fid, d) => (
             <input
               id={fid}
@@ -327,7 +470,7 @@ function EditorForm({
 
       <Section title={t("editor.schedule")}>
         <div className="grid2">
-          <Field label={t("editor.repeat")}>
+          <Field label={t("editor.repeat")} error={errors.preset ?? null}>
             {(fid) => (
               <select
                 id={fid}
@@ -363,7 +506,7 @@ function EditorForm({
             </Field>
           ) : null}
           {form.preset === "custom" ? (
-            <Field label={t("editor.cron")} hint={t("editor.cronHint")}>
+            <Field label={t("editor.cron")} hint={t("editor.cronHint")} error={errors.cron ?? null}>
               {(fid, d) => (
                 <input
                   id={fid}
@@ -376,7 +519,7 @@ function EditorForm({
               )}
             </Field>
           ) : null}
-          <Field label={t("editor.timeZone")}>
+          <Field label={t("editor.timeZone")} error={errors.timeZone ?? null}>
             {(fid) => (
               <select
                 id={fid}
@@ -392,7 +535,11 @@ function EditorForm({
               </select>
             )}
           </Field>
-          <Field label={t("editor.catchUp")} hint={t("editor.catchUpHint")}>
+          <Field
+            label={t("editor.catchUp")}
+            hint={t("editor.catchUpHint")}
+            error={errors.catchUp ?? null}
+          >
             {(fid, d) => (
               <input
                 id={fid}
@@ -406,7 +553,7 @@ function EditorForm({
             )}
           </Field>
         </div>
-        <SchedulePreviewBox cron={cron} timeZone={form.timeZone} />
+        <SchedulePreviewBox preview={preview} timeZone={form.timeZone} />
       </Section>
 
       <Section title={t("editor.tools")} description={t("editor.toolsHint")}>
@@ -414,6 +561,7 @@ function EditorForm({
           integrations={data.integrations}
           cls="read"
           title={t("editor.readTools")}
+          error={errors.readTools ?? (needsReadTool ? t("editor.needsReadTool") : null)}
           selected={form.readTools}
           onChange={(v) => set("readTools", v)}
         />
@@ -421,6 +569,7 @@ function EditorForm({
           integrations={data.integrations}
           cls="write"
           title={t("editor.actionTools")}
+          error={errors.actionTools ?? null}
           selected={form.actionTools}
           onChange={(v) => set("actionTools", v)}
         />
@@ -430,22 +579,26 @@ function EditorForm({
         <div className="grid4">
           <NumberField
             label={t("editor.field.timeoutSeconds")}
+            error={errors.timeout ?? null}
             value={form.timeout}
             onChange={(v) => set("timeout", v)}
           />
           <NumberField
             label={t("editor.field.maxBudgetUsd")}
+            error={errors.budget ?? null}
             value={form.budget}
             step="0.05"
             onChange={(v) => set("budget", v)}
           />
           <NumberField
             label={t("editor.field.maxItems")}
+            error={errors.maxItems ?? null}
             value={form.maxItems}
             onChange={(v) => set("maxItems", v)}
           />
           <NumberField
             label={t("editor.field.maxToolCalls")}
+            error={errors.maxToolCalls ?? null}
             value={form.maxToolCalls}
             onChange={(v) => set("maxToolCalls", v)}
           />
@@ -453,7 +606,11 @@ function EditorForm({
       </Section>
 
       <Section title={t("editor.instructions")}>
-        <Field label={t("editor.language")} hint={t("editor.languageHint")}>
+        <Field
+          label={t("editor.language")}
+          hint={t("editor.languageHint")}
+          error={errors.language ?? null}
+        >
           {(fid, d) => (
             <select
               id={fid}
@@ -470,11 +627,16 @@ function EditorForm({
             </select>
           )}
         </Field>
-        <Field label={t("editor.prompt")} hint={t("editor.promptHint")}>
+        <Field
+          label={t("editor.prompt")}
+          hint={t("editor.promptHint")}
+          error={errors.prompt ?? null}
+        >
           {(fid, d) => (
             <textarea
               id={fid}
               aria-describedby={d}
+              aria-invalid={errors.prompt ? true : undefined}
               className="input mono prompt"
               rows={14}
               spellCheck={false}
@@ -485,48 +647,16 @@ function EditorForm({
         </Field>
       </Section>
 
-      {errors.length > 0 ? (
-        <div className="error-list" role="alert">
-          <div className="error-list-title">
-            <Icon name="warning" />
-            {t("editor.errors")}
-          </div>
-          <ul>
-            {errors.map((e) => (
-              <li key={e}>{e}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      <ErrorText error={save.error ?? remove.error} />
-
-      <div className="form-footer">
-        <button
-          type="submit"
-          className="btn btn-primary"
-          disabled={save.busy}
-          aria-busy={save.busy || undefined}
-        >
-          {save.busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="check" />}
-          {t("editor.save")}
-        </button>
-        {id && onDeleted ? (
-          <InlineConfirm
-            label={t("editor.delete")}
-            prompt={t("editor.deleteConfirm")}
-            confirmLabel={t("editor.deleteYes")}
-            busy={remove.busy}
-            onConfirm={async () => {
-              const ok = await remove.run(async () => {
-                await api().automations.remove(id);
-                return true;
-              });
-              if (ok) onDeleted();
-            }}
-          />
-        ) : null}
-      </div>
+      {onBack ? null : <div className="form-footer">{buttons}</div>}
     </form>
+  );
+
+  return onBack ? (
+    <Page title={title} onBack={onBack} footer={buttons}>
+      {body}
+    </Page>
+  ) : (
+    body
   );
 }
 
@@ -535,14 +665,16 @@ function NumberField({
   value,
   onChange,
   step,
+  error,
 }: {
   readonly label: string;
   readonly value: string;
   readonly onChange: (v: string) => void;
   readonly step?: string;
+  readonly error: string | null;
 }) {
   return (
-    <Field label={label}>
+    <Field label={label} error={error}>
       {(fid) => (
         <input
           id={fid}
@@ -601,14 +733,7 @@ function ProviderPicker({
   );
 }
 
-function SchedulePreviewBox({
-  cron,
-  timeZone,
-}: {
-  readonly cron: string;
-  readonly timeZone: string;
-}) {
-  const t = useT();
+function useSchedulePreview(cron: string, timeZone: string): SchedulePreview | null {
   const [preview, setPreview] = useState<SchedulePreview | null>(null);
   useEffect(() => {
     let live = true;
@@ -625,10 +750,20 @@ function SchedulePreviewBox({
       clearTimeout(timer);
     };
   }, [cron, timeZone]);
+  return preview;
+}
 
+function SchedulePreviewBox({
+  preview,
+  timeZone,
+}: {
+  readonly preview: SchedulePreview | null;
+  readonly timeZone: string;
+}) {
+  const t = useT();
   return (
     <div className="preview" aria-live="polite">
-      <span className="preview-title">{t("editor.preview")}</span>
+      <span className="preview-title">{t("editor.preview", { zone: timeZone })}</span>
       {!preview ? (
         <span className="muted">{t("common.loading")}</span>
       ) : preview.ok ? (
@@ -640,7 +775,7 @@ function SchedulePreviewBox({
           ))}
         </ol>
       ) : (
-        <span className="field-error">{preview.error ?? t("editor.previewError")}</span>
+        <span className="field-error">{t("editor.previewError")}</span>
       )}
     </div>
   );
@@ -650,12 +785,14 @@ function ToolPicker({
   integrations,
   cls,
   title,
+  error,
   selected,
   onChange,
 }: {
   readonly integrations: readonly IntegrationView[];
   readonly cls: "read" | "write";
   readonly title: string;
+  readonly error: string | null;
   readonly selected: readonly string[];
   readonly onChange: (next: readonly string[]) => void;
 }) {
@@ -665,7 +802,9 @@ function ToolPicker({
     for (const tool of integration.tools) {
       const needsReview = tool.reviewedHash !== tool.hash;
       const reason = needsReview
-        ? t("editor.reason.review")
+        ? tool.reviewedHash === null
+          ? t("tools.new")
+          : t("editor.reason.review")
         : tool.class === "blocked"
           ? t("editor.reason.blocked")
           : tool.class !== cls
@@ -690,8 +829,9 @@ function ToolPicker({
     onChange(on ? [...selected, key] : selected.filter((k) => k !== key));
 
   return (
-    <fieldset className="tool-picker">
+    <fieldset className="tool-picker" aria-invalid={error ? true : undefined}>
       <legend>{title}</legend>
+      {error ? <p className="field-error">{error}</p> : null}
       {rows.length === 0 ? <p className="muted">{t("editor.noTools")}</p> : null}
       <ul>
         {rows.map((row) => {

@@ -75,7 +75,7 @@ test("connect, classify, run, approve: the tool is called once with the edited t
   const action = inbox.entries[0]?.actions[0];
   expect(action?.state).toBe("proposed");
 
-  await page.getByRole("button", { name: "Review" }).click();
+  await page.getByRole("button", { name: "Review", exact: true }).click();
   const text = page.getByLabel("text", { exact: true });
   await expect(text).toHaveValue("Looking now.");
   await text.fill("On it, give me 10 minutes.");

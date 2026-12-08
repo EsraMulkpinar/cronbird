@@ -16,23 +16,44 @@ describe("automation editor", () => {
     await screen.findByRole("heading", { name: "New automation" });
   }
 
-  it("shows the validation errors the main process returns", async () => {
+  it("needs a read tool before an enabled automation can be saved", async () => {
+    await renderApp();
+    await openBlankEditor();
+    const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(screen.getAllByText(/Choose at least one read tool/).length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("switch", { name: "Run on its schedule" }));
+    expect(save.disabled).toBe(false);
+  });
+
+  it("shows friendly errors next to the fields", async () => {
     const { api } = await renderApp();
     const save = vi.spyOn(api.automations, "save");
     await openBlankEditor();
+    const read = within(screen.getByRole("group", { name: "Read tools" }));
+    await userEvent.click(read.getByText("GitHub / search_pull_requests"));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(save).toHaveBeenCalledTimes(1);
-    const alert = await screen.findByText("Please fix these before saving:");
-    const list = within(alert.closest("[role=alert]") as HTMLElement);
-    expect(list.getByText("name: required")).toBeTruthy();
-    expect(list.getByText("prompt: required")).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+    expect(await screen.findByText("Some fields need a fix before saving.")).toBeTruthy();
+    const name = screen.getByLabelText("Name");
+    expect(name.getAttribute("aria-describedby")).toBeTruthy();
+    expect(screen.getByText("Give the automation a name.")).toBeTruthy();
+    expect(screen.getByText("Write what the agent should look for.")).toBeTruthy();
+
+    // Errors the main process returns land next to their fields too.
+    await userEvent.type(name, "Mine");
+    await userEvent.type(screen.getByLabelText("Prompt"), "Look.");
+    save.mockResolvedValueOnce({ ok: false, errors: ["limits.maxItems: Too big: expected <=100"] });
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Max items must be a number of zero or more.")).toBeTruthy();
+    expect(screen.queryByText(/Too big/)).toBeNull();
   });
 
   it("previews the schedule and shows a schedule error", async () => {
     const { api } = await renderApp();
     const preview = vi.spyOn(api.automations, "previewSchedule");
     await openBlankEditor();
-    const box = (await screen.findByText("Next runs")).parentElement as HTMLElement;
+    const box = (await screen.findByText(/^Next runs \(.+\)$/)).parentElement as HTMLElement;
     await vi.waitFor(() => expect(within(box).getAllByRole("listitem")).toHaveLength(3));
     expect(preview).toHaveBeenLastCalledWith("0 9 * * 1-5", expect.any(String));
 
@@ -41,7 +62,7 @@ describe("automation editor", () => {
     await userEvent.clear(cron);
     await userEvent.type(cron, "every day");
     await vi.waitFor(() =>
-      expect(within(box).getByText("Expected five fields, got 2.")).toBeTruthy(),
+      expect(within(box).getByText(/This schedule is not valid/)).toBeTruthy(),
     );
   });
 
@@ -165,8 +186,9 @@ describe("onboarding", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
 
     const tool = (await screen.findByText("list_items")).closest("li") as HTMLElement;
+    expect(within(tool).getByText("New — choose a class")).toBeTruthy();
     await userEvent.click(within(tool).getByRole("radio", { name: "Read" }));
-    await vi.waitFor(() => expect(within(tool).queryByText("New")).toBeNull());
+    await vi.waitFor(() => expect(within(tool).queryByText("New — choose a class")).toBeNull());
     await next();
 
     const template = (await screen.findByText("Morning summary")).closest("li") as HTMLElement;

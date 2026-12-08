@@ -1,10 +1,11 @@
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import type { TemplateView } from "../../shared/api.js";
 
-export type Tab = "inbox" | "automations" | "integrations" | "settings";
+export type Tab = "inbox" | "automations" | "runs" | "integrations" | "settings";
 
 /** Sub-screens, stacked on top of a tab. */
 export type Route =
+  | { readonly screen: "item"; readonly itemId: string }
   | { readonly screen: "approval"; readonly actionId: string }
   | { readonly screen: "handoff"; readonly itemId: string }
   | { readonly screen: "editor"; readonly id?: string; readonly template?: TemplateView }

@@ -8,14 +8,17 @@ import { Icon } from "../ui/icons.js";
 import { ActionStateChip } from "../ui/status.js";
 import {
   Button,
+  Disclosure,
   ErrorText,
   Field,
   LoadError,
   Loading,
   LongText,
+  Menu,
+  Page,
   Spinner,
-  SubHeader,
 } from "../ui/ui.js";
+import { ItemContent } from "./inbox.js";
 
 function findEntry(
   entries: readonly InboxEntryView[],
@@ -31,6 +34,98 @@ function findEntry(
 const toText = (value: unknown): string =>
   typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value, null, 2);
 
+/** The secondary item actions, behind a "more" button. */
+function ItemMenu({ entry }: { readonly entry: InboxEntryView }) {
+  const t = useT();
+  const nav = useNav();
+  const mutation = useMutation();
+  const { item, seen } = entry;
+  return (
+    <>
+      <Menu
+        label={t("item.more")}
+        items={[
+          {
+            label: t("inbox.handoff"),
+            icon: "handoff",
+            onSelect: () => nav.push({ screen: "handoff", itemId: item.id }),
+          },
+          seen
+            ? {
+                label: t("inbox.unsee"),
+                icon: "eye",
+                onSelect: () => void mutation.run(() => api().inbox.unmarkSeen(item.subject)),
+              }
+            : {
+                label: t("inbox.seen"),
+                icon: "check",
+                onSelect: () =>
+                  void mutation
+                    .run(() => api().inbox.markSeen(item.subject, item.signature))
+                    .then(() => nav.pop()),
+              },
+        ]}
+      />
+      {mutation.error ? (
+        <span className="sr-only" role="alert">
+          {mutation.error}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** An inbox item with all of its content and its proposed actions. */
+export function ItemScreen({ itemId }: { readonly itemId: string }) {
+  const t = useT();
+  const nav = useNav();
+  const q = useQuery(["inbox"], () => api().inbox.get(), itemId);
+  const entry = q.data
+    ? [...q.data.entries, ...q.data.attention].find((e) => e.item.id === itemId)
+    : undefined;
+  return (
+    <Page
+      title={t("item.title")}
+      onBack={nav.pop}
+      actions={entry ? <ItemMenu entry={entry} /> : undefined}
+    >
+      {!q.data ? (
+        q.error ? (
+          <LoadError error={q.error} onRetry={q.reload} />
+        ) : (
+          <Loading />
+        )
+      ) : !entry ? (
+        <p className="muted">{t("item.gone")}</p>
+      ) : (
+        <>
+          <ItemContent entry={entry} />
+          {entry.actions.length > 0 ? (
+            <section className="section" aria-label={t("item.actions")}>
+              <h3 className="section-title">{t("item.actions")}</h3>
+              <ul className="section-box">
+                {entry.actions.map((action) => (
+                  <li key={action.id} className="box-row">
+                    <span className="box-row-text">{action.label}</span>
+                    <ActionStateChip state={action.state} />
+                    <Button
+                      small
+                      variant={action.state === "proposed" ? "primary" : "default"}
+                      onClick={() => nav.push({ screen: "approval", actionId: action.id })}
+                    >
+                      {t("inbox.review")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </>
+      )}
+    </Page>
+  );
+}
+
 export function ApprovalScreen({ actionId }: { readonly actionId: string }) {
   const t = useT();
   const nav = useNav();
@@ -41,50 +136,35 @@ export function ApprovalScreen({ actionId }: { readonly actionId: string }) {
   const found = q.data ? findEntry([...q.data.entries, ...q.data.attention], actionId) : null;
   const action = latest?.id === actionId ? latest : (found?.action ?? null);
 
-  const header = <SubHeader title={t("approval.title")} onBack={nav.pop} />;
   if (!action) {
-    if (!q.data) {
-      return (
-        <div className="screen-body">
-          {header}
-          {q.error ? <LoadError error={q.error} onRetry={q.reload} /> : <Loading />}
-        </div>
-      );
-    }
     return (
-      <div className="screen-body">
-        {header}
-        <p className="muted">{t("approval.gone")}</p>
-      </div>
+      <Page title={t("approval.title")} onBack={nav.pop}>
+        {!q.data ? (
+          q.error ? (
+            <LoadError error={q.error} onRetry={q.reload} />
+          ) : (
+            <Loading />
+          )
+        ) : (
+          <p className="muted">{t("approval.gone")}</p>
+        )}
+      </Page>
     );
   }
-
-  return (
-    <div className="screen-body approval">
-      {header}
-      {found ? (
-        <div className="approval-context">
-          <span className="muted">{found.entry.automationName}</span>
-          <span className="approval-item-title">{found.entry.item.title}</span>
-          {found.entry.item.reason ? (
-            <span className="muted">{found.entry.item.reason}</span>
-          ) : null}
-        </div>
-      ) : null}
-      <ApprovalBody action={action} onResult={setLatest} />
-      <ActionLog actionId={action.id} version={action.state} />
-    </div>
-  );
+  return <ApprovalBody action={action} entry={found?.entry ?? null} onResult={setLatest} />;
 }
 
 function ApprovalBody({
   action,
+  entry,
   onResult,
 }: {
   readonly action: Action;
+  readonly entry: InboxEntryView | null;
   readonly onResult: (action: Action) => void;
 }) {
   const t = useT();
+  const nav = useNav();
   const mutation = useMutation();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -93,6 +173,8 @@ function ApprovalBody({
   const editable = new Set(action.editable);
   const canEdit = action.state === "proposed";
   const toolName = `${action.tool.integrationId}/${action.tool.tool}`;
+  const editKeys = keys.filter((key) => canEdit && editable.has(key));
+  const fixedKeys = keys.filter((key) => !(canEdit && editable.has(key)));
 
   const draftOf = (key: string) => drafts[key] ?? toText(action.args[key]);
 
@@ -135,86 +217,92 @@ function ApprovalBody({
 
   const inFlight = mutation.busy || action.state === "approved" || action.state === "executing";
 
+  const footer = canEdit ? (
+    <>
+      <Button disabled={inFlight} onClick={dismiss}>
+        {t("approval.dismiss")}
+      </Button>
+      <Button variant="primary" icon="check" busy={inFlight} onClick={approve}>
+        {inFlight ? t("approval.sending") : t("approval.approve")}
+      </Button>
+    </>
+  ) : action.state === "stale" ? (
+    <Button disabled={mutation.busy} onClick={dismiss}>
+      {t("approval.dismiss")}
+    </Button>
+  ) : undefined;
+
   return (
-    <div className="approval-body">
-      <div className="manifest">
-        <div className="manifest-head">
-          <div>
-            <div className="manifest-label">{action.label}</div>
-            <code className="manifest-tool">{toolName}</code>
+    <Page
+      title={t("approval.title")}
+      onBack={nav.pop}
+      actions={entry ? <ItemMenu entry={entry} /> : undefined}
+      footer={footer}
+    >
+      {entry ? <ItemContent entry={entry} /> : null}
+
+      <section className="action-box" aria-label={action.label}>
+        <div className="action-head">
+          <div className="action-name">
+            <span className="action-label">{action.label}</span>
+            <code className="action-tool">{toolName}</code>
           </div>
           <ActionStateChip state={action.state} />
         </div>
-        {canEdit ? <p className="manifest-promise">{t("approval.promise")}</p> : null}
+
+        {editKeys.map((key) => (
+          <EditableArg
+            key={key}
+            name={key}
+            value={draftOf(key)}
+            json={typeof action.args[key] !== "string" && action.args[key] !== undefined}
+            disabled={inFlight}
+            error={fieldErrors[key] ?? null}
+            onChange={(v) => setDrafts((d) => ({ ...d, [key]: v }))}
+          />
+        ))}
+        {fixedKeys.length > 0 ? (
+          <dl className="args">
+            {fixedKeys.map((key) => (
+              <div key={key} className="arg">
+                <dt>{key}</dt>
+                <dd className={cx(typeof action.args[key] !== "string" && "mono")}>
+                  {typeof action.args[key] === "string" ? (
+                    <LongText text={action.args[key]} />
+                  ) : (
+                    <pre>{toText(action.args[key])}</pre>
+                  )}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        {keys.length === 0 ? <p className="muted">{t("approval.noArgs")}</p> : null}
         {action.precondition ? (
           <div className="hint">
             {t("approval.precondition", {
               tool: `${action.precondition.tool.integrationId}/${action.precondition.tool.tool}`,
             })}
             {Object.keys(action.precondition.args).length > 0 ? (
-              <pre className="mono">{toText(action.precondition.args)}</pre>
+              <Disclosure summary={t("run.args")}>
+                <pre className="code-box">{toText(action.precondition.args)}</pre>
+              </Disclosure>
             ) : null}
           </div>
         ) : null}
-
-        <div className="args">
-          {keys.map((key) =>
-            canEdit && editable.has(key) ? (
-              <EditableArg
-                key={key}
-                name={key}
-                value={draftOf(key)}
-                json={typeof action.args[key] !== "string" && action.args[key] !== undefined}
-                originalValue={action.args[key]}
-                disabled={inFlight}
-                error={fieldErrors[key] ?? null}
-                onChange={(v) => setDrafts((d) => ({ ...d, [key]: v }))}
-              />
-            ) : (
-              <div key={key} className="arg">
-                <span className="arg-name">{key}</span>
-                <div className={cx("arg-value", typeof action.args[key] !== "string" && "mono")}>
-                  {typeof action.args[key] === "string" ? (
-                    <LongText text={action.args[key]} />
-                  ) : (
-                    <pre>{toText(action.args[key])}</pre>
-                  )}
-                </div>
-              </div>
-            ),
-          )}
-          {keys.length === 0 ? <p className="muted">{t("approval.noArgs")}</p> : null}
-        </div>
-      </div>
+      </section>
+      {canEdit ? <p className="promise">{t("approval.promise")}</p> : null}
 
       <Outcome action={action} onRetry={retry} busy={mutation.busy} />
       <ErrorText error={mutation.error} />
-
-      {canEdit ? (
-        <div className="approval-buttons">
-          <Button variant="primary" icon="check" busy={inFlight} onClick={approve}>
-            {inFlight ? t("approval.sending") : t("approval.approve")}
-          </Button>
-          <Button variant="ghost" disabled={inFlight} onClick={dismiss}>
-            {t("approval.dismiss")}
-          </Button>
-        </div>
-      ) : null}
-      {action.state === "stale" ? (
-        <div className="approval-buttons">
-          <Button variant="ghost" disabled={mutation.busy} onClick={dismiss}>
-            {t("approval.dismiss")}
-          </Button>
-        </div>
-      ) : null}
-    </div>
+      <ActionLog actionId={action.id} version={action.state} />
+    </Page>
   );
 }
 
 function EditableArg({
   name,
   value,
-  originalValue,
   json,
   disabled,
   error,
@@ -222,46 +310,34 @@ function EditableArg({
 }: {
   readonly name: string;
   readonly value: string;
-  readonly originalValue: unknown;
   readonly json: boolean;
   readonly disabled: boolean;
   readonly error: string | null;
   readonly onChange: (value: string) => void;
 }) {
   const t = useT();
-  // Decided from the original value, so the control does not swap while typing.
-  const original = toText(originalValue);
-  const multiline = json || original.length > 60 || original.includes("\n");
   return (
     <Field
       label={name}
-      className="arg arg-editable"
+      className="arg-editable"
       hint={json ? t("approval.jsonHint") : t("approval.editableHint")}
       error={error}
     >
-      {(id, describedBy) =>
-        multiline ? (
-          <textarea
-            id={id}
-            aria-describedby={describedBy}
-            aria-invalid={error ? true : undefined}
-            className={cx("input", json && "mono")}
-            rows={Math.min(12, Math.max(3, value.split("\n").length + 1))}
-            value={value}
-            disabled={disabled}
-            onChange={(e) => onChange(e.target.value)}
-          />
-        ) : (
-          <input
-            id={id}
-            aria-describedby={describedBy}
-            className="input"
-            value={value}
-            disabled={disabled}
-            onChange={(e) => onChange(e.target.value)}
-          />
-        )
-      }
+      {(id, describedBy) => (
+        <textarea
+          id={id}
+          aria-describedby={describedBy}
+          aria-invalid={error ? true : undefined}
+          className={cx("input", json && "mono")}
+          rows={Math.min(
+            14,
+            Math.max(4, value.split("\n").length + 1, Math.ceil(value.length / 70) + 1),
+          )}
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
     </Field>
   );
 }
@@ -336,18 +412,41 @@ function ActionLog({ actionId, version }: { readonly actionId: string; readonly 
   if (!q.data || q.data.length === 0) return null;
   return (
     <section className="section" aria-label={t("approval.log")}>
-      <h3 className="group-title">{t("approval.log")}</h3>
+      <h3 className="section-title">{t("approval.log")}</h3>
       <ol className="log">
         {q.data.map((entry) => (
           <li key={entry.id}>
             <time dateTime={entry.at} title={dateTime(entry.at, t.locale)}>
               {relativeTime(entry.at, t.locale, now)}
             </time>
-            <span className="log-event">{entry.event}</span>
+            <span className="log-event">{logEventLabel(entry.event, t)}</span>
             {entry.detail ? <span className="log-detail pre">{entry.detail}</span> : null}
           </li>
         ))}
       </ol>
     </section>
   );
+}
+
+const LOG_EVENTS = [
+  "proposed",
+  "approve",
+  "approved",
+  "start",
+  "executing",
+  "succeeded",
+  "done",
+  "failed",
+  "unknown",
+  "stale",
+  "precheck-failed",
+  "dismiss",
+  "dismissed",
+  "reset",
+] as const;
+
+/** Store event names ("approve", "start"...) in words. Unknown ones are shown as they are. */
+function logEventLabel(event: string, t: ReturnType<typeof useT>): string {
+  const known = LOG_EVENTS.find((e) => e === event);
+  return known ? t(`log.event.${known}`) : event;
 }

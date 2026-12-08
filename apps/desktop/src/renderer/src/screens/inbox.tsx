@@ -3,18 +3,19 @@ import type { InboxEntryView, InboxView } from "../../../shared/api.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
 import { cx, dateTime, relativeTime } from "../format.js";
 import { useT } from "../locale.js";
-import { useNav } from "../nav.js";
+import { type Nav, useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
 import { ActionStateChip } from "../ui/status.js";
 import {
   Button,
   EmptyState,
   ErrorText,
+  IconButton,
   LoadError,
   Loading,
   LongText,
+  Page,
   Toggle,
-  ToneDot,
 } from "../ui/ui.js";
 
 export function InboxScreen() {
@@ -22,58 +23,54 @@ export function InboxScreen() {
   const q = useQuery(["inbox", "undo", "automations"], () => api().inbox.get());
   const [showSeen, setShowSeen] = useState(false);
 
-  if (!q.data) return q.error ? <LoadError error={q.error} onRetry={q.reload} /> : <Loading />;
   const view = q.data;
-  const unseen = view.entries.filter((e) => !e.seen);
-  const seenCount = view.entries.length - unseen.length;
-  const visible = showSeen ? view.entries : unseen;
-  const groups = groupByAutomation(visible);
+  const unseen = view ? view.entries.filter((e) => !e.seen) : [];
+  const seenCount = view ? view.entries.length - unseen.length : 0;
+  const visible = view ? (showSeen ? view.entries : unseen) : [];
 
   return (
-    <div className="inbox">
-      <InboxHeader view={view} />
-      <div className="inbox-meta">
-        <span className="inbox-count" aria-live="polite">
-          {t.plural("inbox.count", unseen.length)}
-        </span>
-        {seenCount > 0 ? (
+    <Page
+      title={t("tabs.inbox")}
+      sub={
+        view ? <span aria-live="polite">{t.plural("inbox.count", unseen.length)}</span> : undefined
+      }
+      actions={
+        seenCount > 0 ? (
           <Toggle
             checked={showSeen}
             onChange={setShowSeen}
             label={t.plural("inbox.showSeen", seenCount)}
           />
-        ) : null}
-      </div>
-      <ErrorText error={q.error} />
-
-      {view.attention.length > 0 ? (
-        <EntryGroup title={t("inbox.attention")} entries={view.attention} attention />
-      ) : null}
-      {groups.map((g) => (
-        <EntryGroup key={g.automationId} title={g.name} entries={g.entries} />
-      ))}
-      {visible.length === 0 && view.attention.length === 0 ? (
-        <EmptyState title={t("inbox.empty.title")} body={t("inbox.empty.body")} />
-      ) : null}
-    </div>
+        ) : undefined
+      }
+      wide
+    >
+      {!view ? (
+        q.error ? (
+          <LoadError error={q.error} onRetry={q.reload} />
+        ) : (
+          <Loading />
+        )
+      ) : (
+        <>
+          <InboxHeader view={view} />
+          <ErrorText error={q.error} />
+          {view.attention.length > 0 || visible.length > 0 ? (
+            <ul className="list">
+              {view.attention.map((entry) => (
+                <EntryRow key={entry.item.id} entry={entry} attention />
+              ))}
+              {visible.map((entry) => (
+                <EntryRow key={entry.item.id} entry={entry} />
+              ))}
+            </ul>
+          ) : (
+            <EmptyState title={t("inbox.empty.title")} body={t("inbox.empty.body")} />
+          )}
+        </>
+      )}
+    </Page>
   );
-}
-
-function groupByAutomation(entries: readonly InboxEntryView[]) {
-  const groups = new Map<
-    string,
-    { automationId: string; name: string; entries: InboxEntryView[] }
-  >();
-  for (const entry of entries) {
-    const id = entry.item.automationId;
-    let group = groups.get(id);
-    if (!group) {
-      group = { automationId: id, name: entry.automationName, entries: [] };
-      groups.set(id, group);
-    }
-    group.entries.push(entry);
-  }
-  return [...groups.values()];
 }
 
 function InboxHeader({ view }: { readonly view: InboxView }) {
@@ -90,170 +87,192 @@ function InboxHeader({ view }: { readonly view: InboxView }) {
   };
 
   return (
-    <div className="inbox-head">
+    <div className="banners">
       {failing.length > 0 ? (
-        <div className="alert-line" role="alert">
+        <div className="banner is-fail" role="alert">
           <Icon name="warning" />
-          <span className="alert-text">
-            {t.plural("inbox.failing", failing.length)}
+          <span className="banner-text">
+            <span className="banner-title">{t.plural("inbox.failing", failing.length)}</span>
             {failing.length === 1 && failing[0] ? (
-              <span className="alert-detail">
+              <span className="banner-detail">
                 {failing[0].name}: {failing[0].error}
               </span>
             ) : null}
           </span>
-          <button type="button" className="link-btn" onClick={openFailing}>
+          <Button small onClick={openFailing}>
             {t("inbox.failing.open")}
-          </button>
+          </Button>
         </div>
       ) : null}
       {undoDue.length > 0 ? (
-        <div className="undo-due">
-          <div className="undo-due-title">
-            <Icon name="history" />
-            {t.plural("inbox.undoDue", undoDue.length)}
+        <div className="banner">
+          <Icon name="undo" />
+          <div className="banner-text">
+            <span className="banner-title">{t.plural("inbox.undoDue", undoDue.length)}</span>
+            <ul className="banner-list">
+              {undoDue.map((u) => (
+                <li key={u.id}>
+                  <span className="banner-item">
+                    <span>{u.title}</span>
+                    {u.note ? <span className="hint pre">{u.note}</span> : null}
+                  </span>
+                  <Button
+                    small
+                    icon="check"
+                    busy={undo.busy}
+                    onClick={() => undo.run(() => api().undo.complete(u.id))}
+                  >
+                    {t("undo.complete")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            <ErrorText error={undo.error} />
           </div>
-          <ul className="undo-due-list">
-            {undoDue.map((u) => (
-              <li key={u.id}>
-                <div>
-                  <span className="undo-title">{u.title}</span>
-                  {u.note ? <span className="hint pre">{u.note}</span> : null}
-                </div>
-                <Button
-                  small
-                  icon="check"
-                  busy={undo.busy}
-                  onClick={() => undo.run(() => api().undo.complete(u.id))}
-                >
-                  {t("undo.complete")}
-                </Button>
-              </li>
-            ))}
-          </ul>
-          <ErrorText error={undo.error} />
         </div>
       ) : null}
     </div>
   );
 }
 
-function EntryGroup({
-  title,
-  entries,
-  attention = false,
-}: {
-  readonly title: string;
-  readonly entries: readonly InboxEntryView[];
-  readonly attention?: boolean;
-}) {
-  return (
-    <section className={cx("group", attention && "group-attention")} aria-label={title}>
-      <h3 className="group-title">{title}</h3>
-      <ul className="entries">
-        {entries.map((entry) => (
-          <EntryRow key={entry.item.id} entry={entry} />
-        ))}
-      </ul>
-    </section>
-  );
+/** Where a row leads: straight to the approval when there is one action, else the item. */
+export function openEntry(nav: Nav, entry: InboxEntryView) {
+  const only = entry.actions.length === 1 ? entry.actions[0] : undefined;
+  if (only) nav.push({ screen: "approval", actionId: only.id });
+  else nav.push({ screen: "item", itemId: entry.item.id });
 }
 
-/** One inbox item. Every string from the agent is rendered as plain text. */
-export function EntryRow({
+/** One inbox row: title, one line, time. Every string from the agent is plain text. */
+function EntryRow({
   entry,
-  readOnly = false,
+  attention = false,
 }: {
   readonly entry: InboxEntryView;
-  readonly readOnly?: boolean;
+  readonly attention?: boolean;
 }) {
   const t = useT();
   const nav = useNav();
   const now = useNow();
   const mutation = useMutation();
   const { item, actions, seen } = entry;
+  const proposed = actions.some((a) => a.state === "proposed");
+  const failed = attention || item.tone === "fail";
+  const kind = failed ? "is-fail" : proposed ? "is-wait" : seen ? "is-read" : "is-new";
+  const line = item.reason || item.body.split("\n")[0] || "";
 
   return (
-    <li className={cx("entry", seen && "is-seen")}>
-      <ToneDot tone={item.tone} label={t(`tone.${item.tone}`)} />
-      <div className="entry-main">
-        <div className="entry-top">
-          <span className="entry-title">{item.title}</span>
-          <time dateTime={item.createdAt} title={dateTime(item.createdAt, t.locale)}>
-            {relativeTime(item.createdAt, t.locale, now)}
-          </time>
-        </div>
-        {item.reason ? <p className="entry-reason">{item.reason}</p> : null}
-        {item.body ? <LongText text={item.body} className="entry-body" /> : null}
-        {item.links.length > 0 ? (
-          <div className="links">
-            {item.links.map((link) => (
-              <button
-                key={link.url}
-                type="button"
-                className="link-chip"
-                title={link.url}
-                onClick={() => mutation.run(() => api().app.openExternal(link.url))}
-              >
-                <Icon name="external" size={12} />
-                {link.label}
-              </button>
-            ))}
+    <li className={cx("row", kind)}>
+      <span className="mark" aria-hidden="true" />
+      <button type="button" className="row-main" onClick={() => openEntry(nav, entry)}>
+        <span className="row-title">{item.title}</span>
+        <span className="row-sub">
+          <span className="row-source">{entry.automationName}</span>
+          {line ? <span className="row-line">{line}</span> : null}
+        </span>
+        <span className="sr-only">{t(`tone.${item.tone}`)}</span>
+      </button>
+      <div className="row-end">
+        {attention ? null : (
+          <div className="row-acts">
+            {seen ? (
+              <IconButton
+                icon="eye"
+                label={t("inbox.unsee")}
+                disabled={mutation.busy}
+                onClick={() => mutation.run(() => api().inbox.unmarkSeen(item.subject))}
+              />
+            ) : (
+              <IconButton
+                icon="check"
+                label={t("inbox.seen")}
+                disabled={mutation.busy}
+                onClick={() =>
+                  mutation.run(() => api().inbox.markSeen(item.subject, item.signature))
+                }
+              />
+            )}
+            <IconButton
+              icon="handoff"
+              label={t("inbox.handoff")}
+              onClick={() => nav.push({ screen: "handoff", itemId: item.id })}
+            />
           </div>
-        ) : null}
+        )}
         {actions.length > 0 ? (
-          <ul className="entry-actions">
-            {actions.map((action) => (
-              <li key={action.id}>
-                <span className="entry-action-label">{action.label}</span>
-                <ActionStateChip state={action.state} />
-                {readOnly ? null : (
-                  <Button
-                    small
-                    variant={action.state === "proposed" ? "primary" : "default"}
-                    onClick={() => nav.push({ screen: "approval", actionId: action.id })}
-                  >
-                    {t("inbox.review")}
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        <ErrorText error={mutation.error} />
-      </div>
-      {readOnly ? null : (
-        <div className="entry-side">
-          <Button
-            small
-            variant="ghost"
-            title={t("inbox.handoff.hint")}
-            onClick={() => nav.push({ screen: "handoff", itemId: item.id })}
-          >
-            {t("inbox.handoff")}
+          <Button small onClick={() => openEntry(nav, entry)}>
+            {t("inbox.review")}
           </Button>
-          {seen ? (
-            <Button
-              small
-              variant="ghost"
-              busy={mutation.busy}
-              onClick={() => mutation.run(() => api().inbox.unmarkSeen(item.subject))}
-            >
-              {t("inbox.unsee")}
-            </Button>
-          ) : (
-            <Button
-              small
-              icon="check"
-              busy={mutation.busy}
-              title={t("inbox.seen.hint")}
-              onClick={() => mutation.run(() => api().inbox.markSeen(item.subject, item.signature))}
-            >
-              {t("inbox.seen")}
-            </Button>
-          )}
+        ) : null}
+        <time
+          className="row-time"
+          dateTime={item.createdAt}
+          title={dateTime(item.createdAt, t.locale)}
+        >
+          {relativeTime(item.createdAt, t.locale, now)}
+        </time>
+      </div>
+      {mutation.error ? (
+        <div className="row-error">
+          <ErrorText error={mutation.error} />
         </div>
-      )}
+      ) : null}
+    </li>
+  );
+}
+
+/** The item's own content: reason, body and links. Shared by the item and approval screens. */
+export function ItemContent({ entry }: { readonly entry: InboxEntryView }) {
+  const t = useT();
+  const now = useNow();
+  const mutation = useMutation();
+  const { item } = entry;
+  return (
+    <div className="item-content">
+      <p className="item-from">
+        {entry.automationName} ·{" "}
+        <time dateTime={item.createdAt} title={dateTime(item.createdAt, t.locale)}>
+          {relativeTime(item.createdAt, t.locale, now)}
+        </time>
+      </p>
+      <h3 className="item-title">{item.title}</h3>
+      {item.reason ? <p className="item-reason">{item.reason}</p> : null}
+      {item.body ? <LongText text={item.body} className="item-body" /> : null}
+      {item.links.length > 0 ? (
+        <div className="links">
+          {item.links.map((link) => (
+            <button
+              key={link.url}
+              type="button"
+              className="link-chip"
+              title={link.url}
+              onClick={() => mutation.run(() => api().app.openExternal(link.url))}
+            >
+              {link.label}
+              <Icon name="external" size={13} />
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <ErrorText error={mutation.error} />
+    </div>
+  );
+}
+
+/** A run's item, read-only, with everything inline. */
+export function ItemSummary({ entry }: { readonly entry: InboxEntryView }) {
+  return (
+    <li className="item-summary">
+      <ItemContent entry={entry} />
+      {entry.actions.length > 0 ? (
+        <ul className="item-actions">
+          {entry.actions.map((action) => (
+            <li key={action.id}>
+              <span>{action.label}</span>
+              <ActionStateChip state={action.state} />
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </li>
   );
 }

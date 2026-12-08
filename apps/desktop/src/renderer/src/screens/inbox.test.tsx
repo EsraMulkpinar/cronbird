@@ -28,9 +28,13 @@ describe("inbox", () => {
         return { ...view, entries: [{ ...first, item }, ...rest] };
       };
     });
-    expect(await screen.findByText(evil)).toBeTruthy();
+    const title = await screen.findByText(evil);
     expect(screen.getByText("<b>bold</b>")).toBeTruthy();
-    expect(screen.getByText("<script>x()</script>")).toBeTruthy();
+    expect(document.querySelector("img, b, script")).toBeNull();
+    // The body is on the item's own screen.
+    await userEvent.click(title.closest("button") as HTMLElement);
+    expect(await screen.findByText("<script>x()</script>")).toBeTruthy();
+    expect(screen.getAllByText(evil).length).toBeGreaterThan(0);
     expect(document.querySelector("img, b, script")).toBeNull();
     expect((window as { __pwned?: number }).__pwned).toBeUndefined();
   });
@@ -38,6 +42,8 @@ describe("inbox", () => {
   it("opens links through openExternal and renders no outside anchors", async () => {
     const { api } = await renderApp();
     const open = vi.spyOn(api.app, "openExternal");
+    const title = await screen.findByText("#482 Add retry with backoff to webhook delivery");
+    await userEvent.click(title.closest("button") as HTMLElement);
     await userEvent.click(await screen.findByRole("button", { name: "acme/webhooks#482" }));
     expect(open).toHaveBeenCalledWith("https://github.com/acme/webhooks/pull/482");
     expect(document.querySelector("a[href]")).toBeNull();
@@ -48,7 +54,7 @@ describe("inbox", () => {
     const markSeen = vi.spyOn(api.inbox, "markSeen");
     await screen.findByText("#477 Bump tokenizer to 3.2");
     await userEvent.click(
-      rowOf("#477 Bump tokenizer to 3.2").getByRole("button", { name: "Seen" }),
+      rowOf("#477 Bump tokenizer to 3.2").getByRole("button", { name: "Mark as seen" }),
     );
     expect(markSeen).toHaveBeenCalledWith("acme/parser#477", "sig-i2");
     // The row is hidden until "show seen" is on.

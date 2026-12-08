@@ -889,11 +889,27 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       async save(input: IntegrationInput) {
         if (!SLUG.test(input.id))
           return wait({ ok: false, error: "id: not a valid slug" } as const);
+        const existing = integrations.find((v) => v.integration.id === input.id);
+        if (existing && input.isNew) {
+          return wait({
+            ok: false,
+            error: `An integration with the id "${input.id}" already exists.`,
+          } as const);
+        }
+        const kept =
+          existing?.integration.transport.type === "http"
+            ? (existing.integration.transport.secretHeaders ?? [])
+            : [];
         const transport =
           input.transport.type === "stdio"
             ? { ...input.transport, secretEnv: Object.keys(input.transport.secretEnv) }
-            : input.transport;
-        const existing = integrations.find((v) => v.integration.id === input.id);
+            : {
+                type: "http" as const,
+                url: input.transport.url,
+                secretHeaders: [
+                  ...new Set([...kept, ...Object.keys(input.transport.secretHeaders ?? {})]),
+                ],
+              };
         if (existing) {
           existing.integration = { ...existing.integration, name: input.name, transport };
         } else {
@@ -966,6 +982,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     providers: {
       status: () => wait(providers()),
       async setOpenAiKey(key) {
+        if (key !== null && !key.startsWith("sk-")) {
+          throw new Error("That does not look like an OpenAI API key (they start with sk-).");
+        }
         openAiKey = key !== null && key.length > 0;
         emit("providers");
         await wait(undefined);

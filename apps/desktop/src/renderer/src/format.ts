@@ -98,28 +98,42 @@ export function presetCron(preset: SchedulePreset, time: string, custom: string)
   }
 }
 
-/** A schedule in words when it matches a preset, else the cron expression itself. */
-export function scheduleInWords(cron: string, t: Translator): string {
+/**
+ * A schedule in plain words when it is simple; otherwise the cron expression
+ * itself, which the caller shows in a monospace font.
+ */
+export function scheduleText(cron: string, t: Translator): { text: string; mono: boolean } {
   const { preset, time } = detectPreset(cron);
   switch (preset) {
     case "weekdays":
-      return t("schedule.words.weekdays", { time });
+      return { text: t("schedule.words.weekdays", { time }), mono: false };
     case "hourly":
-      return t("schedule.words.hourly");
+      return { text: t("schedule.words.hourly"), mono: false };
     case "daily":
-      return t("schedule.words.daily", { time });
-    case "custom": {
-      const fields = cron.trim().split(/\s+/);
-      if (
-        fields.length === 5 &&
-        /^\d+$/.test(fields[0] ?? "") &&
-        fields.slice(1).every((f) => f === "*")
-      ) {
-        return t("schedule.words.everyHour");
-      }
-      return t("schedule.words.cron", { cron });
-    }
+      return { text: t("schedule.words.daily", { time }), mono: false };
+    case "custom":
+      break;
   }
+  const fields = cron.trim().split(/\s+/);
+  if (fields.length === 5) {
+    const [m = "", h = "", dom, mon, dow] = fields;
+    const rest = dom === "*" && mon === "*" && dow === "*";
+    if (rest && /^\d+$/.test(m) && h === "*")
+      return { text: t("schedule.words.everyHour"), mono: false };
+    const minutes = /^\*\/(\d+)$/.exec(m);
+    if (rest && minutes && h === "*")
+      return { text: t("schedule.words.everyMinutes", { n: minutes[1] ?? "" }), mono: false };
+    const hours = /^\*\/(\d+)$/.exec(h);
+    if (rest && hours && /^\d+$/.test(m))
+      return { text: t("schedule.words.everyHours", { n: hours[1] ?? "" }), mono: false };
+  }
+  return { text: cron.trim(), mono: true };
+}
+
+/** A schedule in words when it is simple, else "Cron <expression>". */
+export function scheduleInWords(cron: string, t: Translator): string {
+  const { text, mono } = scheduleText(cron, t);
+  return mono ? t("schedule.words.cron", { cron: text }) : text;
 }
 
 export function providerLabel(kind: ProviderKind, t: Translator): string {

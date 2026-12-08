@@ -2,6 +2,7 @@ import {
   type ButtonHTMLAttributes,
   Component,
   type ErrorInfo,
+  type KeyboardEvent,
   type ReactNode,
   useEffect,
   useId,
@@ -59,7 +60,7 @@ export function IconButton({ icon, label, className, ...rest }: IconButtonProps)
       aria-label={label}
       title={label}
     >
-      <Icon name={icon} size={16} />
+      <Icon name={icon} />
     </button>
   );
 }
@@ -244,7 +245,7 @@ export function Disclosure({
         aria-controls={id}
         onClick={() => setOpen(!open)}
       >
-        <Icon name={open ? "chevron" : "next"} size={12} />
+        <Icon name={open ? "chevron" : "next"} size={14} />
         {summary}
       </button>
       {open ? (
@@ -256,33 +257,141 @@ export function Disclosure({
   );
 }
 
-/** Header of a stacked screen. The title takes focus so screen readers announce it. */
-export function SubHeader({
+/**
+ * One screen in the main pane: a slim header bar (back control, title, actions),
+ * a scrolling body and an optional footer for the screen's main buttons.
+ * A stacked screen's title takes focus so screen readers announce it.
+ */
+export function Page({
   title,
+  sub,
   onBack,
   actions,
-  sub,
+  footer,
+  wide = false,
+  children,
 }: {
   readonly title: string;
+  readonly sub?: ReactNode;
   readonly onBack?: () => void;
   readonly actions?: ReactNode;
-  readonly sub?: ReactNode;
+  readonly footer?: ReactNode;
+  /** Full-width lists instead of a readable column. */
+  readonly wide?: boolean;
+  readonly children?: ReactNode;
 }) {
   const t = useT();
   const ref = useRef<HTMLHeadingElement>(null);
+  const stacked = onBack !== undefined;
   useEffect(() => {
-    ref.current?.focus();
-  }, []);
+    if (stacked) ref.current?.focus();
+  }, [stacked]);
   return (
-    <div className="subheader">
-      {onBack ? <IconButton icon="back" label={t("common.back")} onClick={onBack} /> : null}
-      <div className="subheader-text">
-        <h2 ref={ref} tabIndex={-1}>
-          {title}
-        </h2>
-        {sub ? <div className="subheader-sub">{sub}</div> : null}
+    <div className="page">
+      <header className="page-head">
+        {onBack ? (
+          <IconButton
+            icon="back"
+            label={t("common.back")}
+            className="page-back no-drag"
+            onClick={onBack}
+          />
+        ) : null}
+        <div className="page-title">
+          <h2 ref={ref} tabIndex={-1}>
+            {title}
+          </h2>
+          {sub ? <span className="page-sub">{sub}</span> : null}
+        </div>
+        {actions ? <div className="page-actions no-drag">{actions}</div> : null}
+      </header>
+      <div className="page-scroll">
+        <div className={cx("page-body", wide ? "is-wide" : "is-column")}>{children}</div>
       </div>
-      {actions ? <div className="subheader-actions">{actions}</div> : null}
+      {footer ? <footer className="page-foot">{footer}</footer> : null}
+    </div>
+  );
+}
+
+export interface MenuItem {
+  readonly label: string;
+  readonly icon?: IconName;
+  readonly onSelect: () => void;
+  readonly disabled?: boolean;
+}
+
+/** A "more" button with a small popup menu of secondary actions. */
+export function Menu({
+  label,
+  items,
+}: {
+  readonly label: string;
+  readonly items: readonly MenuItem[];
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    ref.current?.querySelector<HTMLButtonElement>("[role=menuitem]:not(:disabled)")?.focus();
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setOpen(false);
+      trigger.current?.focus();
+      return;
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const list = [
+      ...(ref.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? []),
+    ];
+    const index = list.indexOf(document.activeElement as HTMLButtonElement);
+    const next = e.key === "ArrowDown" ? index + 1 : index - 1;
+    list[(next + list.length) % list.length]?.focus();
+  };
+  return (
+    <div className="menu" ref={ref}>
+      <button
+        ref={trigger}
+        type="button"
+        className="icon-btn"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-label={label}
+        title={label}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="more" />
+      </button>
+      {open ? (
+        <div id={id} role="menu" aria-label={label} className="menu-list" onKeyDown={onKeyDown}>
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              disabled={item.disabled}
+              onClick={() => {
+                setOpen(false);
+                item.onSelect();
+              }}
+            >
+              {item.icon ? <Icon name={item.icon} /> : null}
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -343,7 +452,7 @@ export function Section({
         {actions ? <div className="section-actions">{actions}</div> : null}
       </div>
       {description ? <p className="section-desc">{description}</p> : null}
-      {children}
+      <div className="section-box">{children}</div>
     </section>
   );
 }

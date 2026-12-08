@@ -3,7 +3,7 @@ import type { HandoffResult, HandoffTargetId } from "../../../shared/api.js";
 import { api, useMutation, useQuery } from "../data.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
-import { Button, ErrorText, Field, LoadError, Loading, SubHeader } from "../ui/ui.js";
+import { Button, ErrorText, Field, LoadError, Loading, Page } from "../ui/ui.js";
 
 /**
  * Hand an inbox item to a coding agent. The user sees and can edit the exact
@@ -27,13 +27,11 @@ export function HandoffScreen({ itemId }: { readonly itemId: string }) {
     setTarget(first?.id ?? "copy");
   }, [q.data]);
 
-  const header = <SubHeader title={t("handoff.title")} onBack={nav.pop} />;
   if (!q.data) {
     return (
-      <div className="screen-body">
-        {header}
+      <Page title={t("handoff.title")} onBack={nav.pop}>
         {q.error ? <LoadError error={q.error} onRetry={q.reload} /> : <Loading />}
-      </div>
+      </Page>
     );
   }
 
@@ -46,15 +44,27 @@ export function HandoffScreen({ itemId }: { readonly itemId: string }) {
     });
 
   return (
-    <div className="screen-body">
-      {header}
-      <p className="approval-item-title">{q.data.title}</p>
-      <p className="muted">{t("handoff.intro")}</p>
+    <Page
+      title={t("handoff.title")}
+      onBack={nav.pop}
+      footer={
+        <Button
+          variant="primary"
+          busy={mutation.busy}
+          disabled={!prompt.trim() || (needsRepo && !repoPath.trim())}
+          onClick={start}
+        >
+          {target === "copy" ? t("handoff.copy") : t("handoff.start")}
+        </Button>
+      }
+    >
+      <h3 className="item-title">{q.data.title}</h3>
+      <p className="lead">{t("handoff.intro")}</p>
 
-      <fieldset className="choice-group">
+      <fieldset className="choice-list">
         <legend className="field-label">{t("handoff.target")}</legend>
         {q.data.targets.map((x) => (
-          <label key={x.id} className="choice">
+          <label key={x.id} className={x.available ? "choice" : "choice is-disabled"}>
             <input
               type="radio"
               name="handoff-target"
@@ -112,16 +122,6 @@ export function HandoffScreen({ itemId }: { readonly itemId: string }) {
         )}
       </Field>
 
-      <div className="button-row">
-        <Button
-          variant="primary"
-          busy={mutation.busy}
-          disabled={!prompt.trim() || (needsRepo && !repoPath.trim())}
-          onClick={start}
-        >
-          {target === "copy" ? t("handoff.copy") : t("handoff.start")}
-        </Button>
-      </div>
       <ErrorText error={mutation.error} />
       {result ? (
         result.ok ? (
@@ -135,6 +135,6 @@ export function HandoffScreen({ itemId }: { readonly itemId: string }) {
           <ErrorText error={result.error} />
         )
       ) : null}
-    </div>
+    </Page>
   );
 }

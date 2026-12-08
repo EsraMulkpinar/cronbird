@@ -16,8 +16,8 @@ import {
   InlineConfirm,
   LoadError,
   Loading,
+  Page,
   Section,
-  SubHeader,
 } from "../ui/ui.js";
 
 type Tool = IntegrationView["integration"]["tools"][number];
@@ -29,20 +29,19 @@ export function IntegrationsScreen() {
   const nav = useNav();
   const q = useQuery(["integrations", "automations"], () => api().integrations.list());
   return (
-    <div className="screen-body">
-      <SubHeader
-        title={t("integrations.title")}
-        actions={
-          <Button
-            variant="primary"
-            icon="plus"
-            small
-            onClick={() => nav.push({ screen: "integration-new" })}
-          >
-            {t("integrations.add")}
-          </Button>
-        }
-      />
+    <Page
+      title={t("integrations.title")}
+      wide
+      actions={
+        <Button
+          variant="primary"
+          icon="plus"
+          onClick={() => nav.push({ screen: "integration-new" })}
+        >
+          {t("integrations.add")}
+        </Button>
+      }
+    >
       {!q.data ? (
         q.error ? (
           <LoadError error={q.error} onRetry={q.reload} />
@@ -52,39 +51,39 @@ export function IntegrationsScreen() {
       ) : q.data.length === 0 ? (
         <EmptyState title={t("integrations.empty.title")} body={t("integrations.empty.body")} />
       ) : (
-        <ul className="integration-list">
+        <ul className="list">
           {q.data.map((view) => {
             const review = view.integration.tools.filter(needsReview).length;
             return (
-              <li key={view.integration.id}>
+              <li key={view.integration.id} className="row is-plain">
                 <button
                   type="button"
-                  className="integration-row"
+                  className="row-main"
                   onClick={() => nav.push({ screen: "integration", id: view.integration.id })}
                 >
-                  <span className="integration-text">
-                    <span className="integration-name">{view.integration.name}</span>
-                    <span className="hint mono">{transportSummary(view)}</span>
+                  <span className="row-title">{view.integration.name}</span>
+                  <span className="row-sub">
+                    <span className="row-source mono">{transportSummary(view)}</span>
                     {view.usedBy.length > 0 ? (
-                      <span className="hint">
+                      <span className="row-line">
                         {t("integrations.usedBy", { names: view.usedBy.join(", ") })}
                       </span>
                     ) : null}
                   </span>
-                  <span className="integration-chips">
-                    <ConnectionChip connection={view.connection} />
-                    {review > 0 ? (
-                      <Chip tone="wait">{t.plural("integrations.toReview", review)}</Chip>
-                    ) : null}
-                  </span>
-                  <Icon name="next" />
                 </button>
+                <div className="row-end">
+                  {review > 0 ? (
+                    <Chip tone="wait">{t.plural("integrations.toReview", review)}</Chip>
+                  ) : null}
+                  <ConnectionChip connection={view.connection} />
+                  <Icon name="next" />
+                </div>
               </li>
             );
           })}
         </ul>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -102,12 +101,34 @@ export function IntegrationScreen({ id }: { readonly id: string }) {
   const view = q.data?.find((v) => v.integration.id === id);
 
   return (
-    <div className="screen-body">
-      <SubHeader
-        title={view?.integration.name ?? id}
-        sub={view ? <span className="mono">{transportSummary(view)}</span> : undefined}
-        onBack={nav.pop}
-      />
+    <Page
+      title={view?.integration.name ?? id}
+      sub={view ? <span className="mono">{transportSummary(view)}</span> : undefined}
+      onBack={nav.pop}
+      actions={
+        view ? (
+          <>
+            <Button
+              icon="refresh"
+              busy={ops.busy}
+              onClick={() => ops.run(() => api().integrations.refresh(id))}
+            >
+              {t("integrations.refresh")}
+            </Button>
+            {view.connection.state === "needs-auth" ? (
+              <Button
+                variant="primary"
+                icon="key"
+                busy={ops.busy}
+                onClick={() => ops.run(() => api().integrations.authorize(id))}
+              >
+                {t("integrations.authorize")}
+              </Button>
+            ) : null}
+          </>
+        ) : undefined
+      }
+    >
       {!q.data ? (
         q.error ? (
           <LoadError error={q.error} onRetry={q.reload} />
@@ -120,55 +141,48 @@ export function IntegrationScreen({ id }: { readonly id: string }) {
         <>
           <div className="status-bar">
             <ConnectionChip connection={view.connection} />
-            {view.connection.state === "needs-auth" ? (
-              <Button
-                small
-                variant="primary"
-                icon="key"
-                busy={ops.busy}
-                onClick={() => ops.run(() => api().integrations.authorize(id))}
-              >
-                {t("integrations.authorize")}
-              </Button>
+            {view.usedBy.length > 0 ? (
+              <span className="hint">
+                {t("integrations.usedBy", { names: view.usedBy.join(", ") })}
+              </span>
             ) : null}
-            <Button
-              small
-              icon="refresh"
-              busy={ops.busy}
-              onClick={() => ops.run(() => api().integrations.refresh(id))}
-            >
-              {t("integrations.refresh")}
-            </Button>
           </div>
+          {view.integration.transport.type === "http" &&
+          (view.integration.transport.secretHeaders?.length ?? 0) > 0 ? (
+            <p className="hint">
+              {t("integrations.secretHeaders", {
+                names: (view.integration.transport.secretHeaders ?? []).join(", "),
+              })}
+            </p>
+          ) : null}
           {view.connection.state === "error" ? <ErrorText error={view.connection.error} /> : null}
           <ErrorText error={ops.error} />
-          {view.usedBy.length > 0 ? (
-            <p className="hint">{t("integrations.usedBy", { names: view.usedBy.join(", ") })}</p>
-          ) : null}
 
           <ToolTable view={view} />
           <HostsEditor id={id} hosts={view.integration.allowedLinkHosts} />
 
-          <Section title={t("integrations.remove")}>
-            <p className="hint">{t("integrations.removeHint")}</p>
-            <InlineConfirm
-              label={t("integrations.remove")}
-              prompt={t("integrations.removeConfirm", { name: view.integration.name })}
-              confirmLabel={t("integrations.removeYes")}
-              busy={remove.busy}
-              onConfirm={async () => {
-                const ok = await remove.run(async () => {
-                  await api().integrations.remove(id);
-                  return true;
-                });
-                if (ok) nav.pop();
-              }}
-            />
+          <Section title={t("integrations.remove")} description={t("integrations.removeHint")}>
+            <div className="box-row">
+              <InlineConfirm
+                small={false}
+                label={t("integrations.remove")}
+                prompt={t("integrations.removeConfirm", { name: view.integration.name })}
+                confirmLabel={t("integrations.removeYes")}
+                busy={remove.busy}
+                onConfirm={async () => {
+                  const ok = await remove.run(async () => {
+                    await api().integrations.remove(id);
+                    return true;
+                  });
+                  if (ok) nav.pop();
+                }}
+              />
+            </div>
             <ErrorText error={remove.error} />
           </Section>
         </>
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -178,7 +192,7 @@ export function ToolTable({ view }: { readonly view: IntegrationView }) {
   const tools = view.integration.tools;
   return (
     <Section title={t("tools.title")}>
-      <div className="class-legend">
+      <div className="class-legend box-row">
         <p>
           <Chip tone="info">{t("tools.class.read")}</Chip> {t("tools.readMeans")}
         </p>
@@ -227,7 +241,9 @@ function ToolRow({ integrationId, tool }: { readonly integrationId: string; read
         <Disclosure summary={t("tools.schema")}>
           <pre className="code-box">{JSON.stringify(tool.inputSchema, null, 2)}</pre>
         </Disclosure>
-        {review ? <p className="hint">{t("tools.reviewHint")}</p> : null}
+        {review && tool.reviewedHash !== null ? (
+          <p className="hint">{t("tools.reviewHint")}</p>
+        ) : null}
       </div>
       <div className="tool-class">
         <div
@@ -249,7 +265,7 @@ function ToolRow({ integrationId, tool }: { readonly integrationId: string; read
             </label>
           ))}
         </div>
-        {review ? (
+        {review && tool.reviewedHash !== null ? (
           <Button small busy={mutation.busy} onClick={() => classify(tool.class)}>
             {t("tools.keep", { cls: t(`tools.class.${tool.class}`) })}
           </Button>
@@ -336,8 +352,7 @@ export function IntegrationNewScreen() {
   const t = useT();
   const nav = useNav();
   return (
-    <div className="screen-body">
-      <SubHeader title={t("integrations.addTitle")} onBack={nav.pop} />
+    <Page title={t("integrations.addTitle")} onBack={nav.pop}>
       <IntegrationForm
         onSaved={(id) => {
           nav.replace({ screen: "integration", id });
@@ -347,7 +362,7 @@ export function IntegrationNewScreen() {
             .catch(() => undefined);
         }}
       />
-    </div>
+    </Page>
   );
 }
 
@@ -369,6 +384,7 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
   const [url, setUrl] = useState("");
   const [hosts, setHosts] = useState("");
   const [env, setEnv] = useState<readonly EnvRow[]>([]);
+  const [headers, setHeaders] = useState<readonly EnvRow[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const typeName = useId();
 
@@ -382,7 +398,7 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
 
   const submit = async () => {
     const errs: Record<string, string> = {};
-    const finalId = id || slugFromName(name);
+    const finalId = id.trim() || slugFromName(name);
     if (!name.trim()) errs.name = t("form.required");
     if (!isSlug(finalId)) errs.id = t("integrationForm.idInvalid");
     if (type === "stdio" && !command.trim()) errs.command = t("form.required");
@@ -397,6 +413,10 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
     const envRows = env.filter((r) => r.name.trim());
     const badEnv = envRows.find((r) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(r.name.trim()));
     if (badEnv) errs.env = t("integrationForm.envInvalid", { name: badEnv.name });
+    const headerRows = headers.filter((r) => r.name.trim());
+    const badHeader = headerRows.find((r) => !/^[A-Za-z0-9-]+$/.test(r.name.trim()));
+    if (type === "http" && badHeader)
+      errs.headers = t("integrationForm.headerInvalid", { name: badHeader.name });
     setErrors(errs);
     if (Object.keys(errs).length > 0) return;
 
@@ -414,8 +434,13 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
                 .filter(Boolean),
               secretEnv: Object.fromEntries(envRows.map((r) => [r.name.trim(), r.value])),
             }
-          : { type: "http", url: url.trim() },
+          : {
+              type: "http",
+              url: url.trim(),
+              secretHeaders: Object.fromEntries(headerRows.map((r) => [r.name.trim(), r.value])),
+            },
       allowedLinkHosts: hostList,
+      isNew: true,
     };
     const result = await mutation.run(() => api().integrations.save(input));
     if (!result) return;
@@ -455,8 +480,8 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
               id={fid}
               aria-describedby={d}
               className="input mono"
-              value={id}
-              placeholder={slugFromName(name) || "github"}
+              value={id || slugFromName(name)}
+              placeholder="github"
               onChange={(e) => setId(e.target.value)}
             />
           )}
@@ -568,23 +593,74 @@ export function IntegrationForm({ onSaved }: { readonly onSaved: (id: string) =>
           </fieldset>
         </>
       ) : (
-        <Field
-          label={t("integrationForm.url")}
-          hint={t("integrationForm.urlHint")}
-          error={errors.url ?? null}
-        >
-          {(fid, d) => (
-            <input
-              id={fid}
-              aria-describedby={d}
-              className="input mono"
-              value={url}
-              placeholder="https://mcp.example.com/mcp"
-              spellCheck={false}
-              onChange={(e) => setUrl(e.target.value)}
-            />
-          )}
-        </Field>
+        <>
+          <Field
+            label={t("integrationForm.url")}
+            hint={t("integrationForm.urlHint")}
+            error={errors.url ?? null}
+          >
+            {(fid, d) => (
+              <input
+                id={fid}
+                aria-describedby={d}
+                className="input mono"
+                value={url}
+                placeholder="https://mcp.example.com/mcp"
+                spellCheck={false}
+                onChange={(e) => setUrl(e.target.value)}
+              />
+            )}
+          </Field>
+          <fieldset className="env-list">
+            <legend>{t("integrationForm.headers")}</legend>
+            <p className="hint">{t("integrationForm.headersHint")}</p>
+            {headers.map((row, i) => (
+              <div key={row.key} className="env-row">
+                <input
+                  className="input mono"
+                  aria-label={t("integrationForm.headerName", { n: i + 1 })}
+                  placeholder="Authorization"
+                  value={row.name}
+                  spellCheck={false}
+                  onChange={(e) =>
+                    setHeaders(
+                      headers.map((r) => (r.key === row.key ? { ...r, name: e.target.value } : r)),
+                    )
+                  }
+                />
+                <input
+                  className="input"
+                  type="password"
+                  autoComplete="off"
+                  aria-label={t("integrationForm.headerValue", { n: i + 1 })}
+                  value={row.value}
+                  onChange={(e) =>
+                    setHeaders(
+                      headers.map((r) => (r.key === row.key ? { ...r, value: e.target.value } : r)),
+                    )
+                  }
+                />
+                <Button
+                  small
+                  variant="ghost"
+                  icon="x"
+                  aria-label={t("integrationForm.headerRemove", { n: i + 1 })}
+                  onClick={() => setHeaders(headers.filter((r) => r.key !== row.key))}
+                />
+              </div>
+            ))}
+            <Button
+              small
+              icon="plus"
+              onClick={() =>
+                setHeaders([...headers, { key: Date.now() + headers.length, name: "", value: "" }])
+              }
+            >
+              {t("integrationForm.headerAdd")}
+            </Button>
+            {errors.headers ? <span className="field-error">{errors.headers}</span> : null}
+          </fieldset>
+        </>
       )}
 
       <Field label={t("hosts.title")} hint={t("hosts.hint")} error={errors.hosts ?? null}>

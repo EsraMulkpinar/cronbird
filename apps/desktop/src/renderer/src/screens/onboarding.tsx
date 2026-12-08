@@ -115,7 +115,7 @@ export function Onboarding({ onClose }: { readonly onClose: () => void }) {
           </div>
         ) : null}
 
-        {step === 3 ? <ToolsStep integrationId={integrationId} /> : null}
+        {step === 3 ? <ToolsStep integrationId={integrationId} onBack={back} /> : null}
 
         {step === 4 ? (
           template === null ? (
@@ -129,6 +129,8 @@ export function Onboarding({ onClose }: { readonly onClose: () => void }) {
                 {t("onboarding.template.other")}
               </Button>
               <AutomationEditor
+                // Back from the dry run and saving again updates the same automation.
+                id={automationId ?? undefined}
                 template={template === "blank" ? undefined : template}
                 onSaved={(id) => {
                   setAutomationId(id);
@@ -167,24 +169,68 @@ export function Onboarding({ onClose }: { readonly onClose: () => void }) {
   );
 }
 
-function ToolsStep({ integrationId }: { readonly integrationId: string | null }) {
+function ToolsStep({
+  integrationId,
+  onBack,
+}: {
+  readonly integrationId: string | null;
+  readonly onBack: () => void;
+}) {
   const t = useT();
   const q = useQuery(["integrations"], () => api().integrations.list());
+  const ops = useMutation();
   if (!q.data) return q.error ? <LoadError error={q.error} onRetry={q.reload} /> : <Loading />;
   const views = integrationId ? q.data.filter((v) => v.integration.id === integrationId) : q.data;
   return (
     <div>
       <p>{t("onboarding.tools.body")}</p>
       {views.length === 0 ? <p className="muted">{t("onboarding.tools.none")}</p> : null}
-      {views.map((view) => (
-        <div key={view.integration.id}>
-          <h3 className="group-title">{view.integration.name}</h3>
-          {view.connection.state !== "connected" && view.integration.tools.length === 0 ? (
-            <Loading label={t("onboarding.tools.connecting")} />
-          ) : null}
-          <ToolTable view={view} />
-        </div>
-      ))}
+      {views.map((view) => {
+        const { connection } = view;
+        const empty = view.integration.tools.length === 0;
+        return (
+          <div key={view.integration.id}>
+            <h3 className="section-title">{view.integration.name}</h3>
+            {connection.state === "error" ? (
+              <div className="banner is-fail" role="alert">
+                <Icon name="warning" />
+                <span className="banner-text">
+                  <span className="banner-title">{t("onboarding.tools.error")}</span>
+                  <span className="banner-detail pre">{connection.error}</span>
+                </span>
+                <Button
+                  small
+                  icon="refresh"
+                  busy={ops.busy}
+                  onClick={() => ops.run(() => api().integrations.refresh(view.integration.id))}
+                >
+                  {t("common.retry")}
+                </Button>
+                <Button small variant="ghost" onClick={onBack}>
+                  {t("common.back")}
+                </Button>
+              </div>
+            ) : connection.state === "needs-auth" ? (
+              <div className="banner">
+                <Icon name="key" />
+                <span className="banner-text">{t("integration.needsAuth")}</span>
+                <Button
+                  small
+                  variant="primary"
+                  busy={ops.busy}
+                  onClick={() => ops.run(() => api().integrations.authorize(view.integration.id))}
+                >
+                  {t("integrations.authorize")}
+                </Button>
+              </div>
+            ) : connection.state !== "connected" && empty ? (
+              <Loading label={t("onboarding.tools.connecting")} />
+            ) : null}
+            <ErrorText error={ops.error} />
+            {empty && connection.state !== "connected" ? null : <ToolTable view={view} />}
+          </div>
+        );
+      })}
     </div>
   );
 }
