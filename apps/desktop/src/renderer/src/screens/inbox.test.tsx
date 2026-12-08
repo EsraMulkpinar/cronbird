@@ -117,3 +117,23 @@ describe("inbox", () => {
     await vi.waitFor(() => expect(screen.queryByText("#468 Thank the reviewer")).toBeNull());
   });
 });
+
+describe("hand-off", () => {
+  it("asks before leaving with an edited prompt", async () => {
+    await renderApp();
+    const row = (await screen.findByText("#477 Bump tokenizer to 3.2")).closest(
+      "li",
+    ) as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Hand off" }));
+    const prompt = (await screen.findByLabelText("Prompt")) as HTMLTextAreaElement;
+    await userEvent.type(prompt, " Also add a test.");
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByText("You have unsaved changes.")).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe("Keep editing");
+    await userEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(prompt.value).toMatch(/Also add a test\.$/);
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Leave without saving" }));
+    expect(await screen.findByRole("heading", { name: "Inbox" })).toBeTruthy();
+  });
+});

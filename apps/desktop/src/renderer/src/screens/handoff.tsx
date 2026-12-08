@@ -3,7 +3,16 @@ import type { HandoffResult, HandoffTargetId } from "../../../shared/api.js";
 import { api, useMutation, useQuery } from "../data.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
-import { Button, ErrorText, Field, LoadError, Loading, Page } from "../ui/ui.js";
+import {
+  Button,
+  ErrorText,
+  Field,
+  LeaveConfirm,
+  LoadError,
+  Loading,
+  Page,
+  useLeaveGuard,
+} from "../ui/ui.js";
 
 /**
  * Hand an inbox item to a coding agent. The user sees and can edit the exact
@@ -18,6 +27,8 @@ export function HandoffScreen({ itemId }: { readonly itemId: string }) {
   const [repoPath, setRepoPath] = useState("");
   const [prompt, setPrompt] = useState("");
   const [result, setResult] = useState<HandoffResult | null>(null);
+  // An edited prompt is not lost by a stray Back or Escape.
+  const guard = useLeaveGuard(q.data !== undefined && prompt !== q.data.prompt);
 
   useEffect(() => {
     if (!q.data) return;
@@ -41,6 +52,7 @@ export function HandoffScreen({ itemId }: { readonly itemId: string }) {
       setResult(null);
       const r = await api().handoff.start({ itemId, target, repoPath, prompt });
       setResult(r);
+      if (r.ok) guard.done();
     });
 
   return (
@@ -48,14 +60,18 @@ export function HandoffScreen({ itemId }: { readonly itemId: string }) {
       title={t("handoff.title")}
       onBack={nav.pop}
       footer={
-        <Button
-          variant="primary"
-          busy={mutation.busy}
-          disabled={!prompt.trim() || (needsRepo && !repoPath.trim())}
-          onClick={start}
-        >
-          {target === "copy" ? t("handoff.copy") : t("handoff.start")}
-        </Button>
+        guard.leaving ? (
+          <LeaveConfirm onStay={guard.stay} onLeave={guard.leave} />
+        ) : (
+          <Button
+            variant="primary"
+            busy={mutation.busy}
+            disabled={!prompt.trim() || (needsRepo && !repoPath.trim())}
+            onClick={start}
+          >
+            {target === "copy" ? t("handoff.copy") : t("handoff.start")}
+          </Button>
+        )
       }
     >
       <h3 className="item-title">{q.data.title}</h3>

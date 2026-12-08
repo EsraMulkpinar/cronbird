@@ -11,6 +11,7 @@ import {
 } from "react";
 import { cx } from "../format.js";
 import { useT } from "../locale.js";
+import { useNav } from "../nav.js";
 import { Icon, type IconName } from "./icons.js";
 
 type Variant = "primary" | "default" | "danger" | "ghost";
@@ -581,4 +582,79 @@ export class ErrorBoundary extends Component<BoundaryProps, { error: Error | nul
     if (error) return this.props.fallback(error, () => this.setState({ error: null }));
     return this.props.children;
   }
+}
+
+/**
+ * Asks before leaving a screen with unsaved changes (Back, Escape, a tab).
+ * Returns the pending leave, if any, and `done()` to call once the work is
+ * saved or used, so leaving no longer asks.
+ */
+export function useLeaveGuard(dirty: boolean): {
+  readonly leaving: (() => void) | null;
+  readonly stay: () => void;
+  readonly leave: () => void;
+  readonly done: () => void;
+} {
+  const nav = useNav();
+  const dirtyRef = useRef(dirty);
+  dirtyRef.current = dirty;
+  const doneRef = useRef(false);
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  useEffect(
+    () =>
+      nav.guard((go) => {
+        if (doneRef.current || !dirtyRef.current) return true;
+        setLeaving(() => go);
+        return false;
+      }),
+    [nav],
+  );
+  return {
+    leaving,
+    stay: () => setLeaving(null),
+    leave: () => {
+      doneRef.current = true;
+      const go = leaving;
+      setLeaving(null);
+      go?.();
+    },
+    done: () => {
+      doneRef.current = true;
+    },
+  };
+}
+
+/** The footer that replaces a screen's buttons while it asks about leaving. */
+export function LeaveConfirm({
+  onStay,
+  onLeave,
+}: {
+  readonly onStay: () => void;
+  readonly onLeave: () => void;
+}) {
+  const t = useT();
+  const id = useId();
+  const stayRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => stayRef.current?.focus(), []);
+  return (
+    <div
+      className="leave-confirm"
+      role="alertdialog"
+      aria-labelledby={id}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        onStay();
+      }}
+    >
+      <span id={id}>{t("editor.unsaved")}</span>
+      <span className="foot-spacer" />
+      <button ref={stayRef} type="button" className="btn btn-default" onClick={onStay}>
+        {t("editor.keepEditing")}
+      </button>
+      <Button variant="danger" onClick={onLeave}>
+        {t("editor.leave")}
+      </Button>
+    </div>
+  );
 }
