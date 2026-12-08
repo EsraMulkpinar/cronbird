@@ -180,17 +180,42 @@ describe("tool classification", () => {
     const changed = (await screen.findByTitle("add_labels")).closest("li") as HTMLElement;
     expect(within(changed).getByText("Add labels")).toBeTruthy();
     expect(within(changed).getByRole("img", { name: "Changed" })).toBeTruthy();
-    await userEvent.click(within(changed).getByRole("button", { name: "Keep: Suggest" }));
+    await userEvent.click(within(changed).getByRole("button", { name: "Keep: Asks first" }));
     expect(classify).toHaveBeenCalledWith("github", "add_labels", "write");
     await vi.waitFor(() =>
       expect(within(changed).queryByRole("img", { name: "Changed" })).toBeNull(),
     );
 
     const merge = screen.getByTitle("merge_pull_request").closest("li") as HTMLElement;
-    // Each choice explains itself in a tooltip.
+    // The 3-way choice sits in the details; each choice explains itself in a tooltip.
+    await userEvent.click(within(merge).getByRole("button", { name: /^Details for/ }));
     expect(within(merge).getByText("Read").getAttribute("title")).toBe("Used to look things up.");
     await userEvent.click(within(merge).getByRole("radio", { name: "Read" }));
     expect(classify).toHaveBeenCalledWith("github", "merge_pull_request", "read");
+  });
+
+  it("turns tools on and off with a switch, one by one or all at once", async () => {
+    const { api } = await renderApp();
+    const setOn = vi.spyOn(api.integrations, "setToolOn");
+    const setAll = vi.spyOn(api.integrations, "setAllToolsOn");
+    await openTab("Integrations");
+    await userEvent.click(await screen.findByRole("button", { name: /GitHub/ }));
+    const merge = (await screen.findByTitle("merge_pull_request")).closest("li") as HTMLElement;
+    const sw = within(merge).getByRole("switch");
+    const wasOn = sw.getAttribute("aria-checked") === "true";
+    await userEvent.click(sw);
+    expect(setOn).toHaveBeenCalledWith("github", "merge_pull_request", !wasOn);
+    await userEvent.click(screen.getByRole("button", { name: "Turn all off" }));
+    expect(setAll).toHaveBeenCalledWith("github", false);
+    await vi.waitFor(() =>
+      expect(
+        screen.getAllByRole("switch").every((s) => s.getAttribute("aria-checked") === "false"),
+      ).toBe(true),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Turn all on" }));
+    expect(setAll).toHaveBeenCalledWith("github", true);
+    // On rows say what the tool may do.
+    expect((await screen.findAllByText("Asks first")).length).toBeGreaterThan(0);
   });
 
   it("validates allowed host patterns", async () => {
@@ -216,28 +241,103 @@ describe("integration add", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Add integration" }));
   }
 
-  it("starts from the GitHub preset and only asks for a token", async () => {
+  it("shows the catalog and connects a tool with one sign-in", async () => {
     const { api } = await renderApp();
     const save = vi.spyOn(api.integrations, "save");
+    const authorize = vi.spyOn(api.integrations, "authorize");
     await openAdd();
-    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("GitHub");
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search tools" }), "issues");
+    expect(screen.queryByRole("button", { name: /^Stripe/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^Linear/ }));
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Linear");
     expect(screen.queryByLabelText("Address (URL)")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
-    expect(save).not.toHaveBeenCalled();
-    expect(screen.getByText("Required.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Sign in with Linear" }));
+    await vi.waitFor(() => expect(authorize).toHaveBeenCalledWith("linear"));
+    expect(save.mock.calls[0]?.[0]).toEqual({
+      id: "linear",
+      name: "Linear",
+      transport: { type: "http", url: "https://mcp.linear.app/mcp" },
+      allowedLinkHosts: ["linear.app"],
+      isNew: true,
+    });
+    // Signed in: on to the tools, every one Off.
+    expect(await screen.findByRole("heading", { name: "Linear" })).toBeTruthy();
+    const switches = await screen.findAllByRole("switch");
+    expect(switches.every((s) => s.getAttribute("aria-checked") === "false")).toBe(true);
+  });
+
+  it("waits calmly, can be cancelled, and offers Try again", async () => {
+    const { api } = await renderApp();
+    api.signIn.ms = 60_000;
+    await openAdd();
+    await userEvent.click(screen.getByRole("button", { name: /^Notion/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Sign in with Notion" }));
+    expect(await screen.findByText("Waiting for your browser…")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("Sign-in cancelled.")).toBeTruthy();
+    api.signIn.ms = 1;
+    api.signIn.outcome = "timeout";
+    await userEvent.click(screen.getByRole("button", { name: "Sign in with Notion" }));
+    expect(
+      await screen.findByText("No answer from the browser. It may have been closed."),
+    ).toBeTruthy();
+    api.signIn.outcome = "error";
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Couldn't sign in.")).toBeTruthy();
+    api.signIn.outcome = "ok";
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: "Notion" })).toBeTruthy();
+  });
+
+  it("removes what it created when you leave before signing in", async () => {
+    const { api } = await renderApp();
+    const remove = vi.spyOn(api.integrations, "remove");
+    api.signIn.outcome = "denied";
+    await openAdd();
+    await userEvent.click(screen.getByRole("button", { name: /^Sentry/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Sign in with Sentry" }));
+    expect(await screen.findByText("Access was not granted.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "All tools" }));
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledWith("sentry"));
+  });
+
+  it("signs in to GitHub with a code, or with the GitHub CLI", async () => {
+    const { api } = await renderApp();
+    const save = vi.spyOn(api.integrations, "save");
+    api.signIn.ms = 60_000;
+    await openAdd();
+    await userEvent.click(screen.getByRole("button", { name: /^GitHub/ }));
+    expect(await screen.findByRole("button", { name: "Use my GitHub CLI sign-in" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Sign in with GitHub" }));
+    expect(await screen.findByText("WDJB-MJHT")).toBeTruthy();
+    expect(save.mock.calls[0]?.[0].transport).toEqual({
+      type: "http",
+      url: "https://api.githubcopilot.com/mcp/",
+      auth: "github-device",
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Open GitHub" }));
+    expect(api.opened).toContain("https://github.com/login/device");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("Sign-in cancelled.")).toBeTruthy();
+    api.signIn.ms = 1;
+    await userEvent.click(screen.getByRole("button", { name: "Use my GitHub CLI sign-in" }));
+    expect(await screen.findByRole("heading", { name: "GitHub" })).toBeTruthy();
+    expect(save.mock.calls.at(-1)?.[0].transport).toMatchObject({ auth: "gh-cli" });
+  });
+
+  it("hides GitHub sign-ins that are not available and keeps the token form", async () => {
+    const { api } = await renderApp();
+    api.signIn.github = { deviceFlow: false, cli: false };
+    const save = vi.spyOn(api.integrations, "save");
+    await openAdd();
+    await userEvent.click(screen.getByRole("button", { name: /^GitHub/ }));
+    expect(await screen.findByLabelText("GitHub token")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign in with GitHub" })).toBeNull();
     await userEvent.type(screen.getByLabelText("GitHub token"), "github_pat_x");
     await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
     await vi.waitFor(() => expect(save).toHaveBeenCalled());
-    expect(save.mock.calls[0]?.[0]).toEqual({
-      id: "github",
-      name: "GitHub",
-      transport: {
-        type: "http",
-        url: "https://api.githubcopilot.com/mcp/",
-        secretHeaders: { Authorization: "Bearer github_pat_x" },
-      },
-      allowedLinkHosts: ["github.com"],
-      isNew: true,
+    expect(save.mock.calls[0]?.[0]).toMatchObject({
+      transport: { secretHeaders: { Authorization: "Bearer github_pat_x" } },
     });
   });
 
@@ -245,13 +345,25 @@ describe("integration add", () => {
     const { api } = await renderApp();
     const save = vi.spyOn(api.integrations, "save");
     await openAdd();
-    await userEvent.click(screen.getByRole("radio", { name: /^Something else/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Something else/ }));
     await userEvent.type(screen.getByLabelText("Name"), "!!!");
     await userEvent.type(screen.getByLabelText("Command"), "wiki-mcp");
     await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
     expect(save).not.toHaveBeenCalled();
     expect(await screen.findByText("Lower-case letters, digits and dashes only.")).toBeTruthy();
     expect(screen.getByLabelText("Short id")).toBeTruthy();
+  });
+});
+
+describe("sign in again", () => {
+  it("offers Sign in again in the list and signs in from the detail", async () => {
+    const { api } = await renderApp();
+    const authorize = vi.spyOn(api.integrations, "authorize");
+    await openTab("Integrations");
+    await userEvent.click(await screen.findByRole("button", { name: "Sign in again" }));
+    await vi.waitFor(() => expect(authorize).toHaveBeenCalledWith("tracker"));
+    expect(await screen.findByRole("heading", { name: "Issue tracker" })).toBeTruthy();
+    await vi.waitFor(() => expect(screen.queryByText("Sign-in expired.")).toBeNull());
   });
 });
 
@@ -443,18 +555,18 @@ describe("onboarding", () => {
     expect(await screen.findByText("Claude Code CLI")).toBeTruthy();
     await next();
 
-    await userEvent.click(screen.getByRole("radio", { name: /^Something else/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Something else/ }));
     await userEvent.type(screen.getByLabelText("Name"), "Wiki");
     await userEvent.type(screen.getByLabelText("Command"), "wiki-mcp");
     await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
 
     const tool = (await screen.findByTitle("list_items")).closest("li") as HTMLElement;
     expect(within(tool).getByRole("img", { name: "New" })).toBeTruthy();
-    // A new tool stays Off until the user chooses.
-    expect((within(tool).getByRole("radio", { name: "Off" }) as HTMLInputElement).checked).toBe(
-      true,
-    );
-    await userEvent.click(within(tool).getByRole("radio", { name: "Read" }));
+    // A new tool stays Off until the user turns it on; read-only tools turn on as Read.
+    const sw = within(tool).getByRole("switch", { name: "Allow List items" });
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+    await userEvent.click(sw);
+    expect(await within(tool).findByText("Read")).toBeTruthy();
     await vi.waitFor(() => expect(within(tool).queryByRole("img", { name: "New" })).toBeNull());
     await next();
 
@@ -480,7 +592,7 @@ describe("onboarding", () => {
     await next();
     await screen.findByText("Claude Code CLI");
     await next();
-    await userEvent.click(screen.getByRole("radio", { name: /^Something else/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Something else/ }));
     await userEvent.type(screen.getByLabelText("Name"), "Sohbet Çatı");
     await userEvent.click(screen.getByRole("button", { name: "Advanced" }));
     expect((screen.getByLabelText("Short id") as HTMLInputElement).value).toBe("sohbet-cati");

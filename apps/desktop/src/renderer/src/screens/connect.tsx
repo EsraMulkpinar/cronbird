@@ -1,0 +1,495 @@
+/**
+ * Connecting a tool in one step: pick it from the catalog, sign in in the
+ * browser, done. Also "Sign in again" for an integration whose sign-in expired.
+ */
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { DeviceCodeView, IntegrationInput, IntegrationView } from "../../../shared/api.js";
+import { CATALOG, type CatalogEntry, monogram } from "../../../shared/catalog.js";
+import { api, useQuery } from "../data.js";
+import { errorMessage, slugFromName } from "../format.js";
+import { useT } from "../locale.js";
+import { Icon } from "../ui/icons.js";
+import { Button, Disclosure, Field, Spinner } from "../ui/ui.js";
+
+// Pick ------------------------------------------------------------------------
+
+/** The catalog as small tiles with a search box; "Something else" is last. */
+export function ConnectPicker({
+  onPick,
+  onManual,
+}: {
+  readonly onPick: (entry: CatalogEntry) => void;
+  readonly onManual: () => void;
+}) {
+  const t = useT();
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const shown = q
+    ? CATALOG.filter((e) =>
+        [e.name, e.description.en, e.description.tr].some((s) => s.toLowerCase().includes(q)),
+      )
+    : CATALOG;
+  return (
+    <div className="catalog">
+      <input
+        type="search"
+        className="input catalog-search"
+        aria-label={t("connect.search")}
+        placeholder={t("connect.search")}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      <ul className="catalog-grid">
+        {shown.map((entry) => (
+          <li key={entry.id}>
+            <button
+              type="button"
+              className="catalog-tile"
+              data-catalog={entry.id}
+              onClick={() => onPick(entry)}
+            >
+              <Monogram name={entry.name} />
+              <span className="catalog-text">
+                <span className="catalog-name">{entry.name}</span>
+                <span className="catalog-desc">{entry.description[t.locale]}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+        <li>
+          <button
+            type="button"
+            className="catalog-tile is-other"
+            data-catalog="other"
+            onClick={onManual}
+          >
+            <span className="monogram is-other" aria-hidden="true">
+              <Icon name="plus" size={14} />
+            </span>
+            <span className="catalog-text">
+              <span className="catalog-name">{t("connect.other")}</span>
+              <span className="catalog-desc">{t("connect.otherBody")}</span>
+            </span>
+          </button>
+        </li>
+      </ul>
+      {shown.length === 0 ? <p className="muted">{t("connect.noMatch")}</p> : null}
+    </div>
+  );
+}
+
+/** A neutral letter tile; no third-party logos. */
+export function Monogram({
+  name,
+  large = false,
+}: {
+  readonly name: string;
+  readonly large?: boolean;
+}) {
+  return (
+    <span className={large ? "monogram is-large" : "monogram"} aria-hidden="true">
+      {monogram(name)}
+    </span>
+  );
+}
+
+// Sign-in state -----------------------------------------------------------------
+
+type Failure = "cancelled" | "timeout" | "denied" | "other";
+
+type Phase =
+  | { readonly kind: "idle" }
+  | { readonly kind: "waiting"; readonly id: string }
+  | { readonly kind: "device"; readonly id: string; readonly code: DeviceCodeView }
+  | { readonly kind: "failed"; readonly reason: Failure; readonly detail?: string };
+
+/** Sorts a sign-in error into what the user can do about it. */
+export function signInFailure(error: unknown): { reason: Failure; detail?: string } {
+  const message = errorMessage(error);
+  if (message.includes("authorization cancelled")) return { reason: "cancelled" };
+  if (message.includes("authorization timed out")) return { reason: "timeout" };
+  if (message.includes("access_denied")) return { reason: "denied" };
+  return { reason: "other", detail: message };
+}
+
+/**
+ * Runs a sign-in and keeps its phase. Leaving the screen while waiting cancels
+ * it, so no sign-in is left listening in the background.
+ */
+function useSignIn(onDone: (view: IntegrationView) => void) {
+  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const live = useRef<string | null>(null);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+  useEffect(
+    () => () => {
+      if (live.current) void api().integrations.cancelSignIn(live.current);
+    },
+    [],
+  );
+  const finish = (view: IntegrationView) => {
+    live.current = null;
+    if (view.connection.state === "error") {
+      setPhase({ kind: "failed", reason: "other", detail: view.connection.error });
+      return;
+    }
+    if (view.connection.state === "needs-auth") {
+      setPhase({ kind: "failed", reason: "denied" });
+      return;
+    }
+    setPhase({ kind: "idle" });
+    doneRef.current(view);
+  };
+  const fail = (error: unknown) => {
+    live.current = null;
+    setPhase({ kind: "failed", ...signInFailure(error) });
+  };
+  return {
+    phase,
+    busy: phase.kind === "waiting" || phase.kind === "device",
+    fail,
+    /** Browser sign-in (MCP OAuth), or a fresh GitHub CLI token. */
+    async browser(id: string) {
+      live.current = id;
+      setPhase({ kind: "waiting", id });
+      try {
+        finish(await api().integrations.authorize(id));
+      } catch (error) {
+        fail(error);
+      }
+    },
+    /** GitHub device flow: show the code, wait for approval. */
+    async device(id: string) {
+      live.current = id;
+      setPhase({ kind: "waiting", id });
+      try {
+        const code = await api().integrations.githubDeviceStart(id);
+        setPhase({ kind: "device", id, code });
+        finish(await api().integrations.githubDeviceFinish(id));
+      } catch (error) {
+        fail(error);
+      }
+    },
+    cancel() {
+      if (live.current) void api().integrations.cancelSignIn(live.current);
+    },
+  };
+}
+
+type SignIn = ReturnType<typeof useSignIn>;
+
+/** The calm waiting line, the device code, or what went wrong. */
+function SignInStatus({
+  signIn,
+  waitingLabel,
+  waitingHint = true,
+}: {
+  readonly signIn: SignIn;
+  readonly waitingLabel: string;
+  readonly waitingHint?: boolean;
+}) {
+  const t = useT();
+  const { phase } = signIn;
+  if (phase.kind === "device") return <DeviceCode code={phase.code} onCancel={signIn.cancel} />;
+  if (phase.kind === "waiting") {
+    return (
+      <div className="signin-wait" role="status">
+        <Spinner />
+        <span className="signin-wait-text">
+          <span>{waitingLabel}</span>
+          {waitingHint ? <span className="hint">{t("connect.waitingHint")}</span> : null}
+        </span>
+        <Button small variant="ghost" onClick={signIn.cancel}>
+          {t("common.cancel")}
+        </Button>
+      </div>
+    );
+  }
+  if (phase.kind === "failed") {
+    return (
+      <p className={phase.reason === "cancelled" ? "hint" : "signin-error"} role="alert">
+        {t(`connect.failed.${phase.reason}`)}
+        {phase.detail ? <span className="signin-detail">{t.message(phase.detail)}</span> : null}
+      </p>
+    );
+  }
+  return null;
+}
+
+function DeviceCode({
+  code,
+  onCancel,
+}: {
+  readonly code: DeviceCodeView;
+  readonly onCancel: () => void;
+}) {
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code.userCode);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <div className="device" role="status">
+      <p className="hint">{t("github.codeLead")}</p>
+      <div className="device-code-row">
+        <output className="device-code mono" aria-label={t("github.code")}>
+          {code.userCode}
+        </output>
+        <Button small {...(copied ? { icon: "check" as const } : {})} onClick={copy}>
+          {copied ? t("github.copied") : t("github.copy")}
+        </Button>
+      </div>
+      <div className="device-actions">
+        <Button
+          variant="primary"
+          icon="external"
+          onClick={async () => {
+            await copy();
+            await api().app.openExternal(code.verificationUri);
+          }}
+        >
+          {t("github.open")}
+        </Button>
+        <span className="signin-wait-inline">
+          <Spinner />
+          <span className="hint">{t("github.waiting")}</span>
+        </span>
+        <Button small variant="ghost" onClick={onCancel}>
+          {t("common.cancel")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// Connect one catalog entry ---------------------------------------------------------
+
+function uniqueId(base: string, taken: readonly string[]): string {
+  const start = base || "tool";
+  if (!taken.includes(start)) return start;
+  for (let n = 2; ; n++) {
+    const id = `${start.slice(0, 58)}-${n}`;
+    if (!taken.includes(id)) return id;
+  }
+}
+
+/**
+ * A chosen catalog entry: the name, prefilled, and one button that creates the
+ * integration and signs in. Leaving before it worked removes what it created.
+ */
+export function CatalogConnect({
+  entry,
+  onConnected,
+  onBack,
+  tokenForm,
+}: {
+  readonly entry: CatalogEntry;
+  readonly onConnected: (id: string) => void;
+  readonly onBack: () => void;
+  /** GitHub's token form, under Advanced (and the only way when no sign-in exists). */
+  readonly tokenForm?: ReactNode;
+}) {
+  const t = useT();
+  const [name, setName] = useState(entry.name);
+  const [method, setMethod] = useState<"browser" | "device" | "cli">("browser");
+  const created = useRef<string | null>(null);
+  const connected = useRef(false);
+  const signIn = useSignIn((view) => {
+    connected.current = true;
+    onConnected(view.integration.id);
+  });
+  const github = entry.auth === "github";
+  const options = useQuery([], () =>
+    github ? api().integrations.githubOptions() : Promise.resolve(null),
+  );
+
+  useEffect(
+    () => () => {
+      // Nothing to keep: no tools, no sign-in.
+      const id = created.current;
+      if (id && !connected.current)
+        void api()
+          .integrations.remove(id)
+          .catch(() => undefined);
+    },
+    [],
+  );
+
+  /** Saves the integration (once; later only its sign-in method) and returns its id. */
+  const save = async (auth?: "github-device" | "gh-cli"): Promise<string | null> => {
+    let id = created.current;
+    if (!id) {
+      const list = await api().integrations.list();
+      id = uniqueId(
+        slugFromName(name),
+        list.map((v) => v.integration.id),
+      );
+    }
+    const input: IntegrationInput = {
+      id,
+      name: name.trim() || entry.name,
+      transport: { type: "http", url: entry.url, ...(auth ? { auth } : {}) },
+      allowedLinkHosts: [...entry.allowedLinkHosts],
+      ...(created.current ? {} : { isNew: true }),
+    };
+    const result = await api().integrations.save(input);
+    if (!result.ok) {
+      signIn.fail(new Error(result.error));
+      return null;
+    }
+    created.current = id;
+    return id;
+  };
+
+  const start = async (method: "browser" | "device" | "cli") => {
+    setMethod(method);
+    try {
+      const id = await save(
+        method === "device" ? "github-device" : method === "cli" ? "gh-cli" : undefined,
+      );
+      if (!id) return;
+      if (method === "device") await signIn.device(id);
+      else await signIn.browser(id);
+    } catch (error) {
+      signIn.fail(error);
+    }
+  };
+
+  const failed = signIn.phase.kind === "failed" && signIn.phase.reason !== "cancelled";
+  const opts = options.data;
+  const ready = !github || opts !== undefined;
+  const methods: readonly ("browser" | "device" | "cli")[] = !github
+    ? ["browser"]
+    : [
+        ...(opts?.deviceFlow ? (["device"] as const) : []),
+        ...(opts?.cli ? (["cli"] as const) : []),
+      ];
+  const label = (m: "browser" | "device" | "cli") =>
+    m === "cli" ? t("github.cli") : t("connect.signIn", { name: entry.name });
+
+  return (
+    <div className="connect">
+      <button type="button" className="link-btn connect-back" onClick={onBack}>
+        <Icon name="back" size={12} />
+        {t("connect.all")}
+      </button>
+      <div className="connect-head">
+        <Monogram name={entry.name} large />
+        <div className="connect-title">
+          <span className="connect-name">{entry.name}</span>
+          <span className="hint">{entry.description[t.locale]}</span>
+        </div>
+      </div>
+      <Field label={t("integrationForm.name")}>
+        {(fid, d) => (
+          <input
+            id={fid}
+            aria-describedby={d}
+            className="input"
+            value={name}
+            disabled={signIn.busy || created.current !== null}
+            onChange={(e) => setName(e.target.value)}
+          />
+        )}
+      </Field>
+      <SignInStatus
+        signIn={signIn}
+        waitingLabel={method === "browser" ? t("connect.waiting") : t("connect.connecting")}
+        waitingHint={method === "browser"}
+      />
+      {!ready ? (
+        <Spinner />
+      ) : signIn.busy ? null : methods.length === 0 ? (
+        <>
+          <p className="hint">{t("github.noSignIn")}</p>
+          {tokenForm}
+        </>
+      ) : (
+        <>
+          <div className="connect-actions">
+            {methods.map((m, i) => (
+              <Button
+                key={m}
+                variant={i === 0 ? "primary" : "default"}
+                {...(i === 0 && failed ? { icon: "refresh" as const } : {})}
+                onClick={() => start(m)}
+              >
+                {i === 0 && failed ? t("connect.tryAgain") : label(m)}
+              </Button>
+            ))}
+          </div>
+          {tokenForm ? (
+            <Disclosure className="advanced" summary={t("github.token")}>
+              {tokenForm}
+            </Disclosure>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+// Sign in again ---------------------------------------------------------------
+
+/**
+ * For an integration whose sign-in expired: one button that signs in again
+ * the way it signed in first (browser, GitHub code, or GitHub CLI).
+ */
+export function SignInAgain({
+  view,
+  autoStart = false,
+}: {
+  readonly view: IntegrationView;
+  readonly autoStart?: boolean;
+}) {
+  const t = useT();
+  const signIn = useSignIn(() => undefined);
+  const tr = view.integration.transport;
+  const id = view.integration.id;
+  const device = tr.type === "http" && tr.auth === "github-device";
+  const run = () => (device ? signIn.device(id) : signIn.browser(id));
+  const started = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: starts once, on the user's click in the list
+  useEffect(() => {
+    if (autoStart && !started.current) {
+      started.current = true;
+      void run();
+    }
+  }, [autoStart]);
+  if (tr.type !== "http") return null;
+  return (
+    <div className="signin-again">
+      {signIn.busy ? null : (
+        <div className="banner">
+          <Icon name="key" />
+          <span className="banner-text">{t("signIn.expired")}</span>
+          <Button small variant="primary" onClick={run}>
+            {signIn.phase.kind === "failed" && signIn.phase.reason !== "cancelled"
+              ? t("connect.tryAgain")
+              : t("signIn.again")}
+          </Button>
+        </div>
+      )}
+      <SignInStatus
+        signIn={signIn}
+        waitingLabel={tr.auth === "gh-cli" ? t("connect.connecting") : t("connect.waiting")}
+        waitingHint={tr.auth === undefined}
+      />
+    </div>
+  );
+}
+
+/** A small "Sign in again" for rows: opens the integration and starts the sign-in. */
+export function SignInAgainLink({ onClick }: { readonly onClick: () => void }) {
+  const t = useT();
+  return (
+    <Button small variant="primary" icon="key" onClick={onClick}>
+      {t("signIn.again")}
+    </Button>
+  );
+}

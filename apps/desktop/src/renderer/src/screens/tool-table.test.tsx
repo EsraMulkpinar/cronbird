@@ -34,12 +34,31 @@ describe("ToolTable", () => {
 
   it("filters by name or description", async () => {
     render(<ToolTable view={view(9)} />);
-    expect(screen.getAllByRole("radiogroup")).toHaveLength(9);
+    expect(screen.getAllByRole("switch")).toHaveLength(9);
     await userEvent.type(screen.getByRole("searchbox", { name: "Filter tools" }), "reply");
-    expect(screen.getAllByRole("radiogroup")).toHaveLength(1);
+    expect(screen.getAllByRole("switch")).toHaveLength(1);
     expect(screen.getByText("Post reply")).toBeTruthy();
     await userEvent.type(screen.getByRole("searchbox"), "zzz");
     expect(screen.getByText("No matching tools.")).toBeTruthy();
+  });
+
+  it("shows a plain Off switch per tool and the server's title when it has one", () => {
+    const v = view(2);
+    const titled = {
+      ...v,
+      integration: {
+        ...v.integration,
+        tools: v.integration.tools.map((t, i) =>
+          i === 1 ? { ...t, annotations: { title: "Find things", readOnlyHint: true } } : t,
+        ),
+      },
+    };
+    render(<ToolTable view={titled} />);
+    const switches = screen.getAllByRole("switch");
+    expect(switches.map((s) => s.getAttribute("aria-checked"))).toEqual(["false", "false"]);
+    expect(screen.getByRole("switch", { name: "Allow Find things" })).toBeTruthy();
+    // The 3-way choice waits in the details.
+    expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
   it("keeps raw name and schema behind the details button", async () => {

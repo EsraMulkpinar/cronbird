@@ -12,7 +12,7 @@ export type Route =
   | { readonly screen: "templates" }
   | { readonly screen: "runs"; readonly automationId: string }
   | { readonly screen: "run"; readonly runId: string }
-  | { readonly screen: "integration"; readonly id: string }
+  | { readonly screen: "integration"; readonly id: string; readonly signIn?: boolean }
   | { readonly screen: "integration-new" }
   | { readonly screen: "integration-edit"; readonly id: string };
 

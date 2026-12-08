@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { IntegrationInput, IntegrationView, ToolClass } from "../../../shared/api.js";
+import type { CatalogEntry } from "../../../shared/catalog.js";
 import { api, useMutation, useQuery } from "../data.js";
 import { cx, humanizeToolName, isHostPattern, isSlug, slugFromName } from "../format.js";
 import type { MessageKey } from "../i18n.js";
@@ -20,8 +21,10 @@ import {
   Loading,
   Page,
   Section,
+  Toggle,
   ToneDot,
 } from "../ui/ui.js";
+import { CatalogConnect, ConnectPicker, SignInAgain, SignInAgainLink } from "./connect.js";
 
 type Integration = IntegrationView["integration"];
 type Tool = Integration["tools"][number];
@@ -90,6 +93,14 @@ export function IntegrationsScreen() {
                   </span>
                 </button>
                 <div className="row-end">
+                  {view.connection.state === "needs-auth" &&
+                  view.integration.transport.type === "http" ? (
+                    <SignInAgainLink
+                      onClick={() =>
+                        nav.push({ screen: "integration", id: view.integration.id, signIn: true })
+                      }
+                    />
+                  ) : null}
                   {review > 0 ? (
                     <Chip tone="wait">{t.plural("integrations.toReview", review)}</Chip>
                   ) : null}
@@ -110,7 +121,13 @@ function transportSummary(view: IntegrationView): string {
   return tr.type === "http" ? tr.url : [tr.command, ...tr.args].join(" ");
 }
 
-export function IntegrationScreen({ id }: { readonly id: string }) {
+export function IntegrationScreen({
+  id,
+  signIn = false,
+}: {
+  readonly id: string;
+  readonly signIn?: boolean;
+}) {
   const t = useT();
   const nav = useNav();
   const q = useQuery(["integrations", "automations"], () => api().integrations.list(), id);
@@ -139,16 +156,6 @@ export function IntegrationScreen({ id }: { readonly id: string }) {
             >
               {t("integrations.refresh")}
             </Button>
-            {view.connection.state === "needs-auth" ? (
-              <Button
-                variant="primary"
-                icon="key"
-                busy={ops.busy}
-                onClick={() => ops.run(() => api().integrations.authorize(id))}
-              >
-                {t("integrations.authorize")}
-              </Button>
-            ) : null}
           </>
         ) : undefined
       }
@@ -178,6 +185,9 @@ export function IntegrationScreen({ id }: { readonly id: string }) {
                 names: (view.integration.transport.secretHeaders ?? []).join(", "),
               })}
             </p>
+          ) : null}
+          {view.connection.state === "needs-auth" ? (
+            <SignInAgain view={view} autoStart={signIn} />
           ) : null}
           {view.connection.state === "error" ? <ErrorText error={view.connection.error} /> : null}
           <ErrorText error={ops.error} />
@@ -225,12 +235,13 @@ export function ToolTable({
   readonly bare?: boolean;
 }) {
   const t = useT();
+  const bulk = useMutation();
   const [filter, setFilter] = useState("");
   const tools = view.integration.tools;
   const query = filter.trim().toLowerCase();
   const shown = query
     ? tools.filter((tool) =>
-        [tool.name, humanizeToolName(tool.name), tool.description].some((text) =>
+        [tool.name, toolLabel(tool), tool.description].some((text) =>
           text.toLowerCase().includes(query),
         ),
       )
@@ -240,6 +251,31 @@ export function ToolTable({
       <p className="muted">{t("tools.none")}</p>
     ) : (
       <>
+        {tools.length > 1 ? (
+          <div className="tools-bulk">
+            <button
+              type="button"
+              className="link-btn"
+              disabled={bulk.busy}
+              onClick={() =>
+                bulk.run(() => api().integrations.setAllToolsOn(view.integration.id, true))
+              }
+            >
+              {t("tools.allOn")}
+            </button>
+            <button
+              type="button"
+              className="link-btn"
+              disabled={bulk.busy}
+              onClick={() =>
+                bulk.run(() => api().integrations.setAllToolsOn(view.integration.id, false))
+              }
+            >
+              {t("tools.allOff")}
+            </button>
+          </div>
+        ) : null}
+        <ErrorText error={bulk.error} />
         {tools.length > FILTER_FROM ? (
           <input
             type="search"
@@ -271,6 +307,15 @@ export function ToolTable({
 
 const CLASSES: readonly ToolClass[] = ["read", "write", "blocked"];
 
+/** "Read", "Asks first" or "Off": the same words on the switch and in the details. */
+const modeKey = (cls: ToolClass) =>
+  cls === "blocked" ? ("tools.class.blocked" as const) : (`tools.mode.${cls}` as const);
+
+/** The name to show: the server's title for the tool, else its name made readable. */
+export function toolLabel(tool: Tool): string {
+  return tool.annotations?.title?.trim() || humanizeToolName(tool.name);
+}
+
 function ToolRow({ integrationId, tool }: { readonly integrationId: string; readonly tool: Tool }) {
   const t = useT();
   const mutation = useMutation();
@@ -278,10 +323,12 @@ function ToolRow({ integrationId, tool }: { readonly integrationId: string; read
   const moreId = useId();
   const [open, setOpen] = useState(false);
   const review = needsReview(tool);
-  // Only the user's click classifies a tool; a new or changed one stays Off until then.
+  // A new or changed tool is Off until the user's click; the main process picks
+  // the class when it is turned on (read only for read-only tools).
+  const on = !review && tool.class !== "blocked";
   const classify = (cls: ToolClass) =>
     mutation.run(() => api().integrations.classify(integrationId, tool.name, cls));
-  const label = humanizeToolName(tool.name);
+  const label = toolLabel(tool);
   const badge = review ? (tool.reviewedHash === null ? t("tools.new") : t("tools.changed")) : null;
 
   return (
@@ -300,29 +347,22 @@ function ToolRow({ integrationId, tool }: { readonly integrationId: string; read
             </span>
           ) : null}
         </div>
-        <div
-          className="segmented"
-          role="radiogroup"
-          aria-label={t("tools.classFor", { tool: tool.name })}
-        >
-          {CLASSES.map((cls) => (
-            <label
-              key={cls}
-              className={cx("segment", tool.class === cls && "is-on", `seg-${cls}`)}
-              title={t(`tools.${cls}Means`)}
-            >
-              <input
-                type="radio"
-                name={name}
-                value={cls}
-                checked={tool.class === cls}
-                disabled={mutation.busy}
-                onChange={() => classify(cls)}
-              />
-              {t(`tools.class.${cls}`)}
-            </label>
-          ))}
-        </div>
+        <span className="tool-switch">
+          {on ? (
+            <span className="tool-mode" title={t(`tools.${tool.class}Means`)}>
+              {t(modeKey(tool.class))}
+            </span>
+          ) : null}
+          <Toggle
+            hideLabel
+            checked={on}
+            label={t("tools.switchFor", { tool: label })}
+            disabled={mutation.busy}
+            onChange={(next) =>
+              mutation.run(() => api().integrations.setToolOn(integrationId, tool.name, next))
+            }
+          />
+        </span>
         <button
           type="button"
           className="icon-btn tool-more-btn"
@@ -335,16 +375,42 @@ function ToolRow({ integrationId, tool }: { readonly integrationId: string; read
           <Icon name={open ? "chevron" : "next"} size={14} />
         </button>
       </div>
-      {review && tool.reviewedHash !== null ? (
+      {review && tool.reviewedHash !== null && tool.class !== "blocked" ? (
         <div className="tool-keep">
           <span className="hint">{t("tools.reviewHint")}</span>
           <Button small busy={mutation.busy} onClick={() => classify(tool.class)}>
-            {t("tools.keep", { cls: t(`tools.class.${tool.class}`) })}
+            {t("tools.keep", { cls: t(modeKey(tool.class)) })}
           </Button>
         </div>
       ) : null}
       {open ? (
         <div id={moreId} className="tool-more">
+          <div className="tool-mode-pick">
+            <div
+              className="segmented"
+              role="radiogroup"
+              aria-label={t("tools.classFor", { tool: label })}
+            >
+              {CLASSES.map((cls) => (
+                <label
+                  key={cls}
+                  className={cx("segment", tool.class === cls && !review && "is-on", `seg-${cls}`)}
+                  title={t(`tools.${cls}Means`)}
+                >
+                  <input
+                    type="radio"
+                    name={name}
+                    value={cls}
+                    checked={!review && tool.class === cls}
+                    disabled={mutation.busy}
+                    onChange={() => classify(cls)}
+                  />
+                  {t(modeKey(cls))}
+                </label>
+              ))}
+            </div>
+            <span className="hint">{t(`tools.${review ? "blocked" : tool.class}Means`)}</span>
+          </div>
           <code className="tool-name">{tool.name}</code>
           {tool.description ? <p className="pre">{tool.description}</p> : null}
           <pre className="code-box">{JSON.stringify(tool.inputSchema, null, 2)}</pre>
@@ -503,18 +569,73 @@ export function IntegrationNewScreen() {
   const guard = useLeaveConfirm();
   return (
     <Page title={t("integrations.addTitle")} onBack={nav.pop} footer={guard.footer}>
-      <IntegrationForm
+      <AddIntegration
         onDirtyChange={guard.setDirty}
-        onSaved={(id) => {
+        onDone={(id, connected) => {
           guard.markDone();
           nav.replace({ screen: "integration", id });
           // Connect and list tools right away; the detail screen updates live.
-          api()
-            .integrations.refresh(id)
-            .catch(() => undefined);
+          if (!connected)
+            api()
+              .integrations.refresh(id)
+              .catch(() => undefined);
         }}
       />
     </Page>
+  );
+}
+
+/**
+ * Pick a tool and sign in, or "Something else" for the manual form. `onDone`
+ * gets the new id and whether it is already connected. Reused by onboarding.
+ */
+export function AddIntegration({
+  onDone,
+  onDirtyChange,
+}: {
+  readonly onDone: (id: string, connected: boolean) => void;
+  readonly onDirtyChange?: ((dirty: boolean) => void) | undefined;
+}) {
+  const t = useT();
+  const [choice, setChoice] = useState<CatalogEntry | "manual" | null>(null);
+  const back = () => {
+    onDirtyChange?.(false);
+    setChoice(null);
+  };
+  if (choice === null) {
+    return <ConnectPicker onPick={setChoice} onManual={() => setChoice("manual")} />;
+  }
+  if (choice === "manual") {
+    return (
+      <div className="connect">
+        <button type="button" className="link-btn connect-back" onClick={back}>
+          <Icon name="back" size={12} />
+          {t("connect.all")}
+        </button>
+        <IntegrationForm
+          presets={["custom"]}
+          onDirtyChange={onDirtyChange}
+          onSaved={(id) => onDone(id, false)}
+        />
+      </div>
+    );
+  }
+  return (
+    <CatalogConnect
+      key={choice.id}
+      entry={choice}
+      onBack={back}
+      onConnected={(id) => onDone(id, true)}
+      tokenForm={
+        choice.auth === "github" ? (
+          <IntegrationForm
+            presets={["github", "github-docker"]}
+            onDirtyChange={onDirtyChange}
+            onSaved={(id) => onDone(id, false)}
+          />
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -601,9 +722,12 @@ export function IntegrationForm({
   onSaved,
   initial,
   onDirtyChange,
+  presets,
 }: {
   readonly onSaved: (id: string) => void;
   readonly initial?: Integration;
+  /** The setups to offer when adding (the first is chosen); tiles show for more than one. */
+  readonly presets?: readonly PresetChoice[];
   /** Called when the form starts or stops differing from how it opened. */
   readonly onDirtyChange?: ((dirty: boolean) => void) | undefined;
 }) {
@@ -611,7 +735,8 @@ export function IntegrationForm({
   const mutation = useMutation();
   const editing = initial !== undefined;
   const tr0 = initial?.transport;
-  const start = editing ? undefined : PRESETS[0];
+  const choices: readonly PresetChoice[] = presets ?? [...PRESETS.map((p) => p.id), "custom"];
+  const start = editing ? undefined : PRESETS.find((p) => p.id === choices[0]);
   const startTr = start?.transport;
   const [preset, setPreset] = useState<PresetChoice>(start?.id ?? "custom");
   const [token, setToken] = useState("");
@@ -915,10 +1040,10 @@ export function IntegrationForm({
         void submit();
       }}
     >
-      {editing ? null : (
+      {editing || choices.length < 2 ? null : (
         <fieldset className="tiles">
           <legend>{t("integrationForm.preset")}</legend>
-          {[...PRESETS.map((p) => p.id), "custom" as const].map((choice) => (
+          {choices.map((choice) => (
             <label key={choice} className="tile" data-preset={choice}>
               <input
                 type="radio"

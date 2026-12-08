@@ -211,7 +211,7 @@ function RouteView({ route }: { readonly route: Route }) {
     case "run":
       return <RunScreen runId={route.runId} />;
     case "integration":
-      return <IntegrationScreen id={route.id} />;
+      return <IntegrationScreen id={route.id} signIn={route.signIn === true} />;
     case "integration-new":
       return <IntegrationNewScreen />;
     case "integration-edit":

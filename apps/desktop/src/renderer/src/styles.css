@@ -2491,3 +2491,238 @@ button.row-main::before {
 .day-chip:has(.day-chip-input:focus-visible) {
   box-shadow: 0 0 0 3px var(--ring);
 }
+
+/* Tool catalog and one-click sign-in ------------------------------------------ */
+
+.catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.catalog-search {
+  max-width: 320px;
+}
+
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalog-tile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.catalog-tile:hover {
+  background: var(--hover);
+}
+
+.catalog-tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.catalog-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.catalog-name {
+  font-weight: 500;
+}
+
+.catalog-desc {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.monogram {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--active);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.monogram.is-other {
+  border: 1px dashed var(--border);
+  background: none;
+  color: var(--muted);
+}
+
+.connect {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 520px;
+}
+
+.connect-back {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 4px;
+}
+
+.connect-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.monogram.is-large {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+.connect-title {
+  display: flex;
+  flex-direction: column;
+}
+
+.connect-name {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.connect-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.signin-wait {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.signin-wait-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.signin-error {
+  margin: 0;
+  color: var(--fail-text);
+}
+
+.signin-detail {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.signin-again {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.device {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.device p {
+  margin: 0;
+}
+
+.device-code-row,
+.device-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.device-code {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  user-select: all;
+}
+
+.signin-wait-inline {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Tool on/off switches --------------------------------------------------------- */
+
+.tools-bulk {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+  margin-bottom: 4px;
+}
+
+.tools-bulk .link-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tool-switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.tool-mode {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.tool-mode-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.tool-more .segmented {
+  margin-left: 0;
+}

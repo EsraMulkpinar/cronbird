@@ -7,8 +7,9 @@ import { HowItWorks } from "../ui/how-it-works.js";
 import { Icon } from "../ui/icons.js";
 import { Button, ErrorText, LoadError, Loading } from "../ui/ui.js";
 import { TemplatePicker } from "./automations.js";
+import { SignInAgain } from "./connect.js";
 import { AutomationEditor } from "./editor.js";
-import { IntegrationEditor, IntegrationForm, ToolTable } from "./integrations.js";
+import { AddIntegration, IntegrationEditor, ToolTable } from "./integrations.js";
 import { RunDetail } from "./runs.js";
 import { ProviderList } from "./settings.js";
 
@@ -44,11 +45,13 @@ export function Onboarding({ onClose }: { readonly onClose: () => void }) {
     if (ok) onClose();
   };
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
-  const onIntegrationSaved = (id: string) => {
+  const onIntegrationSaved = (id: string, connected = false) => {
     setIntegrationId(id);
-    api()
-      .integrations.refresh(id)
-      .catch(() => undefined);
+    // A catalog sign-in already listed the tools.
+    if (!connected)
+      api()
+        .integrations.refresh(id)
+        .catch(() => undefined);
     next();
   };
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -105,7 +108,7 @@ export function Onboarding({ onClose }: { readonly onClose: () => void }) {
                 // Back from the tools step: edit the integration just added.
                 <IntegrationEditor id={integrationId} onSaved={onIntegrationSaved} />
               ) : (
-                <IntegrationForm onSaved={onIntegrationSaved} />
+                <AddIntegration onDone={onIntegrationSaved} />
               )}
             </div>
           ) : null}
@@ -213,18 +216,7 @@ function ToolsStep({
                 </Button>
               </div>
             ) : connection.state === "needs-auth" ? (
-              <div className="banner">
-                <Icon name="key" />
-                <span className="banner-text">{t("integration.needsAuth")}</span>
-                <Button
-                  small
-                  variant="primary"
-                  busy={ops.busy}
-                  onClick={() => ops.run(() => api().integrations.authorize(view.integration.id))}
-                >
-                  {t("integrations.authorize")}
-                </Button>
-              </div>
+              <SignInAgain view={view} />
             ) : connection.state !== "connected" && empty ? (
               <Loading label={t("onboarding.tools.connecting")} />
             ) : null}
