@@ -47,7 +47,15 @@ export type IntegrationTransport =
       /** Names of environment variables whose values live in the keychain. */
       readonly secretEnv: readonly string[];
     }
-  | { readonly type: "http"; readonly url: string };
+  | {
+      readonly type: "http";
+      readonly url: string;
+      /**
+       * Names of request headers (e.g. Authorization) whose values live in the
+       * OS keychain, for servers that take a token instead of OAuth.
+       */
+      readonly secretHeaders?: readonly string[];
+    };
 
 /** An MCP server the user connected. */
 export interface Integration {

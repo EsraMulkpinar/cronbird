@@ -178,7 +178,9 @@ describe("UpstreamPool over stdio", () => {
 });
 
 /** A Streamable HTTP MCP server on loopback; `auth` makes every request fail with 401. */
-async function httpServer(options: { auth?: boolean; pageSize?: number } = {}) {
+async function httpServer(
+  options: { auth?: boolean; pageSize?: number; requireHeader?: [string, string] } = {},
+) {
   const transports = new Map<string, StreamableHTTPServerTransport>();
   const makeServer = () => {
     const server = new McpServer(
@@ -201,7 +203,8 @@ async function httpServer(options: { auth?: boolean; pageSize?: number } = {}) {
     return server;
   };
   const http: Server = createServer(async (req, res) => {
-    if (options.auth) {
+    const required = options.requireHeader;
+    if (options.auth || (required && req.headers[required[0].toLowerCase()] !== required[1])) {
       res.writeHead(401, { "www-authenticate": "Bearer" }).end();
       return;
     }
@@ -264,6 +267,20 @@ describe("UpstreamPool over HTTP", () => {
     const outcome = await pool.callTool(i, "tool_1", {}, { timeoutMs: 5000 });
     expect(outcome).toMatchObject({ ok: false, definite: true });
     expect(opened).toEqual([]);
+  });
+
+  it("sends secret headers from the keychain to servers that take a token", async () => {
+    const server = await httpServer({
+      requireHeader: ["Authorization", "secret-for-Authorization"],
+    });
+    const pool = newPool();
+    cleanup.push(server.close, () => pool.closeAll());
+    const i = integration("token", [], {
+      type: "http",
+      url: server.url,
+      secretHeaders: ["Authorization"],
+    });
+    expect(await pool.listTools(i)).toHaveLength(5);
   });
 
   it("fails definitely when nothing listens", async () => {

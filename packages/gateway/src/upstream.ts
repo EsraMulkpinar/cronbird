@@ -176,7 +176,11 @@ export class UpstreamPool {
         },
       });
       this.states.set(integration.id, { state: "connecting" });
-      const first = this.httpTransport(transport.url, provider);
+      const first = this.httpTransport(
+        transport.url,
+        provider,
+        await this.secretHeaders(integration),
+      );
       const client = this.newClient();
       let needsSignIn = false;
       try {
@@ -348,12 +352,31 @@ export class UpstreamPool {
       storage: this.options.oauthStorage,
       initial: stored,
     });
-    return this.httpTransport(t.url, provider);
+    return this.httpTransport(t.url, provider, await this.secretHeaders(integration));
   }
 
-  private httpTransport(url: string, provider: StoredOAuthProvider): StreamableHTTPClientTransport {
+  /** Header values for an HTTP integration's secretHeaders (from the OS keychain). */
+  private async secretHeaders(integration: Integration): Promise<Record<string, string>> {
+    const t = integration.transport;
+    if (t.type !== "http" || !t.secretHeaders?.length) return {};
+    const resolved = await this.options.resolveSecretEnv(integration.id, t.secretHeaders);
+    const headers: Record<string, string> = {};
+    for (const name of t.secretHeaders) {
+      const value = resolved[name];
+      if (value === undefined || value === "") throw new Error(`missing secret header ${name}`);
+      headers[name] = value;
+    }
+    return headers;
+  }
+
+  private httpTransport(
+    url: string,
+    provider: StoredOAuthProvider,
+    headers: Record<string, string> = {},
+  ): StreamableHTTPClientTransport {
     return new StreamableHTTPClientTransport(new URL(url), {
       authProvider: provider,
+      ...(Object.keys(headers).length > 0 ? { requestInit: { headers } } : {}),
       // Do not keep retrying a dropped stream in the background.
       reconnectionOptions: {
         maxReconnectionDelay: 30_000,
