@@ -11,6 +11,16 @@ export interface CliInfo {
   readonly displayName: string;
   readonly range: { readonly min: string; readonly testedMax?: string };
   readonly installHint: string;
+  /**
+   * Asks the CLI whether the user is signed in. Reads only a yes/no from the
+   * CLI's own status command; Cronbird never touches the credentials.
+   */
+  readonly signIn?: {
+    readonly args: readonly string[];
+    /** true / false, or null when the answer is unclear (treated as signed in). */
+    parse(stdout: string, exitCode: number | null): boolean | null;
+    readonly hint: string;
+  };
 }
 
 export function locate(deps: RunnerDeps, name: string): Promise<string | null> {
@@ -50,6 +60,23 @@ export async function detectCli(
   const text = formatVersion(version);
   const check = checkVersion(version, info.range, info.displayName);
   if (!check.ok) return { state: "unsupported", version: text, hint: check.hint };
+  if (info.signIn) {
+    let status = "";
+    const r = await runProcess({
+      command: executable,
+      args: [...info.signIn.args],
+      cwd,
+      env,
+      timeoutMs: VERSION_TIMEOUT_MS,
+      secrets: [],
+      onStdoutLine: (line) => {
+        if (status.length < 8192) status += `${line}\n`;
+      },
+    });
+    if (!r.spawnError && !r.timedOut && info.signIn.parse(status, r.exitCode) === false) {
+      return { state: "needs-setup", hint: info.signIn.hint };
+    }
+  }
   return {
     state: "ready",
     version: text,

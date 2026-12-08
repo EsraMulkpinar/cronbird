@@ -22,6 +22,13 @@ if (argv.includes("--version")) {
   process.exit(0);
 }
 
+if (argv[0] === "auth" && argv[1] === "status") {
+  process.stdout.write(
+    `${JSON.stringify({ loggedIn: process.env.FAKE_LOGGED_IN !== "0" }, null, 2)}\n`,
+  );
+  process.exit(process.env.FAKE_LOGGED_IN === "0" ? 1 : 0);
+}
+
 const stdin = await readStdin();
 if (process.env.FAKE_RECORD_FILE) {
   writeFileSync(

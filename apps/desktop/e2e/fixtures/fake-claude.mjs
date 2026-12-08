@@ -11,6 +11,10 @@ if (argv.includes("--version")) {
   process.stdout.write("2.1.339 (Claude Code)\n");
   process.exit(0);
 }
+if (argv[0] === "auth") {
+  process.stdout.write('{"loggedIn": true}\n');
+  process.exit(0);
+}
 const flag = (name) => argv[argv.indexOf(name) + 1];
 for await (const _ of process.stdin) {
   // The prompt; not needed.

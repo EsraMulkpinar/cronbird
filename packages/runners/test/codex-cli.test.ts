@@ -161,6 +161,11 @@ describe("CodexCliRunner.run", () => {
 });
 
 describe("CodexCliRunner.detect", () => {
+  it("asks the CLI's own status command whether the user is signed in", async () => {
+    const status = await (await runner({ FAKE_LOGGED_IN: "0" })).detect();
+    expect(status).toMatchObject({ state: "needs-setup" });
+  });
+
   it("is ready at the tested version", async () => {
     expect(await (await runner({ FAKE_VERSION: "0.174.0" })).detect()).toMatchObject({
       state: "ready",

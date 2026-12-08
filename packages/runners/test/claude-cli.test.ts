@@ -190,6 +190,11 @@ describe("ClaudeCliRunner.run", () => {
 });
 
 describe("ClaudeCliRunner.detect", () => {
+  it("asks the CLI's own status command whether the user is signed in", async () => {
+    const status = await (await runner({ FAKE_LOGGED_IN: "0" })).detect();
+    expect(status).toMatchObject({ state: "needs-setup" });
+  });
+
   it("is ready within the tested range", async () => {
     const status = await (await runner({ FAKE_VERSION: "2.1.300" })).detect();
     expect(status).toMatchObject({ state: "ready", version: "2.1.300" });

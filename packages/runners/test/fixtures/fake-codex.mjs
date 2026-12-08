@@ -21,6 +21,13 @@ if (argv.includes("--version")) {
   process.exit(0);
 }
 
+if (argv[0] === "login" && argv[1] === "status") {
+  const ok = process.env.FAKE_LOGGED_IN !== "0";
+  process.stderr.write(ok ? "Logged in using ChatGPT\n" : "Not logged in\n");
+  process.stdout.write(ok ? "Logged in using ChatGPT\n" : "Not logged in\n");
+  process.exit(ok ? 0 : 1);
+}
+
 const stdin = argv.at(-1) === "-" ? readFileSync(0, "utf8") : "";
 if (process.env.FAKE_RECORD_FILE) {
   writeFileSync(

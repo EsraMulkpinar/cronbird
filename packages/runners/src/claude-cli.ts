@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 import type { ProviderStatus, Runner, RunnerResult, RunRequest, RunUsage } from "@cronbird/core";
 import {
+  type CliInfo,
   detectCli,
   exitDescription,
   invalidRequest,
@@ -21,7 +22,19 @@ const INFO = {
   range: SUPPORTED_VERSIONS["claude-cli"],
   installHint:
     "Install Claude Code (https://code.claude.com) and sign in by running `claude` once in a terminal.",
-} as const;
+  signIn: {
+    args: ["auth", "status"],
+    parse: (stdout: string) => {
+      try {
+        const v = (JSON.parse(stdout) as { loggedIn?: unknown }).loggedIn;
+        return typeof v === "boolean" ? v : null;
+      } catch {
+        return null;
+      }
+    },
+    hint: "Claude Code is not signed in. Run `claude` once in a terminal and sign in.",
+  },
+} as const satisfies CliInfo;
 
 export const CLAUDE_MCP_CONFIG_FILE = "cronbird-mcp.json";
 

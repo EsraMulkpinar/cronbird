@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 import type { ProviderStatus, Runner, RunnerResult, RunRequest, RunUsage } from "@cronbird/core";
 import {
+  type CliInfo,
   detectCli,
   exitDescription,
   invalidRequest,
@@ -20,7 +21,13 @@ const INFO = {
   range: SUPPORTED_VERSIONS["codex-cli"],
   installHint:
     "Install the Codex CLI (https://developers.openai.com/codex/cli) and sign in by running `codex` once in a terminal.",
-} as const;
+  signIn: {
+    args: ["login", "status"],
+    parse: (stdout: string, exitCode: number | null) =>
+      /not logged in/i.test(stdout) ? false : exitCode === 0 ? true : null,
+    hint: "The Codex CLI is not signed in. Run `codex login` in a terminal.",
+  },
+} as const satisfies CliInfo;
 
 /** The child's environment variable Codex reads the gateway token from. */
 export const CODEX_TOKEN_ENV = "CRONBIRD_GATEWAY_TOKEN";
