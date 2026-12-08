@@ -80,13 +80,13 @@ const TR: readonly Rule[] = [
     (m) =>
       `${m[1]} ${m[2]} çok eski; Cronbird ${m[3]} veya daha yenisini istiyor. Güncelleyip tekrar dene.`,
   ],
-  [
-    /^(claude-cli|codex-cli|openai-api): (.+)$/s,
-    (m) => `${m[1]}: ${localizeMessage(m[2] ?? "", "tr")}`,
-  ],
   // Runs
   [/^This automation is already running\.$/, () => "Bu otomasyon zaten çalışıyor."],
   [/^The automation has no read tools\.$/, () => "Otomasyonun okuma aracı yok."],
+  [
+    /^Choose at least one read tool before turning this automation on\.$/,
+    () => "Bu otomasyonu açmadan önce en az bir okuma aracı seç.",
+  ],
   [/^Tools are not ready: (.+)$/, (m) => `Araçlar hazır değil: ${m[1]}`],
   [/^The run hit its time limit\.$/, () => "Çalışma süre sınırına ulaştı."],
   [/^The run was cancelled\.$/, () => "Çalışma iptal edildi."],
@@ -208,8 +208,17 @@ const TR: readonly Rule[] = [
 ];
 
 /** The message in the given UI language, or unchanged when it is not known. */
+const PROVIDER_PREFIX = /^(claude-cli|codex-cli|openai-api): (.+)$/s;
+
 export function localizeMessage(text: string, locale: Locale): string {
   if (locale !== "tr" || !text) return text;
+  // A provider hint keeps its prefix; only one level is translated.
+  const prefixed = text.match(PROVIDER_PREFIX);
+  if (prefixed) return `${prefixed[1]}: ${translate(prefixed[2] ?? "")}`;
+  return translate(text);
+}
+
+function translate(text: string): string {
   for (const [pattern, render] of TR) {
     const m = text.match(pattern);
     if (m) return render(m);

@@ -17,6 +17,13 @@ describe("localizeMessage", () => {
     ).toMatch(/^claude-cli: Claude Code'da oturum açılmamış/);
   });
 
+  it("translates only one provider prefix, so nested prefixes stay cheap", () => {
+    const nested = `${"claude-cli: ".repeat(20000)}The run was cancelled.`;
+    const started = Date.now();
+    expect(localizeMessage(nested, "tr").startsWith("claude-cli: claude-cli: ")).toBe(true);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
   it("leaves English and unknown messages unchanged", () => {
     expect(localizeMessage("This automation is already running.", "en")).toBe(
       "This automation is already running.",
