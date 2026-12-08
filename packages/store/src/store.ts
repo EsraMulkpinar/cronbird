@@ -31,6 +31,11 @@ export interface InboxEntry {
   readonly actions: readonly Action[];
   /** The user marked this subject seen with this signature. */
   readonly seen: boolean;
+  /**
+   * Only on entries that need attention: the id of the item in today's inbox
+   * about the same subject, when a newer run reported it again.
+   */
+  readonly replacedBy?: string;
 }
 
 export interface RunRecordStart {
@@ -369,16 +374,53 @@ export class Store {
     );
   }
 
-  /** Items removed from the inbox but with an action that still needs attention. */
+  /**
+   * Items removed from the inbox but with an action that still needs attention:
+   * in flight, failed, stale, or sent with an unknown outcome the user has not
+   * checked yet. They stay until the user handles them (dismiss, retry, or say
+   * they checked an unknown one). An entry about a subject that is back in the
+   * inbox from a newer run names that item in `replacedBy`.
+   */
   actionsNeedingAttention(): InboxEntry[] {
-    return this.#entries(
-      this.#all(
-        `SELECT DISTINCT i.* FROM items i JOIN actions a ON a.item_id = i.id
-         WHERE a.state IN ('approved', 'executing', 'failed', 'unknown', 'stale')
-           AND i.run_id NOT IN (SELECT current_run_id FROM automation_state WHERE current_run_id IS NOT NULL)
-         ORDER BY i.created_at DESC`,
-      ),
+    const rows = this.#all(
+      `SELECT DISTINCT i.* FROM items i JOIN actions a ON a.item_id = i.id
+       WHERE (a.state IN ('approved', 'executing', 'failed', 'stale')
+              OR (a.state = 'unknown'
+                  AND NOT EXISTS (SELECT 1 FROM action_log l WHERE l.action_id = a.id AND l.event = 'checked')))
+         AND i.run_id NOT IN (SELECT current_run_id FROM automation_state WHERE current_run_id IS NOT NULL)
+       ORDER BY i.created_at DESC`,
     );
+    const current = new Map(
+      this.#all(
+        `SELECT i.id, i.automation_id, i.subject FROM items i
+         JOIN automation_state s ON s.current_run_id = i.run_id`,
+      ).map((r) => [`${String(r.automation_id)}\u0000${String(r.subject)}`, String(r.id)]),
+    );
+    return this.#entries(rows).map((entry) => {
+      const replacedBy = current.get(`${entry.item.automationId}\u0000${entry.item.subject}`);
+      return replacedBy ? { ...entry, replacedBy } : entry;
+    });
+  }
+
+  /**
+   * The user checked by hand whether an action with an unknown outcome went
+   * through. The action stays `unknown` (it is never sent or proposed again);
+   * it only stops asking for attention.
+   */
+  markUnknownChecked(actionId: string): boolean {
+    return this.transaction(() => {
+      const row = this.#get("SELECT state FROM actions WHERE id = ?", actionId);
+      if (!row || String(row.state) !== "unknown") return false;
+      this.#run(
+        "INSERT INTO action_log (id, action_id, at, event, detail) VALUES (?, ?, ?, ?, ?)",
+        randomUUID(),
+        actionId,
+        new Date().toISOString(),
+        "checked",
+        "",
+      );
+      return true;
+    });
   }
 
   getItem(id: string): InboxItem | null {

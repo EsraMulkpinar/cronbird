@@ -321,6 +321,44 @@ describe("actions", () => {
     startRun("r2");
     store.saveRunItems("r2", "a1", [], false);
     expect(store.actionsNeedingAttention().map((e) => e.item.subject)).toEqual(["s"]);
+    expect(store.actionsNeedingAttention()[0]?.replacedBy).toBeUndefined();
+  });
+
+  it("names the current item when a stale draft's subject is back in the inbox", () => {
+    startRun("r1");
+    const stale: Action = { ...proposal("r1", "r1-s"), state: "stale" };
+    store.saveRunItems("r1", "a1", [accepted("r1", "s", "s1", [stale])], false);
+    startRun("r2");
+    store.saveRunItems(
+      "r2",
+      "a1",
+      [accepted("r2", "s", "s2", [proposal("r2", "r2-s", "act2")]), accepted("r2", "t")],
+      false,
+    );
+    // The old draft stays visible until the user dismisses it…
+    const attention = store.actionsNeedingAttention();
+    expect(attention.map((e) => [e.item.id, e.replacedBy])).toEqual([["r1-s", "r2-s"]]);
+    expect(store.inbox().map((e) => e.item.id)).toEqual(["r2-s", "r2-t"]);
+    // …and leaves once it is dismissed.
+    const dismissed: Action = { ...stale, state: "dismissed" };
+    expect(store.updateAction(dismissed, "stale", "dismiss")).toBe(true);
+    expect(store.actionsNeedingAttention()).toEqual([]);
+  });
+
+  it("keeps an unknown outcome in view until the user says they checked it", () => {
+    startRun("r1");
+    const unknown: Action = { ...proposal("r1", "r1-s"), state: "unknown", error: "closed" };
+    store.saveRunItems("r1", "a1", [accepted("r1", "s", "s1", [unknown])], false);
+    startRun("r2");
+    store.saveRunItems("r2", "a1", [], false);
+    expect(store.actionsNeedingAttention()).toHaveLength(1);
+    // Only an unknown action can be marked checked.
+    expect(store.markUnknownChecked("nope")).toBe(false);
+    expect(store.markUnknownChecked("act1")).toBe(true);
+    expect(store.actionsNeedingAttention()).toEqual([]);
+    // It stays unknown, so it is never proposed or sent again.
+    expect(store.getAction("act1")?.state).toBe("unknown");
+    expect(store.actionLog("act1").map((e) => e.event)).toEqual(["checked"]);
   });
 });
 
