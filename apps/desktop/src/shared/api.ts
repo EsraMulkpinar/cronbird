@@ -128,8 +128,15 @@ export interface IntegrationInput {
         /** Values go to the keychain; only names are stored with the integration. */
         readonly secretEnv: Readonly<Record<string, string>>;
       }
-    | { readonly type: "http"; readonly url: string };
+    | {
+        readonly type: "http";
+        readonly url: string;
+        /** Header values (e.g. Authorization) go to the keychain; empty keeps the stored one. */
+        readonly secretHeaders?: Readonly<Record<string, string>>;
+      };
   readonly allowedLinkHosts: readonly string[];
+  /** Set by the Add form: refuse to replace an existing integration with this id. */
+  readonly isNew?: boolean;
 }
 
 export type ConnectionState =

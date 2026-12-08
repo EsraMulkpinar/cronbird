@@ -315,6 +315,36 @@ describe("integrations", () => {
     expect(deps.secrets.get("integration:chat:oauth")).toBeNull();
   });
 
+  it("refuses to add an integration over an existing id", async () => {
+    store.saveIntegration(chat);
+    const result = await core.integrations.save({
+      id: "chat",
+      name: "Other",
+      transport: { type: "stdio", command: "other", args: [], secretEnv: {} },
+      allowedLinkHosts: [],
+      isNew: true,
+    });
+    expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/already exists/) });
+    expect(store.getIntegration("chat")?.name).toBe("Chat");
+  });
+
+  it("keeps secret header values in the keychain, only their names with the integration", async () => {
+    await core.integrations.save({
+      id: "remote",
+      name: "Remote",
+      transport: {
+        type: "http",
+        url: "https://mcp.example.com/mcp",
+        secretHeaders: { Authorization: "Bearer xyz" },
+      },
+      allowedLinkHosts: [],
+    });
+    const stored = store.getIntegration("remote");
+    expect(JSON.stringify(stored)).not.toContain("xyz");
+    expect(stored?.transport).toMatchObject({ secretHeaders: ["Authorization"] });
+    expect(deps.secrets.get("integration:remote:env:Authorization")).toBe("Bearer xyz");
+  });
+
   it("refreshes tools: new ones start blocked", async () => {
     store.saveIntegration({ ...chat, id: "new", tools: [] });
     const view = await core.integrations.refresh("new");
@@ -363,11 +393,12 @@ describe("settings", () => {
 
 describe("providers", () => {
   it("reports whether an OpenAI key is stored, never the key", async () => {
-    await core.providers.setOpenAiKey("sk-test");
+    await expect(core.providers.setOpenAiKey("x")).rejects.toThrow(/start with sk-/);
+    await core.providers.setOpenAiKey("sk-test-0123456789abcdefghij"); // gitleaks:allow (fake)
     const info = await core.providers.status();
     const openai = info.find((p) => p.kind === "openai-api");
     expect(openai?.hasKey).toBe(true);
-    expect(JSON.stringify(info)).not.toContain("sk-test");
+    expect(JSON.stringify(info)).not.toContain("sk-test-0123");
   });
 });
 

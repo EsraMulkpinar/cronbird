@@ -404,33 +404,45 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       const checked = checkIntegrationInput(input);
       if ("error" in checked) return { ok: false, error: checked.error };
       const existing = this.#d.store.getIntegration(checked.id);
-      let transport: IntegrationTransport;
-      if (checked.transport.type === "stdio") {
-        const names = Object.keys(checked.transport.secretEnv);
-        try {
-          for (const [name, value] of Object.entries(checked.transport.secretEnv)) {
-            // An empty value keeps the stored one (the window never sees secrets).
-            if (value !== "")
-              this.#d.secrets.set(secretKeys.integrationEnv(checked.id, name), value);
-          }
-        } catch (error) {
-          return { ok: false, error: (error as Error).message };
-        }
-        transport = {
-          type: "stdio",
-          command: checked.transport.command,
-          args: checked.transport.args,
-          secretEnv: names,
-        };
-        if (existing?.transport.type === "stdio") {
-          for (const old of existing.transport.secretEnv) {
-            if (!names.includes(old))
-              this.#d.secrets.delete(secretKeys.integrationEnv(checked.id, old));
-          }
-        }
-      } else {
-        transport = { type: "http", url: checked.transport.url };
+      if (checked.isNew && existing) {
+        return { ok: false, error: `An integration with the id "${checked.id}" already exists.` };
       }
+      // Secret values go to the keychain; an empty value keeps the stored one
+      // (the window never sees secrets). Names no longer used are deleted.
+      const secretValues =
+        checked.transport.type === "stdio"
+          ? checked.transport.secretEnv
+          : checked.transport.secretHeaders;
+      const names = Object.keys(secretValues);
+      try {
+        for (const [name, value] of Object.entries(secretValues)) {
+          if (value !== "") this.#d.secrets.set(secretKeys.integrationEnv(checked.id, name), value);
+        }
+      } catch (error) {
+        return { ok: false, error: (error as Error).message };
+      }
+      const oldNames = !existing
+        ? []
+        : existing.transport.type === "stdio"
+          ? existing.transport.secretEnv
+          : (existing.transport.secretHeaders ?? []);
+      for (const old of oldNames) {
+        if (!names.includes(old))
+          this.#d.secrets.delete(secretKeys.integrationEnv(checked.id, old));
+      }
+      const transport: IntegrationTransport =
+        checked.transport.type === "stdio"
+          ? {
+              type: "stdio",
+              command: checked.transport.command,
+              args: checked.transport.args,
+              secretEnv: names,
+            }
+          : {
+              type: "http",
+              url: checked.transport.url,
+              ...(names.length > 0 ? { secretHeaders: names } : {}),
+            };
       // A different server is a new trust decision: its sign-in is not carried
       // over, and its tools start again as blocked until reviewed.
       const sameServer = existing !== null && sameEndpoint(existing.transport, transport);
@@ -520,7 +532,14 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       ),
     setOpenAiKey: async (key) => {
       if (key === null || key === "") this.#d.secrets.delete(secretKeys.openAiKey);
-      else this.#d.secrets.set(secretKeys.openAiKey, str(key, 500).trim());
+      else {
+        const value = str(key, 500).trim();
+        // A cheap shape check; the key is only really tested by a run.
+        if (!/^sk-[A-Za-z0-9_-]{20,}$/.test(value)) {
+          throw new Error("That does not look like an OpenAI API key (they start with sk-).");
+        }
+        this.#d.secrets.set(secretKeys.openAiKey, value);
+      }
       this.#d.changed("providers");
     },
   };
@@ -738,7 +757,8 @@ type CheckedIntegration = {
   allowedLinkHosts: string[];
   transport:
     | { type: "stdio"; command: string; args: string[]; secretEnv: Record<string, string> }
-    | { type: "http"; url: string };
+    | { type: "http"; url: string; secretHeaders: Record<string, string> };
+  isNew: boolean;
 };
 
 function checkIntegrationInput(input: IntegrationInput): CheckedIntegration | { error: string } {
@@ -764,6 +784,7 @@ function checkIntegrationInput(input: IntegrationInput): CheckedIntegration | { 
       name,
       allowedLinkHosts: hosts.hosts,
       transport: { type: "stdio", command, args: t.args.map(String), secretEnv },
+      isNew: input.isNew === true,
     };
   }
   if (t?.type === "http") {
@@ -780,7 +801,20 @@ function checkIntegrationInput(input: IntegrationInput): CheckedIntegration | { 
     }
     if (parsed.username || parsed.password)
       return { error: "Put credentials in the sign-in, not the URL." };
-    return { id, name, allowedLinkHosts: hosts.hosts, transport: { type: "http", url } };
+    const secretHeaders: Record<string, string> = {};
+    for (const [k, v] of Object.entries(t.secretHeaders ?? {})) {
+      if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/.test(k))
+        return { error: `Invalid header name: ${k}` };
+      if (/[\r\n]/.test(String(v))) return { error: `Invalid value for header ${k}.` };
+      secretHeaders[k] = String(v);
+    }
+    return {
+      id,
+      name,
+      allowedLinkHosts: hosts.hosts,
+      transport: { type: "http", url, secretHeaders },
+      isNew: input.isNew === true,
+    };
   }
   return { error: "Unknown transport." };
 }
