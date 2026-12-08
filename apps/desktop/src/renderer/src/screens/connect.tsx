@@ -8,6 +8,7 @@ import { CATALOG, type CatalogEntry, monogram } from "../../../shared/catalog.js
 import { api, useQuery } from "../data.js";
 import { errorMessage, slugFromName } from "../format.js";
 import { useT } from "../locale.js";
+import { useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
 import { Button, Disclosure, Field, Spinner } from "../ui/ui.js";
 
@@ -491,5 +492,35 @@ export function SignInAgainLink({ onClick }: { readonly onClick: () => void }) {
     <Button small variant="primary" icon="key" onClick={onClick}>
       {t("signIn.again")}
     </Button>
+  );
+}
+
+/** Integrations in use whose sign-in expired, each with "Sign in again". For the Inbox. */
+export function ExpiredSignIns() {
+  const t = useT();
+  const nav = useNav();
+  const q = useQuery(["integrations", "automations"], () => api().integrations.list());
+  const expired = (q.data ?? []).filter(
+    (v) =>
+      v.connection.state === "needs-auth" &&
+      v.usedBy.length > 0 &&
+      v.integration.transport.type === "http",
+  );
+  if (expired.length === 0) return null;
+  return (
+    <div className="banners">
+      {expired.map((v) => (
+        <div key={v.integration.id} className="banner">
+          <Icon name="key" />
+          <span className="banner-text">
+            <span className="banner-title">{v.integration.name}</span>
+            <span className="banner-detail">{t("signIn.expired")}</span>
+          </span>
+          <SignInAgainLink
+            onClick={() => nav.push({ screen: "integration", id: v.integration.id, signIn: true })}
+          />
+        </div>
+      ))}
+    </div>
   );
 }

@@ -2,6 +2,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { IntegrationView } from "../../../shared/api.js";
 import { renderApp } from "../test/render.js";
 
 async function openTab(name: string) {
@@ -364,6 +365,24 @@ describe("sign in again", () => {
     await vi.waitFor(() => expect(authorize).toHaveBeenCalledWith("tracker"));
     expect(await screen.findByRole("heading", { name: "Issue tracker" })).toBeTruthy();
     await vi.waitFor(() => expect(screen.queryByText("Sign-in expired.")).toBeNull());
+  });
+});
+
+describe("inbox sign-in", () => {
+  it("names an integration in use whose sign-in expired", async () => {
+    const { api } = await renderApp();
+    const view = (await api.integrations.list()).find((v) => v.integration.id === "chat");
+    if (!view) throw new Error("no chat");
+    const expired: IntegrationView = {
+      ...view,
+      connection: { state: "needs-auth" },
+      integration: { ...view.integration, transport: { type: "http", url: "https://x.example" } },
+    };
+    vi.spyOn(api.integrations, "list").mockResolvedValue([expired]);
+    await openTab("Integrations");
+    await openTab("Inbox");
+    expect(await screen.findByText("Sign-in expired.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in again" })).toBeTruthy();
   });
 });
 

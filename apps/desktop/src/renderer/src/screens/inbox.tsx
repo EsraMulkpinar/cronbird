@@ -18,6 +18,7 @@ import {
   Page,
   Toggle,
 } from "../ui/ui.js";
+import { ExpiredSignIns } from "./connect.js";
 
 export function InboxScreen() {
   const t = useT();
@@ -66,6 +67,7 @@ export function InboxScreen() {
       ) : (
         <>
           <InboxHeader view={view} />
+          <ExpiredSignIns />
           <ErrorText error={q.error} />
           {view.attention.length > 0 || visible.length > 0 ? (
             <ul className="list">
