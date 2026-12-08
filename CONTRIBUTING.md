@@ -5,7 +5,7 @@ before it is merged.
 
 ## Setup
 
-Node.js 22 (see `.nvmrc`) and pnpm.
+Node.js 24 (see `.nvmrc`) and pnpm.
 
 ```sh
 pnpm install
@@ -41,6 +41,16 @@ CI runs the same on macOS, Windows and Linux.
 Use [Conventional Commits](https://www.conventionalcommits.org): `feat(core): ...`,
 `fix(desktop): ...`, `docs: ...`. Keep one logical change per pull request and say
 what you verified.
+
+A user-visible change gets a line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md).
+Templates live in `packages/templates/templates/`; see
+[docs/automations.md](docs/automations.md) for how to write one.
+
+## Releases
+
+Maintainers tag `vX.Y.Z`; the release workflow builds every platform into a draft
+GitHub release. See [ADR 0007](docs/adr/0007-packaging-and-updates.md) and the
+[launch checklist](docs/launch-checklist.md).
 
 By contributing you agree that your work is licensed under Apache-2.0.
 

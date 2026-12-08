@@ -10,7 +10,8 @@ within a week.
 
 Cronbird runs an AI agent over content from outside services (chat messages, issue
 comments, pull requests). Anyone who can write into those services can try to steer
-the agent. The design assumes they will.
+the agent. The design assumes they will. This is the short version; the full one,
+with each protection mapped to code, is [docs/threat-model.md](docs/threat-model.md).
 
 ### What protects you
 
