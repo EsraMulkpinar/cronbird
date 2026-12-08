@@ -9,7 +9,7 @@ async function openReview(title: string) {
   const row = (await screen.findByText(title)).closest("li");
   if (!row) throw new Error("no row");
   await userEvent.click(within(row).getByRole("button", { name: "Review" }));
-  await screen.findByRole("heading", { name: "Review action" });
+  await screen.findByRole("heading", { name: "Review the suggested change" });
 }
 
 describe("approval screen", () => {
@@ -19,7 +19,7 @@ describe("approval screen", () => {
     expect(screen.getByText("github/create_issue_comment")).toBeTruthy();
     expect(
       screen.getByText(
-        "Cronbird will re-check the source, then call this tool once with exactly these values.",
+        "When you approve, Cronbird checks once more that nothing has changed, then makes exactly this change, once.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("acme")).toBeTruthy();
@@ -95,9 +95,9 @@ describe("approval screen", () => {
     ["stale", "The source changed since the draft; nothing was sent."],
     [
       "unknown",
-      "Cronbird can't tell whether it went through. It will not retry. Check the target yourself.",
+      "Cronbird can't tell whether it went through, so it won't try again. Check the app yourself.",
     ],
-    ["failed", "The call failed. Nothing was sent."],
+    ["failed", "It didn't go through. Nothing was sent."],
   ] as const)("shows the %s outcome", async (outcome, text) => {
     await renderApp({}, (api) => api.outcomes.set("a1", outcome));
     await openReview("#482 Add retry with backoff to webhook delivery");

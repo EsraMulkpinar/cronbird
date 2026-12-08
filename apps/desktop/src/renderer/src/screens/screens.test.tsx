@@ -38,14 +38,16 @@ describe("automation editor", () => {
     const name = screen.getByLabelText("Name");
     expect(name.getAttribute("aria-describedby")).toBeTruthy();
     expect(screen.getByText("Give the automation a name.")).toBeTruthy();
-    expect(screen.getByText("Write what the agent should look for.")).toBeTruthy();
+    expect(screen.getByText("Write what the AI should look for.")).toBeTruthy();
 
     // Errors the main process returns land next to their fields too.
     await userEvent.type(name, "Mine");
-    await userEvent.type(screen.getByLabelText("Prompt"), "Look.");
+    await userEvent.type(screen.getByLabelText("What to look for"), "Look.");
     save.mockResolvedValueOnce({ ok: false, errors: ["limits.maxItems: Too big: expected <=100"] });
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Max items must be a number of zero or more.")).toBeTruthy();
+    expect(
+      await screen.findByText("Most findings per run must be a number of zero or more."),
+    ).toBeTruthy();
     expect(screen.queryByText(/Too big/)).toBeNull();
   });
 
@@ -354,7 +356,7 @@ describe("onboarding", () => {
     // Save sits in the onboarding footer, next to Back.
     await userEvent.click(await screen.findByRole("button", { name: "Save and continue" }));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Start dry run" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Start a test run" }));
     expect(await screen.findByText("Dry run: nothing was added to the inbox.")).toBeTruthy();
     expect(screen.getByText("#491 Speed up the export job")).toBeTruthy();
 
