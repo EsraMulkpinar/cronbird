@@ -1455,7 +1455,11 @@ button.row-main::before {
 }
 
 .row-time {
-  min-width: 56px;
+  /* Fixed width, so the Review buttons line up whatever the time reads. */
+  flex: none;
+  width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: right;
   color: var(--faint);
   font-size: 12px;
