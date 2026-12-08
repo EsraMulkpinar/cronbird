@@ -191,9 +191,11 @@ describe("automations", () => {
   it("refuses an enabled automation without read tools", async () => {
     const result = await core.automations.save({ ...input, readTools: [] });
     expect(result).toMatchObject({ ok: false, errors: [expect.stringMatching(/^readTools:/)] });
-    expect((await core.automations.save({ ...input, readTools: [], enabled: false })).ok).toBe(
-      true,
-    );
+    const off = await core.automations.save({ ...input, readTools: [], enabled: false });
+    expect(off.ok).toBe(true);
+    if (!off.ok) return;
+    // The list toggle cannot turn it on either.
+    await expect(core.automations.setEnabled(off.id, true)).rejects.toThrow(/read tool/);
   });
 
   it("returns validation errors from the file schema", async () => {

@@ -336,6 +336,9 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       const file = this.#d.repo.get(str(id, 100));
       if (!file?.automation)
         throw new Error("This automation has errors and cannot be changed here.");
+      if (enabled && file.automation.readTools.length === 0) {
+        throw new Error("Choose at least one read tool before turning this automation on.");
+      }
       const { id: _id, ...rest } = file.automation;
       const result = this.#d.repo.save({ ...rest, enabled: Boolean(enabled) }, file.id);
       if (!result.ok) throw new Error(result.errors.join("; "));
