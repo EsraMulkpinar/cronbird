@@ -38,6 +38,39 @@ jobs:
         continue-on-error: true
         run: pnpm audit --prod --audit-level high
 
+  e2e:
+    name: End-to-end (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Electron 45 downloads its binary on first use, not in a postinstall script.
+      - name: Download the Electron binary
+        working-directory: apps/desktop
+        run: node node_modules/electron/install.js
+      - name: Run end-to-end tests
+        if: runner.os != 'Linux'
+        run: pnpm --filter @cronbird/desktop e2e
+      - name: Run end-to-end tests (virtual display)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a pnpm --filter @cronbird/desktop e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-results-${{ matrix.os }}
+          path: apps/desktop/e2e-results
+          retention-days: 7
+
   package:
     name: Package smoke test (linux, unpacked)
     runs-on: ubuntu-latest

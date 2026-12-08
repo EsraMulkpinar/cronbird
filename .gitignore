@@ -8,3 +8,4 @@ coverage/
 .env
 .env.*
 .claude/
+e2e-results/
