@@ -44,7 +44,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The write token is not left in the git config, so dependency code run
+      # by `pnpm check` cannot read it; only the upload step gets GH_TOKEN.
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
@@ -173,7 +177,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The write token is not left in the git config, so dependency code run
+      # by `pnpm check` cannot read it; only the upload step gets GH_TOKEN.
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v5
         with:
