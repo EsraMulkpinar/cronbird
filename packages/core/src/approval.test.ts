@@ -83,6 +83,24 @@ describe("start", () => {
   });
 });
 
+describe("precheck-failed", () => {
+  const approved = run(base, { type: "approve", at });
+
+  it("fails an approved action whose precondition could not be read", () => {
+    const failed = run(approved, { type: "precheck-failed", at, error: "server down" });
+    expect(failed.state).toBe("failed");
+    expect(failed.error).toBe("server down");
+    expect(run(failed, { type: "reset" }).state).toBe("proposed");
+  });
+
+  it("is refused in any other state", () => {
+    const executing = run(approved, { type: "start" });
+    for (const action of [base, executing]) {
+      expect(transition(action, { type: "precheck-failed", at, error: "x" }).ok).toBe(false);
+    }
+  });
+});
+
 describe("outcome", () => {
   const executing = run(base, { type: "approve", at }, { type: "start" });
 
