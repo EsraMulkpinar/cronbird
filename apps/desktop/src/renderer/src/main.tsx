@@ -17,9 +17,14 @@ function render() {
   );
 }
 
-// In Electron the preload script provides the bridge. Opened in a plain
-// browser (`pnpm dev:web`) there is none, so an in-memory mock stands in.
-if ((window as { cronbird?: CronbirdApi }).cronbird === undefined) {
+if ((window as { cronbird?: CronbirdApi }).cronbird !== undefined) {
+  // The window has macOS traffic lights over the sidebar (hiddenInset title bar).
+  if (/Mac/.test(navigator.userAgent)) document.documentElement.dataset.platform = "mac";
+  render();
+} else if (import.meta.env.DEV) {
+  // Opened in a plain browser (`pnpm dev:web`) there is no preload bridge, so an
+  // in-memory mock stands in. `import.meta.env.DEV` is false in a production
+  // build, so this branch and the mock are left out of the bundle.
   import("./dev/mock-api.js").then(({ createMockApi }) => {
     const params = new URLSearchParams(window.location.search);
     const theme = params.get("theme");
@@ -33,7 +38,5 @@ if ((window as { cronbird?: CronbirdApi }).cronbird === undefined) {
     render();
   }, console.error);
 } else {
-  // The window has macOS traffic lights over the sidebar (hiddenInset title bar).
-  if (/Mac/.test(navigator.userAgent)) document.documentElement.dataset.platform = "mac";
-  render();
+  throw new Error("The preload bridge is missing.");
 }
