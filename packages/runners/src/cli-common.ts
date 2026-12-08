@@ -1,0 +1,121 @@
+import type { ProviderStatus, RunnerResult, RunRequest, RunUsage } from "@cronbird/core";
+import type { RunnerDeps } from "./deps.js";
+import { findExecutable } from "./find-executable.js";
+import { type ProcessResult, runProcess } from "./process.js";
+import { checkVersion, formatVersion, parseVersion } from "./versions.js";
+
+export const VERSION_TIMEOUT_MS = 10_000;
+
+export interface CliInfo {
+  readonly name: string;
+  readonly displayName: string;
+  readonly range: { readonly min: string; readonly testedMax?: string };
+  readonly installHint: string;
+}
+
+export function locate(deps: RunnerDeps, name: string): Promise<string | null> {
+  return deps.findExecutable ? deps.findExecutable(name) : findExecutable(name, deps.env);
+}
+
+/** Finds the CLI and checks its version. Runs `--version` only; never a model call. */
+export async function detectCli(
+  deps: RunnerDeps,
+  info: CliInfo,
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+): Promise<ProviderStatus> {
+  const executable = await locate(deps, info.name);
+  if (!executable) return { state: "missing", hint: info.installHint };
+  let output = "";
+  const result = await runProcess({
+    command: executable,
+    args: ["--version"],
+    cwd,
+    env,
+    timeoutMs: VERSION_TIMEOUT_MS,
+    secrets: [],
+    onLog: (line) => {
+      output += `${line}\n`;
+    },
+  });
+  const version = parseVersion(output);
+  if (result.exitCode !== 0 || !version) {
+    return {
+      state: "missing",
+      hint: `${info.displayName} was found at ${executable} but \`${info.name} --version\` did not work${
+        result.timedOut ? " (timed out)" : ""
+      }. Reinstall it and try again.`,
+    };
+  }
+  const text = formatVersion(version);
+  const check = checkVersion(version, info.range, info.displayName);
+  if (!check.ok) return { state: "unsupported", version: text, hint: check.hint };
+  return {
+    state: "ready",
+    version: text,
+    path: executable,
+    ...(check.warning !== undefined ? { warning: check.warning } : {}),
+  };
+}
+
+/** Maps a process that did not finish normally to a result, or null if it did. */
+export function processFailure(
+  proc: ProcessResult,
+  name: string,
+  usage: RunUsage | undefined,
+): RunnerResult | null {
+  const extra = usage ? { usage } : {};
+  if (proc.aborted) {
+    return {
+      ok: false,
+      reason: "cancelled",
+      error: "The run was cancelled.",
+      logTail: proc.logTail,
+      ...extra,
+    };
+  }
+  if (proc.timedOut) {
+    return {
+      ok: false,
+      reason: "timeout",
+      error: "The run hit its time limit.",
+      logTail: proc.logTail,
+      ...extra,
+    };
+  }
+  if (proc.spawnError) {
+    return {
+      ok: false,
+      reason: "error",
+      error: `Could not start ${name}: ${proc.spawnError.message}`,
+      logTail: proc.logTail,
+      ...extra,
+    };
+  }
+  return null;
+}
+
+export function exitDescription(proc: ProcessResult): string {
+  return proc.signal ? `killed by ${proc.signal}` : `exit code ${proc.exitCode}`;
+}
+
+export function validateRequest(request: RunRequest): string | null {
+  if (!request.prompt.trim()) return "The prompt is empty.";
+  if (!/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\//.test(request.gateway.url)) {
+    return "The gateway must listen on loopback.";
+  }
+  if (request.model && !/^[A-Za-z0-9._:/@[\]-]{1,128}$/.test(request.model)) {
+    return `Invalid model name: ${request.model}`;
+  }
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(request.gateway.serverName)) {
+    return `Invalid gateway server name: ${request.gateway.serverName}`;
+  }
+  for (const tool of request.gateway.toolNames) {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(tool)) return `Invalid gateway tool name: ${tool}`;
+  }
+  return null;
+}
+
+export function invalidRequest(error: string): RunnerResult {
+  return { ok: false, reason: "error", error, logTail: "" };
+}
