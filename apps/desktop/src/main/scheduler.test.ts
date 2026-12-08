@@ -1,0 +1,91 @@
+import type { Automation } from "@cronbird/core";
+import { DEFAULT_LIMITS } from "@cronbird/core";
+import { describe, expect, it } from "vitest";
+import { Scheduler } from "./scheduler.js";
+
+const automation: Automation = {
+  id: "a1",
+  name: "A",
+  description: "",
+  enabled: true,
+  provider: "claude-cli",
+  model: "",
+  schedule: { cron: "0 * * * *", timeZone: "UTC", catchUpMinutes: 90 },
+  readTools: [],
+  actionTools: [],
+  limits: DEFAULT_LIMITS,
+  language: "en",
+  prompt: "x",
+};
+
+function harness(
+  options: { paused?: boolean; running?: boolean; automations?: Automation[] } = {},
+) {
+  const state = new Map<string, string>();
+  const started: string[] = [];
+  let now = new Date("2026-03-02T09:00:10Z");
+  const scheduler = new Scheduler({
+    automations: () => options.automations ?? [automation],
+    lastDueAt: (id) => state.get(id) ?? null,
+    setLastDueAt: (id, at) => state.set(id, at),
+    isRunning: () => options.running ?? false,
+    paused: () => options.paused ?? false,
+    start: (a, trigger) => started.push(`${a.id}:${trigger}@${now.toISOString()}`),
+    now: () => now,
+  });
+  return {
+    scheduler,
+    started,
+    state,
+    setNow: (iso: string) => {
+      now = new Date(iso);
+    },
+  };
+}
+
+describe("Scheduler", () => {
+  it("does not run a newly seen automation, then runs it when due", () => {
+    const h = harness();
+    h.scheduler.tick();
+    expect(h.started).toEqual([]);
+    h.setNow("2026-03-02T10:00:05Z");
+    h.scheduler.tick();
+    h.scheduler.tick();
+    expect(h.started).toEqual(["a1:schedule@2026-03-02T10:00:05.000Z"]);
+  });
+
+  it("catches up once after sleeping through several due times", () => {
+    const h = harness();
+    h.scheduler.tick();
+    h.setNow("2026-03-02T12:30:00Z");
+    h.scheduler.tick();
+    h.scheduler.tick();
+    expect(h.started).toEqual(["a1:catch-up@2026-03-02T12:30:00.000Z"]);
+  });
+
+  it("skips when paused and does not catch up afterwards", () => {
+    const h = harness({ paused: true });
+    h.scheduler.tick();
+    h.setNow("2026-03-02T10:00:05Z");
+    h.scheduler.tick();
+    expect(h.started).toEqual([]);
+    expect(h.state.get("a1")).toBe("2026-03-02T10:00:00.000Z");
+  });
+
+  it("skips a due time while the previous run is still going", () => {
+    const h = harness({ running: true });
+    h.scheduler.tick();
+    h.setNow("2026-03-02T10:00:05Z");
+    h.scheduler.tick();
+    expect(h.started).toEqual([]);
+  });
+
+  it("ignores disabled automations", () => {
+    const h = harness({ automations: [{ ...automation, enabled: false }] });
+    h.scheduler.tick();
+    h.setNow("2026-03-02T10:00:05Z");
+    h.scheduler.tick();
+    expect(h.started).toEqual([]);
+    expect(h.scheduler.nextDueAt({ ...automation, enabled: false })).toBeNull();
+  });
+});
