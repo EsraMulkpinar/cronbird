@@ -139,7 +139,7 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           args=(${{ matrix.platform }} --publish always "--config.extraMetadata.version=$version")
           if [ "${MAC_ADHOC_SIGN:-}" = "1" ]; then
-            args+=("--config.mac.identity=-")
+            args+=("--config.mac.identity=-" "--config.mac.hardenedRuntime=false")
           fi
           if [ "${AZURE_SIGNING:-}" = "1" ]; then
             args+=(
