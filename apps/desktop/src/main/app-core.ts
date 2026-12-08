@@ -217,10 +217,13 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
   /**
    * An action proposed earlier is only executed if it would still be proposed
    * today: its automation still lists the tool as an action, and the tool is
-   * still classified write (and unchanged since the user reviewed it).
+   * still classified write (and unchanged since the user reviewed it). Its
+   * precondition, which Cronbird calls right before, must still be a read tool
+   * the automation lists. Dry-run proposals are never executed.
    */
   #checkActionStillAllowed(action: Action): void {
     const run = this.#d.store.getRun(action.runId);
+    if (run?.trigger === "dry-run") throw new Error("Actions from a dry run cannot be sent.");
     const automation = run ? this.#d.repo.get(run.automationId)?.automation : null;
     const key = toolRefKey(action.tool);
     if (!automation?.actionTools.some((t) => toolRefKey(t) === key)) {
@@ -230,6 +233,22 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
     const tool = integration?.tools.find((t) => t.name === action.tool.tool);
     if (!tool || effectiveClass(tool) !== "write") {
       throw new Error(`${key} is not classified as a write tool any more.`);
+    }
+    if (action.precondition) {
+      const pre = action.precondition.tool;
+      const preKey = toolRefKey(pre);
+      const preTool = this.#d.store
+        .getIntegration(pre.integrationId)
+        ?.tools.find((t) => t.name === pre.tool);
+      if (
+        !automation.readTools.some((t) => toolRefKey(t) === preKey) ||
+        !preTool ||
+        effectiveClass(preTool) !== "read"
+      ) {
+        throw new Error(
+          `${preKey}, which checks this action first, is no longer an allowed read tool.`,
+        );
+      }
     }
   }
 

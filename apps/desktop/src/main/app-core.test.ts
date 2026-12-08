@@ -129,12 +129,15 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function proposeAction(automationId: string): Action {
+function proposeAction(
+  automationId: string,
+  extra: { trigger?: "schedule" | "dry-run"; precondition?: Action["precondition"] } = {},
+): Action {
   const runId = "run-1";
   store.startRun({
     id: runId,
     automationId,
-    trigger: "schedule",
+    trigger: extra.trigger ?? "schedule",
     provider: "claude-cli",
     startedAt: "2026-01-01T09:00:00Z",
   });
@@ -148,6 +151,7 @@ function proposeAction(automationId: string): Action {
     editable: ["text"],
     state: "proposed",
     createdAt: "2026-01-01T09:00:00Z",
+    ...(extra.precondition ? { precondition: extra.precondition } : {}),
   };
   store.saveRunItems(
     runId,
@@ -223,6 +227,27 @@ describe("approving actions", () => {
     await expect(core.actions.approve("act-1", {})).rejects.toThrow(
       /not classified as a write tool/,
     );
+  });
+
+  it("refuses when the precondition tool is no longer an allowed read tool", async () => {
+    await core.automations.save(input);
+    proposeAction("mentions", {
+      precondition: {
+        tool: { integrationId: "chat", tool: "read_thread" },
+        args: { thread: "T1" },
+        signature: "x",
+      },
+    });
+    await core.integrations.classify("chat", "read_thread", "write");
+    await expect(core.actions.approve("act-1", {})).rejects.toThrow(/no longer an allowed read/);
+    expect(executed).toEqual([]);
+  });
+
+  it("never sends actions proposed by a dry run", async () => {
+    await core.automations.save(input);
+    proposeAction("mentions", { trigger: "dry-run" });
+    await expect(core.actions.approve("act-1", {})).rejects.toThrow(/dry run/);
+    expect(executed).toEqual([]);
   });
 
   it("dismisses and refuses to approve a dismissed action", async () => {

@@ -147,11 +147,14 @@ function ApprovalBody({
         </div>
         {canEdit ? <p className="manifest-promise">{t("approval.promise")}</p> : null}
         {action.precondition ? (
-          <p className="hint">
+          <div className="hint">
             {t("approval.precondition", {
               tool: `${action.precondition.tool.integrationId}/${action.precondition.tool.tool}`,
             })}
-          </p>
+            {Object.keys(action.precondition.args).length > 0 ? (
+              <pre className="mono">{toText(action.precondition.args)}</pre>
+            ) : null}
+          </div>
         ) : null}
 
         <div className="args">
