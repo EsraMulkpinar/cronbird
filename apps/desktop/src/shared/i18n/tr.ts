@@ -265,7 +265,7 @@ export const tr: Messages = {
     "Yapay zekâ bunu yalnızca önerebilir. Sen onayladıktan sonra, gördüğün haliyle yapılır.",
   "tools.blockedMeans": "Hiç kullanılmaz. Yeni ve değişen araçlar burada başlar.",
   "tools.none": "Henüz araç yok. Bağlanıp listelemek için yenile.",
-  "tools.new": "Yeni: yapay zekâ ne yapabilir, seç",
+  "tools.new": "Yeni: ne yapabileceğini seç",
   "tools.changed": "Son baktığından beri değişti",
   "tools.reviewHint": "Yeniden seçene kadar kapalı.",
   "tools.keep": "Böyle kalsın: {cls}",
