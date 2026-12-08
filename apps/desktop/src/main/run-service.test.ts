@@ -214,6 +214,18 @@ describe("RunService", () => {
     expect(lastSpec).toBeNull();
   });
 
+  it("does not start the same automation twice while the first start is checking", async () => {
+    behaviour = async () => ({ ok: false, reason: "error", error: "x", logTail: "" });
+    const svc = service();
+    const [first, second] = await Promise.all([
+      svc.start(automation, "manual"),
+      svc.start(automation, "schedule"),
+    ]);
+    expect(first).toHaveProperty("runId");
+    expect(second).toEqual({ error: "This automation is already running." });
+    await finished(svc, (first as { runId: string }).runId);
+  });
+
   it("records a provider failure", async () => {
     behaviour = async () => ({ ok: false, reason: "auth", error: "not logged in", logTail: "" });
     const svc = service();

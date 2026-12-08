@@ -78,13 +78,18 @@ const LOG_TAIL_BYTES = 4000;
 export class RunService {
   readonly #deps: RunServiceDeps;
   readonly #active = new Map<string, ActiveRun>();
+  /** Automations between the start request and their run being active. */
+  readonly #starting = new Set<string>();
 
   constructor(deps: RunServiceDeps) {
     this.#deps = deps;
   }
 
   isRunning(automationId: string): boolean {
-    return [...this.#active.values()].some((r) => r.automationId === automationId);
+    return (
+      this.#starting.has(automationId) ||
+      [...this.#active.values()].some((r) => r.automationId === automationId)
+    );
   }
 
   runningIds(): string[] {
@@ -105,6 +110,16 @@ export class RunService {
 
   async start(automation: Automation, trigger: RunTrigger): Promise<StartResult> {
     if (this.isRunning(automation.id)) return { error: "This automation is already running." };
+    // Reserved before the first await, so two starts cannot both pass the check.
+    this.#starting.add(automation.id);
+    try {
+      return await this.#start(automation, trigger);
+    } finally {
+      this.#starting.delete(automation.id);
+    }
+  }
+
+  async #start(automation: Automation, trigger: RunTrigger): Promise<StartResult> {
     const problem = await this.preflight(automation);
     const now = this.#now();
     const runId = randomUUID();
@@ -164,15 +179,6 @@ export class RunService {
       .filter((i) => usedIntegrations.has(i.id))
       .flatMap((i) => i.allowedLinkHosts);
 
-    const tools = automation.readTools.map((ref) => {
-      const integration = integrations.find((i) => i.id === ref.integrationId);
-      const tool = integration?.tools.find((t) => t.name === ref.tool);
-      if (!integration || !tool || effectiveClass(tool) !== "read") {
-        throw new Error(`not a read tool: ${toolRefKey(ref)}`);
-      }
-      return { ref, integration, tool };
-    });
-
     let accepted: AcceptedSubmission | null = null;
     let session: GatewaySessionLike | null = null;
     let workDir: string | null = null;
@@ -181,6 +187,15 @@ export class RunService {
     let error: string | undefined;
 
     try {
+      // Inside the try: a tool reclassified since preflight fails the run cleanly.
+      const tools = automation.readTools.map((ref) => {
+        const integration = integrations.find((i) => i.id === ref.integrationId);
+        const tool = integration?.tools.find((t) => t.name === ref.tool);
+        if (!integration || !tool || effectiveClass(tool) !== "read") {
+          throw new Error(`not a read tool: ${toolRefKey(ref)}`);
+        }
+        return { ref, integration, tool };
+      });
       session = this.#deps.gateway.openSession({
         runId,
         tools,
