@@ -79,6 +79,11 @@ describe("parseAutomationFile", () => {
 });
 
 describe("slugify", () => {
+  it("never returns an empty id, whatever the alphabet", () => {
+    expect(slugify("Отчёт по почте")).toBe("automation");
+    expect(slugify("毎朝のまとめ")).toBe("automation");
+  });
+
   it("makes file-name-safe ids", () => {
     expect(slugify("Sabah özeti: İş & PR'lar")).toBe("sabah-ozeti-is-pr-lar");
     expect(slugify("!!!")).toBe("automation");

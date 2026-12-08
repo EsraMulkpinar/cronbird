@@ -355,9 +355,13 @@ const ASCII_FOLD: Readonly<Record<string, string>> = {
   ł: "l",
 };
 
-/** An id from a display name: "Sohbet Çatı" becomes "sohbet-cati". */
-export function slugFromName(value: string): string {
-  return value
+/**
+ * An id from a display name: "Sohbet Çatı" becomes "sohbet-cati". A name with
+ * no Latin letters or digits ("Почта", "メール") gets `fallback`, so the id is
+ * never empty once something is typed.
+ */
+export function slugFromName(value: string, fallback = "integration"): string {
+  const slug = value
     .replace(/[ıİğşçöüßæøœđł]/gi, (ch) => ASCII_FOLD[ch] ?? ASCII_FOLD[ch.toLowerCase()] ?? ch)
     .normalize("NFKD")
     .replace(/\p{M}+/gu, "")
@@ -366,6 +370,7 @@ export function slugFromName(value: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 63)
     .replace(/-+$/, "");
+  return slug || (value.trim() ? fallback : "");
 }
 
 /** "read_thread" → "Read thread", "listPullRequests" → "List pull requests". */

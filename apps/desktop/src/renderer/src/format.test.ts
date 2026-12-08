@@ -9,6 +9,13 @@ import {
 import { translator } from "./i18n.js";
 
 describe("slugFromName", () => {
+  it("falls back to a readable id when the name has no Latin letters", () => {
+    expect(slugFromName("Почта")).toBe("integration");
+    expect(slugFromName("メール", "automation")).toBe("automation");
+    expect(slugFromName("   ")).toBe("");
+    expect(slugFromName("Почта 2")).toBe("2");
+  });
+
   it("turns Turkish letters into plain ASCII", () => {
     expect(slugFromName("Sohbet Çatı")).toBe("sohbet-cati");
     expect(slugFromName("İŞ Ağı Güncelleme Öğün")).toBe("is-agi-guncelleme-ogun");
