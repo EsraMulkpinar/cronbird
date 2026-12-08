@@ -23,6 +23,12 @@ const PRICES: Record<string, { input: number; cachedInput: number; output: numbe
   "gpt-5-nano": { input: 0.05, cachedInput: 0.005, output: 0.4 },
 };
 
+/**
+ * Models Cronbird does not know a price for are budgeted as if they were
+ * expensive, so the budget stops a run too early rather than never.
+ */
+const UNKNOWN_MODEL_PRICE = { input: 15, cachedInput: 1.5, output: 120 };
+
 export interface OpenAiRunnerOptions {
   readonly maxTurns?: number;
 }
@@ -184,7 +190,7 @@ export class OpenAiApiRunner implements Runner {
           if (call.function.name === SUBMIT_TOOL && !result.isError) submitted = true;
         }
 
-        const cost = costOf(model, usage);
+        const cost = costOf(model, usage, true);
         if (cost !== undefined && cost > request.maxBudgetUsd && !submitted) {
           throw new RunStop(
             "budget",
@@ -327,8 +333,10 @@ function apiErrorMessage(body: string): string {
 function costOf(
   model: string,
   usage: { input: number; cachedInput: number; output: number },
+  /** For the budget: estimate unknown models high instead of not at all. */
+  estimateUnknown = false,
 ): number | undefined {
-  const price = PRICES[model];
+  const price = PRICES[model] ?? (estimateUnknown ? UNKNOWN_MODEL_PRICE : undefined);
   if (!price) return undefined;
   const uncached = Math.max(0, usage.input - usage.cachedInput);
   return (

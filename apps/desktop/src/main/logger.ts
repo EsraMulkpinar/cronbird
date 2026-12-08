@@ -12,7 +12,8 @@ export class Logger {
   readonly #echo: boolean;
 
   constructor(dir: string, echo: boolean) {
-    mkdirSync(dir, { recursive: true });
+    // Logs can hold MCP server output; only the user may read them.
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
     this.#path = join(dir, "cronbird.log");
     this.#echo = echo;
   }
@@ -42,7 +43,7 @@ export class Logger {
       if ((statSync(this.#path, { throwIfNoEntry: false })?.size ?? 0) > MAX_BYTES) {
         renameSync(this.#path, `${this.#path}.1`);
       }
-      appendFileSync(this.#path, line);
+      appendFileSync(this.#path, line, { mode: 0o600 });
     } catch {
       // Logging must never break the app.
     }

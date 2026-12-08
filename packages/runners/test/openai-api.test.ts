@@ -221,6 +221,19 @@ describe("OpenAiApiRunner.run", () => {
     expect(openai.requests).toHaveLength(1);
   });
 
+  it("budgets a model without a known price as an expensive one", async () => {
+    openai = await startFakeOpenAi(() => ({
+      body: {
+        ...toolCall("call_x", READ_TOOL, { repo: "acme/app" }),
+        usage: { prompt_tokens: 100_000, completion_tokens: 0 },
+      },
+    }));
+    const result = await makeRunner(openai.baseUrl).run(
+      makeRequest(gateway.endpoint, workDir, { maxBudgetUsd: 1, model: "gpt-future-pro" }),
+    );
+    expect(result).toMatchObject({ ok: false, reason: "budget" });
+  });
+
   it("fails as auth without a stored key", async () => {
     const result = await makeRunner("http://127.0.0.1:9/v1", undefined, null).run(
       makeRequest(gateway.endpoint, workDir),
