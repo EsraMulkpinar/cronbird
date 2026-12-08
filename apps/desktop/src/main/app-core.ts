@@ -1,0 +1,717 @@
+import { randomUUID } from "node:crypto";
+import {
+  type Action,
+  type ActionState,
+  type Automation,
+  checkAutomationTools,
+  classifyTool,
+  type DiscoveredTool,
+  effectiveClass,
+  hostAllowed,
+  type Integration,
+  type IntegrationTransport,
+  isSafeWebUrl,
+  isSlug,
+  isValidHostPattern,
+  PROVIDER_KINDS,
+  type ProviderKind,
+  type Runner,
+  reconcileTools,
+  type ToolArgs,
+  type ToolClass,
+  toolRefKey,
+  transition,
+  upcoming,
+  validateSchedule,
+} from "@cronbird/core";
+import type { RunDetail, Store } from "@cronbird/store";
+import type {
+  AppInfo,
+  AutomationInput,
+  AutomationView,
+  ConnectionState,
+  CronbirdApi,
+  InboxEntryView,
+  IntegrationInput,
+  IntegrationView,
+  ProviderInfo,
+  RunSummary,
+  RunView,
+  Settings,
+  TemplateView,
+  Topic,
+  UpdateState,
+} from "../shared/api.js";
+import type { AutomationRepo } from "./automation-repo.js";
+import type { RunService } from "./run-service.js";
+import type { Scheduler } from "./scheduler.js";
+import { type SecretStore, secretKeys } from "./secrets.js";
+
+/** What the app needs from the upstream MCP connections (packages/gateway UpstreamPool). */
+export interface UpstreamLike {
+  listTools(integration: Integration): Promise<DiscoveredTool[]>;
+  authorize(integration: Integration): Promise<void>;
+  status(integrationId: string): ConnectionState;
+  disconnect(integrationId: string): Promise<void>;
+}
+
+/** Executes an approved action (packages/gateway approveAndExecute, bound to the pool). */
+export type ExecuteApproved = (action: Action, edits: ToolArgs) => Promise<Action>;
+
+export interface UpdaterLike {
+  state(): UpdateState;
+  check(): Promise<UpdateState>;
+  install(): void;
+  setEnabled(enabled: boolean): void;
+}
+
+export interface AppCoreDeps {
+  store: Store;
+  repo: AutomationRepo;
+  runs: RunService;
+  scheduler: Scheduler;
+  secrets: SecretStore;
+  upstream: UpstreamLike;
+  execute: ExecuteApproved;
+  runnerFor(kind: ProviderKind): Runner;
+  templates(): readonly TemplateView[];
+  updater: UpdaterLike;
+  info: Omit<AppInfo, "automationsDir">;
+  openPath(path: string): Promise<void>;
+  openExternal(url: string): Promise<void>;
+  setLaunchAtLogin(enabled: boolean): void;
+  changed(topic: Topic): void;
+  now?(): Date;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  language: "system",
+  updateChecks: true,
+  launchAtLogin: false,
+  notifications: true,
+  defaultProvider: "claude-cli",
+  defaultTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+  onboardingDone: false,
+  paused: false,
+};
+
+/** Hosts the app's own links (docs, releases) may point to. */
+const APP_HOSTS = ["github.com"];
+
+/**
+ * Everything the window can ask for, in plain TypeScript. The IPC layer only
+ * forwards calls here; every input from the window is treated as untrusted.
+ */
+export class AppCore implements Omit<CronbirdApi, "onChange"> {
+  readonly #d: AppCoreDeps;
+
+  constructor(deps: AppCoreDeps) {
+    this.#d = deps;
+  }
+
+  #now(): Date {
+    return this.#d.now?.() ?? new Date();
+  }
+
+  // Settings -------------------------------------------------------------------
+
+  settingsValue(): Settings {
+    return { ...DEFAULT_SETTINGS, ...this.#d.store.getSetting<Partial<Settings>>("settings", {}) };
+  }
+
+  readonly settings: CronbirdApi["settings"] = {
+    get: async () => this.settingsValue(),
+    update: async (patch) => {
+      const current = this.settingsValue();
+      const next: Settings = { ...current, ...sanitizeSettings(patch) };
+      this.#d.store.setSetting("settings", next);
+      if (next.launchAtLogin !== current.launchAtLogin)
+        this.#d.setLaunchAtLogin(next.launchAtLogin);
+      if (next.updateChecks !== current.updateChecks) this.#d.updater.setEnabled(next.updateChecks);
+      if (current.paused && !next.paused) {
+        // Coming back from a pause must not fire the due times that passed.
+        for (const file of this.#d.repo.list()) {
+          if (file.automation) this.#d.scheduler.rebaseline(file.automation);
+        }
+      }
+      this.#d.changed("settings");
+      if (next.paused !== current.paused) this.#d.changed("automations");
+      return next;
+    },
+  };
+
+  // Inbox ----------------------------------------------------------------------
+
+  #names(): Map<string, string> {
+    return new Map(
+      this.#d.repo.list().map((f) => [f.id, f.automation?.name ?? f.id] as [string, string]),
+    );
+  }
+
+  readonly inbox: CronbirdApi["inbox"] = {
+    get: async () => {
+      const names = this.#names();
+      const view = (e: {
+        item: InboxEntryView["item"];
+        actions: readonly Action[];
+        seen: boolean;
+      }) => ({
+        item: e.item,
+        actions: e.actions,
+        seen: e.seen,
+        automationName: names.get(e.item.automationId) ?? e.item.automationId,
+      });
+      const now = this.#now().toISOString();
+      return {
+        entries: this.#d.store.inbox().map(view),
+        attention: this.#d.store.actionsNeedingAttention().map(view),
+        failing: this.#d.store
+          .latestRuns()
+          .filter((r) => r.status === "failed" && names.has(r.automationId))
+          .map((r) => ({
+            automationId: r.automationId,
+            name: names.get(r.automationId) ?? r.automationId,
+            error: r.error ?? "",
+          })),
+        undoDue: this.#d.store.listUndo().filter((u) => u.due <= now),
+      };
+    },
+    markSeen: async (subject, signature) => {
+      this.#d.store.snooze(str(subject, 300), str(signature, 100), this.#now().toISOString());
+      this.#d.changed("inbox");
+    },
+    unmarkSeen: async (subject) => {
+      this.#d.store.unsnooze(str(subject, 300));
+      this.#d.changed("inbox");
+    },
+  };
+
+  // Actions --------------------------------------------------------------------
+
+  readonly actions: CronbirdApi["actions"] = {
+    approve: async (actionId, edits) => {
+      const action = this.#requireAction(actionId);
+      if (action.state !== "proposed") throw new Error(`This action is already ${action.state}.`);
+      this.#checkActionStillAllowed(action);
+      const cleanEdits = sanitizeEdits(edits, action.editable);
+      try {
+        return await this.#d.execute(action, cleanEdits);
+      } finally {
+        this.#d.changed("inbox");
+      }
+    },
+    dismiss: async (actionId) => this.#transition(actionId, { type: "dismiss" }, "dismiss"),
+    retry: async (actionId) => this.#transition(actionId, { type: "reset" }, "retry"),
+    log: async (actionId) => this.#d.store.actionLog(str(actionId, 100)),
+  };
+
+  #requireAction(id: string): Action {
+    const action = this.#d.store.getAction(str(id, 100));
+    if (!action) throw new Error("No such action.");
+    return action;
+  }
+
+  /**
+   * An action proposed earlier is only executed if it would still be proposed
+   * today: its automation still lists the tool as an action, and the tool is
+   * still classified write (and unchanged since the user reviewed it).
+   */
+  #checkActionStillAllowed(action: Action): void {
+    const run = this.#d.store.getRun(action.runId);
+    const automation = run ? this.#d.repo.get(run.automationId)?.automation : null;
+    const key = toolRefKey(action.tool);
+    if (!automation?.actionTools.some((t) => toolRefKey(t) === key)) {
+      throw new Error(`${key} is no longer an action tool of this automation.`);
+    }
+    const integration = this.#d.store.getIntegration(action.tool.integrationId);
+    const tool = integration?.tools.find((t) => t.name === action.tool.tool);
+    if (!tool || effectiveClass(tool) !== "write") {
+      throw new Error(`${key} is not classified as a write tool any more.`);
+    }
+  }
+
+  #transition(
+    actionId: string,
+    event: { type: "dismiss" } | { type: "reset" },
+    name: string,
+  ): Action {
+    const action = this.#requireAction(actionId);
+    const result = transition(action, event);
+    if (!result.ok) throw new Error(result.reason);
+    if (!this.#d.store.updateAction(result.action, action.state as ActionState, name)) {
+      throw new Error("The action changed in the meantime. Try again.");
+    }
+    this.#d.changed("inbox");
+    return result.action;
+  }
+
+  // Automations ----------------------------------------------------------------
+
+  #automationView(id: string): AutomationView | null {
+    const file = this.#d.repo.get(id);
+    if (!file) return null;
+    const [last] = this.#d.store.listRuns({ automationId: id, limit: 1 });
+    const integrations = this.#d.store.listIntegrations();
+    return {
+      id: file.id,
+      automation: file.automation,
+      fileErrors: file.errors,
+      toolProblems: file.automation ? checkAutomationTools(file.automation, integrations) : [],
+      lastRun: last ? summary(last) : null,
+      running: this.#d.runs.isRunning(id),
+      nextDueAt:
+        file.automation && !this.settingsValue().paused
+          ? this.#d.scheduler.nextDueAt(file.automation)
+          : null,
+      filePath: file.path,
+    };
+  }
+
+  readonly automations: CronbirdApi["automations"] = {
+    list: async () =>
+      this.#d.repo
+        .list()
+        .map((f) => this.#automationView(f.id))
+        .filter((v): v is AutomationView => v !== null),
+    get: async (id) => this.#automationView(str(id, 100)),
+    save: async (input, id) => {
+      const automation = toAutomation(input);
+      if ("errors" in automation) return { ok: false, errors: automation.errors };
+      const result = this.#d.repo.save(automation, id === undefined ? undefined : str(id, 100));
+      if (result.ok) {
+        const saved = this.#d.repo.get(result.id)?.automation;
+        if (saved) this.#d.scheduler.rebaseline(saved);
+        this.#d.changed("automations");
+      }
+      return result;
+    },
+    remove: async (id) => {
+      const key = str(id, 100);
+      this.#d.repo.remove(key);
+      this.#d.store.deleteRunsOf(key);
+      this.#d.changed("automations");
+      this.#d.changed("inbox");
+      this.#d.changed("runs");
+    },
+    setEnabled: async (id, enabled) => {
+      const file = this.#d.repo.get(str(id, 100));
+      if (!file?.automation)
+        throw new Error("This automation has errors and cannot be changed here.");
+      const { id: _id, ...rest } = file.automation;
+      const result = this.#d.repo.save({ ...rest, enabled: Boolean(enabled) }, file.id);
+      if (!result.ok) throw new Error(result.errors.join("; "));
+      const saved = this.#d.repo.get(file.id)?.automation;
+      if (saved) this.#d.scheduler.rebaseline(saved);
+      this.#d.changed("automations");
+    },
+    runNow: async (id) => this.#start(id, "manual"),
+    dryRun: async (id) => this.#start(id, "dry-run"),
+    cancelRun: async (runId) => this.#d.runs.cancel(str(runId, 100)),
+    previewSchedule: async (cron, timeZone) => {
+      const schedule = { cron: str(cron, 200), timeZone: str(timeZone, 100), catchUpMinutes: 0 };
+      const error = validateSchedule(schedule);
+      if (error) return { ok: false, error, next: [] };
+      return {
+        ok: true,
+        next: upcoming(schedule, this.#now(), 3).map((d) => d.toISOString()),
+      };
+    },
+    openFolder: async () => this.#d.openPath(this.#d.repo.dir),
+  };
+
+  async #start(id: string, trigger: "manual" | "dry-run") {
+    const file = this.#d.repo.get(str(id, 100));
+    if (!file?.automation) return { error: "This automation has errors. Fix the file first." };
+    return this.#d.runs.start(file.automation, trigger);
+  }
+
+  // Runs -----------------------------------------------------------------------
+
+  readonly runs: CronbirdApi["runs"] = {
+    list: async (automationId) =>
+      this.#d.store
+        .listRuns(automationId === undefined ? {} : { automationId: str(automationId, 100) })
+        .map(summary),
+    get: async (runId) => {
+      const run = this.#d.store.getRun(str(runId, 100));
+      if (!run) return null;
+      const names = this.#names();
+      const view: RunView = {
+        ...summary(run),
+        warnings: run.warnings,
+        note: run.note,
+        logTail: run.logTail ?? "",
+        calls: this.#d.store.listToolCalls(run.id),
+        items: this.#d.store.listRunItems(run.id).map((e) => ({
+          ...e,
+          automationName: names.get(e.item.automationId) ?? e.item.automationId,
+        })),
+      };
+      return view;
+    },
+  };
+
+  // Integrations ---------------------------------------------------------------
+
+  #integrationView(integration: Integration): IntegrationView {
+    const usedBy = this.#d.repo
+      .list()
+      .filter((f) =>
+        [...(f.automation?.readTools ?? []), ...(f.automation?.actionTools ?? [])].some(
+          (r) => r.integrationId === integration.id,
+        ),
+      )
+      .map((f) => f.automation?.name ?? f.id);
+    return { integration, connection: this.#d.upstream.status(integration.id), usedBy };
+  }
+
+  #requireIntegration(id: string): Integration {
+    const integration = this.#d.store.getIntegration(str(id, 100));
+    if (!integration) throw new Error("No such integration.");
+    return integration;
+  }
+
+  readonly integrations: CronbirdApi["integrations"] = {
+    list: async () => this.#d.store.listIntegrations().map((i) => this.#integrationView(i)),
+    save: async (input) => {
+      const checked = checkIntegrationInput(input);
+      if ("error" in checked) return { ok: false, error: checked.error };
+      const existing = this.#d.store.getIntegration(checked.id);
+      let transport: IntegrationTransport;
+      if (checked.transport.type === "stdio") {
+        const names = Object.keys(checked.transport.secretEnv);
+        try {
+          for (const [name, value] of Object.entries(checked.transport.secretEnv)) {
+            // An empty value keeps the stored one (the window never sees secrets).
+            if (value !== "")
+              this.#d.secrets.set(secretKeys.integrationEnv(checked.id, name), value);
+          }
+        } catch (error) {
+          return { ok: false, error: (error as Error).message };
+        }
+        transport = {
+          type: "stdio",
+          command: checked.transport.command,
+          args: checked.transport.args,
+          secretEnv: names,
+        };
+        if (existing?.transport.type === "stdio") {
+          for (const old of existing.transport.secretEnv) {
+            if (!names.includes(old))
+              this.#d.secrets.delete(secretKeys.integrationEnv(checked.id, old));
+          }
+        }
+      } else {
+        transport = { type: "http", url: checked.transport.url };
+      }
+      const integration: Integration = {
+        id: checked.id,
+        name: checked.name,
+        transport,
+        tools: existing?.tools ?? [],
+        allowedLinkHosts: checked.allowedLinkHosts,
+        createdAt: existing?.createdAt ?? this.#now().toISOString(),
+      };
+      this.#d.store.saveIntegration(integration);
+      await this.#d.upstream.disconnect(integration.id);
+      this.#d.changed("integrations");
+      return { ok: true };
+    },
+    remove: async (id) => {
+      const integration = this.#requireIntegration(id);
+      await this.#d.upstream.disconnect(integration.id);
+      this.#d.secrets.deletePrefix(secretKeys.integrationPrefix(integration.id));
+      this.#d.store.deleteIntegration(integration.id);
+      this.#d.changed("integrations");
+      this.#d.changed("automations");
+    },
+    refresh: async (id) => {
+      const integration = this.#requireIntegration(id);
+      try {
+        const discovered = await this.#d.upstream.listTools(integration);
+        const updated: Integration = {
+          ...integration,
+          tools: reconcileTools(integration.tools, discovered),
+        };
+        this.#d.store.saveIntegration(updated);
+        this.#d.changed("integrations");
+        this.#d.changed("automations");
+        return this.#integrationView(updated);
+      } catch {
+        this.#d.changed("integrations");
+        return this.#integrationView(integration);
+      }
+    },
+    authorize: async (id) => {
+      const integration = this.#requireIntegration(id);
+      if (integration.transport.type !== "http")
+        throw new Error("Only remote integrations sign in.");
+      await this.#d.upstream.authorize(integration);
+      return this.integrations.refresh(integration.id);
+    },
+    classify: async (id, toolName, cls) => {
+      if (!["read", "write", "blocked"].includes(cls)) throw new Error("Unknown class.");
+      const integration = this.#requireIntegration(id);
+      const tool = integration.tools.find((t) => t.name === toolName);
+      if (!tool) throw new Error("No such tool.");
+      this.#d.store.saveIntegration({
+        ...integration,
+        tools: integration.tools.map((t) =>
+          t.name === toolName ? classifyTool(t, cls as ToolClass) : t,
+        ),
+      });
+      this.#d.changed("integrations");
+      this.#d.changed("automations");
+    },
+    setAllowedHosts: async (id, hosts) => {
+      const integration = this.#requireIntegration(id);
+      const clean = checkHosts(hosts);
+      if ("error" in clean) throw new Error(clean.error);
+      this.#d.store.saveIntegration({ ...integration, allowedLinkHosts: clean.hosts });
+      this.#d.changed("integrations");
+    },
+  };
+
+  // Providers ------------------------------------------------------------------
+
+  readonly providers: CronbirdApi["providers"] = {
+    status: async () =>
+      Promise.all(
+        PROVIDER_KINDS.map(async (kind): Promise<ProviderInfo> => {
+          const status = await this.#d
+            .runnerFor(kind)
+            .detect()
+            .catch((error: Error) => ({ state: "missing" as const, hint: error.message }));
+          return kind === "openai-api"
+            ? { kind, status, hasKey: this.#d.secrets.has(secretKeys.openAiKey) }
+            : { kind, status };
+        }),
+      ),
+    setOpenAiKey: async (key) => {
+      if (key === null || key === "") this.#d.secrets.delete(secretKeys.openAiKey);
+      else this.#d.secrets.set(secretKeys.openAiKey, str(key, 500).trim());
+      this.#d.changed("providers");
+    },
+  };
+
+  // Templates, undo list, app ----------------------------------------------------
+
+  readonly templates: CronbirdApi["templates"] = {
+    list: async () => this.#d.templates(),
+  };
+
+  readonly undo: CronbirdApi["undo"] = {
+    list: async () => this.#d.store.listUndo(true),
+    add: async (entry) => {
+      const due = new Date(str(entry.due, 40));
+      if (Number.isNaN(due.getTime())) throw new Error("Invalid due date.");
+      const title = str(entry.title, 200).trim();
+      if (!title) throw new Error("A title is required.");
+      this.#d.store.addUndo({
+        id: randomUUID(),
+        title,
+        note: str(entry.note, 2000),
+        due: due.toISOString(),
+        createdAt: this.#now().toISOString(),
+      });
+      this.#d.changed("undo");
+      this.#d.changed("inbox");
+    },
+    complete: async (id) => {
+      this.#d.store.completeUndo(str(id, 100), this.#now().toISOString());
+      this.#d.changed("undo");
+      this.#d.changed("inbox");
+    },
+    remove: async (id) => {
+      this.#d.store.deleteUndo(str(id, 100));
+      this.#d.changed("undo");
+      this.#d.changed("inbox");
+    },
+  };
+
+  readonly app: CronbirdApi["app"] = {
+    info: async () => ({ ...this.#d.info, automationsDir: this.#d.repo.dir }),
+    openExternal: async (url) => {
+      const raw = str(url, 2000);
+      if (!isSafeWebUrl(raw)) throw new Error("Only web links can be opened.");
+      const hosts = [
+        ...APP_HOSTS,
+        ...this.#d.store.listIntegrations().flatMap((i) => i.allowedLinkHosts),
+      ];
+      if (!hostAllowed(new URL(raw).hostname, hosts)) {
+        throw new Error("This link points to a host that is not allowed.");
+      }
+      await this.#d.openExternal(raw);
+    },
+    updateState: async () => this.#d.updater.state(),
+    checkForUpdates: async () => this.#d.updater.check(),
+    installUpdate: async () => this.#d.updater.install(),
+  };
+}
+
+// Input checks ------------------------------------------------------------------
+
+function str(value: unknown, max: number): string {
+  if (typeof value !== "string") throw new Error("Expected text.");
+  if (value.length > max) throw new Error("Text is too long.");
+  return value;
+}
+
+function summary(run: RunDetail): RunSummary {
+  return {
+    id: run.id,
+    automationId: run.automationId,
+    trigger: run.trigger,
+    status: run.status,
+    provider: run.provider,
+    startedAt: run.startedAt,
+    ...(run.finishedAt ? { finishedAt: run.finishedAt } : {}),
+    ...(run.error ? { error: run.error } : {}),
+    itemCount: run.itemCount,
+    toolCallCount: run.toolCallCount,
+    ...(run.usage?.costUsd !== undefined ? { costUsd: run.usage.costUsd } : {}),
+  };
+}
+
+function sanitizeEdits(edits: unknown, editable: readonly string[]): ToolArgs {
+  if (edits === null || typeof edits !== "object" || Array.isArray(edits)) {
+    throw new Error("Edits must be an object.");
+  }
+  const out: Record<string, ToolArgs[string]> = {};
+  for (const [key, value] of Object.entries(edits as Record<string, unknown>)) {
+    if (!editable.includes(key)) throw new Error(`${key} cannot be edited.`);
+    out[key] = JSON.parse(JSON.stringify(value)) as ToolArgs[string];
+  }
+  return out;
+}
+
+function sanitizeSettings(patch: unknown): Partial<Settings> {
+  if (patch === null || typeof patch !== "object") throw new Error("Invalid settings.");
+  const p = patch as Record<string, unknown>;
+  const out: { -readonly [K in keyof Settings]?: Settings[K] } = {};
+  if (p.language !== undefined) {
+    if (!["system", "en", "tr"].includes(p.language as string))
+      throw new Error("Invalid language.");
+    out.language = p.language as Settings["language"];
+  }
+  for (const key of [
+    "updateChecks",
+    "launchAtLogin",
+    "notifications",
+    "onboardingDone",
+    "paused",
+  ] as const) {
+    if (p[key] !== undefined) {
+      if (typeof p[key] !== "boolean") throw new Error(`Invalid ${key}.`);
+      out[key] = p[key] as boolean;
+    }
+  }
+  if (p.defaultProvider !== undefined) {
+    if (!PROVIDER_KINDS.includes(p.defaultProvider as ProviderKind))
+      throw new Error("Invalid provider.");
+    out.defaultProvider = p.defaultProvider as ProviderKind;
+  }
+  if (p.defaultTimeZone !== undefined) {
+    const tz = str(p.defaultTimeZone, 100);
+    if (validateSchedule({ cron: "0 9 * * *", timeZone: tz }) !== null) {
+      throw new Error("Invalid time zone.");
+    }
+    out.defaultTimeZone = tz;
+  }
+  return out;
+}
+
+function toAutomation(input: AutomationInput): Omit<Automation, "id"> | { errors: string[] } {
+  if (input === null || typeof input !== "object") return { errors: ["invalid input"] };
+  // The repo serializes and re-parses with the strict file schema, which
+  // checks every field; here we only make sure the shapes are what we spread.
+  const refs = (list: unknown) =>
+    Array.isArray(list)
+      ? list.map((r) => ({
+          integrationId: String((r as { integrationId?: unknown })?.integrationId ?? ""),
+          tool: String((r as { tool?: unknown })?.tool ?? ""),
+        }))
+      : [];
+  return {
+    name: String(input.name ?? ""),
+    description: String(input.description ?? ""),
+    enabled: input.enabled !== false,
+    provider: input.provider,
+    model: String(input.model ?? ""),
+    schedule: {
+      cron: String(input.schedule?.cron ?? ""),
+      timeZone: String(input.schedule?.timeZone ?? ""),
+      catchUpMinutes: Number(input.schedule?.catchUpMinutes ?? 0),
+    },
+    readTools: refs(input.readTools),
+    actionTools: refs(input.actionTools),
+    limits: {
+      timeoutSeconds: Number(input.limits?.timeoutSeconds),
+      maxBudgetUsd: Number(input.limits?.maxBudgetUsd),
+      maxItems: Number(input.limits?.maxItems),
+      maxToolCalls: Number(input.limits?.maxToolCalls),
+    },
+    language: String(input.language ?? "en"),
+    prompt: String(input.prompt ?? ""),
+  };
+}
+
+function checkHosts(hosts: unknown): { hosts: string[] } | { error: string } {
+  if (!Array.isArray(hosts) || hosts.length > 50) return { error: "Invalid host list." };
+  const clean = [...new Set(hosts.map((h) => String(h).trim().toLowerCase()).filter(Boolean))];
+  const bad = clean.filter((h) => !isValidHostPattern(h));
+  return bad.length > 0 ? { error: `Not a host name: ${bad.join(", ")}` } : { hosts: clean };
+}
+
+type CheckedIntegration = {
+  id: string;
+  name: string;
+  allowedLinkHosts: string[];
+  transport:
+    | { type: "stdio"; command: string; args: string[]; secretEnv: Record<string, string> }
+    | { type: "http"; url: string };
+};
+
+function checkIntegrationInput(input: IntegrationInput): CheckedIntegration | { error: string } {
+  if (input === null || typeof input !== "object") return { error: "Invalid integration." };
+  const id = String(input.id ?? "");
+  if (!isSlug(id)) return { error: "The id must be lowercase letters, digits and dashes." };
+  const name = String(input.name ?? "").trim();
+  if (!name || name.length > 80) return { error: "A name is required (up to 80 characters)." };
+  const hosts = checkHosts(input.allowedLinkHosts ?? []);
+  if ("error" in hosts) return hosts;
+  const t = input.transport;
+  if (t?.type === "stdio") {
+    const command = String(t.command ?? "").trim();
+    if (!command) return { error: "A command is required." };
+    if (!Array.isArray(t.args) || t.args.length > 50) return { error: "Invalid arguments." };
+    const secretEnv: Record<string, string> = {};
+    for (const [k, v] of Object.entries(t.secretEnv ?? {})) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(k)) return { error: `Invalid variable name: ${k}` };
+      secretEnv[k] = String(v);
+    }
+    return {
+      id,
+      name,
+      allowedLinkHosts: hosts.hosts,
+      transport: { type: "stdio", command, args: t.args.map(String), secretEnv },
+    };
+  }
+  if (t?.type === "http") {
+    const url = String(t.url ?? "").trim();
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return { error: "Invalid URL." };
+    }
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
+    if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && local)) {
+      return { error: "Remote integrations must use https (http only for localhost)." };
+    }
+    if (parsed.username || parsed.password)
+      return { error: "Put credentials in the sign-in, not the URL." };
+    return { id, name, allowedLinkHosts: hosts.hosts, transport: { type: "http", url } };
+  }
+  return { error: "Unknown transport." };
+}

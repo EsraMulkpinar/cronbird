@@ -1,0 +1,324 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  type Action,
+  classifyTool,
+  DEFAULT_LIMITS,
+  type Integration,
+  type Runner,
+  reconcileTools,
+} from "@cronbird/core";
+import { Store } from "@cronbird/store";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AutomationInput } from "../shared/api.js";
+import { AppCore, type AppCoreDeps } from "./app-core.js";
+import { AutomationRepo } from "./automation-repo.js";
+import { RunService } from "./run-service.js";
+import { Scheduler } from "./scheduler.js";
+import { type Cipher, SecretStore } from "./secrets.js";
+
+const cipher: Cipher = {
+  isEncryptionAvailable: () => true,
+  encryptString: (s) => Buffer.from(s).reverse(),
+  decryptString: (b) => Buffer.from(b).reverse().toString(),
+  backend: () => "keychain",
+};
+
+const [readTool, writeTool] = reconcileTools(
+  [],
+  [
+    { name: "read_thread", description: "Read", inputSchema: {} },
+    { name: "post", description: "Post", inputSchema: {} },
+  ],
+);
+const chat: Integration = {
+  id: "chat",
+  name: "Chat",
+  transport: { type: "http", url: "https://mcp.example.com/mcp" },
+  tools: [classifyTool(readTool as never, "read"), classifyTool(writeTool as never, "write")],
+  allowedLinkHosts: ["chat.example.com"],
+  createdAt: "2026-01-01T00:00:00Z",
+};
+
+const input: AutomationInput = {
+  name: "Mentions",
+  description: "",
+  enabled: true,
+  provider: "claude-cli",
+  model: "",
+  schedule: { cron: "0 9 * * 1-5", timeZone: "UTC", catchUpMinutes: 60 },
+  readTools: [{ integrationId: "chat", tool: "read_thread" }],
+  actionTools: [{ integrationId: "chat", tool: "post" }],
+  limits: DEFAULT_LIMITS,
+  language: "en",
+  prompt: "Find mentions.",
+};
+
+let dir: string;
+let store: Store;
+let core: AppCore;
+let deps: AppCoreDeps;
+let executed: Action[];
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "cronbird-core-"));
+  store = new Store(":memory:");
+  store.saveIntegration(chat);
+  executed = [];
+  const repo = new AutomationRepo(join(dir, "automations"));
+  const runner: Runner = {
+    kind: "claude-cli",
+    detect: async () => ({ state: "ready", version: "2.1.0" }),
+    run: async () => ({ ok: true, logTail: "" }),
+  };
+  const scheduler = new Scheduler({
+    automations: () => [],
+    lastDueAt: (id) => store.lastDueAt(id),
+    setLastDueAt: (id, at) => store.setLastDueAt(id, at),
+    isRunning: () => false,
+    paused: () => false,
+    start: () => {},
+    now: () => new Date(),
+  });
+  const runs = new RunService({
+    store,
+    gateway: { openSession: () => ({}) as never },
+    runnerFor: () => runner,
+    integrations: () => store.listIntegrations(),
+    changed: () => {},
+  });
+  deps = {
+    store,
+    repo,
+    runs,
+    scheduler,
+    secrets: new SecretStore(join(dir, "secrets.json"), cipher),
+    upstream: {
+      listTools: async () => [{ name: "read_thread", description: "Read", inputSchema: {} }],
+      authorize: async () => {},
+      status: () => ({ state: "unknown" }),
+      disconnect: async () => {},
+    },
+    execute: async (action) => {
+      executed.push(action);
+      return { ...action, state: "done" };
+    },
+    runnerFor: () => runner,
+    templates: () => [],
+    updater: {
+      state: () => ({ state: "idle" }),
+      check: async () => ({ state: "none" }),
+      install: () => {},
+      setEnabled: vi.fn(),
+    },
+    info: { version: "0.1.0", platform: "darwin", dataDir: dir },
+    openPath: async () => {},
+    openExternal: vi.fn(async () => {}),
+    setLaunchAtLogin: vi.fn(),
+    changed: () => {},
+  };
+  core = new AppCore(deps);
+});
+
+afterEach(() => {
+  store.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+function proposeAction(automationId: string): Action {
+  const runId = "run-1";
+  store.startRun({
+    id: runId,
+    automationId,
+    trigger: "schedule",
+    provider: "claude-cli",
+    startedAt: "2026-01-01T09:00:00Z",
+  });
+  const action: Action = {
+    id: "act-1",
+    itemId: "item-1",
+    runId,
+    label: "Reply",
+    tool: { integrationId: "chat", tool: "post" },
+    args: { thread: "T1", text: "draft" },
+    editable: ["text"],
+    state: "proposed",
+    createdAt: "2026-01-01T09:00:00Z",
+  };
+  store.saveRunItems(
+    runId,
+    automationId,
+    [
+      {
+        item: {
+          id: "item-1",
+          automationId,
+          runId,
+          subject: "chat:T1",
+          title: "t",
+          reason: "r",
+          body: "",
+          tone: "wait",
+          links: [],
+          signature: "s",
+          createdAt: "2026-01-01T09:00:00Z",
+        },
+        actions: [action],
+      },
+    ],
+    false,
+  );
+  return action;
+}
+
+describe("automations", () => {
+  it("saves through the file format and lists with tool problems", async () => {
+    const result = await core.automations.save(input);
+    expect(result).toEqual({ ok: true, id: "mentions" });
+    const [view] = await core.automations.list();
+    expect(view?.toolProblems).toEqual([]);
+    expect(view?.nextDueAt).not.toBeNull();
+  });
+
+  it("returns validation errors from the file schema", async () => {
+    const result = await core.automations.save({
+      ...input,
+      limits: { ...input.limits, maxItems: 0 },
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it("previews schedules", async () => {
+    expect((await core.automations.previewSchedule("0 9 * * *", "UTC")).next).toHaveLength(3);
+    expect((await core.automations.previewSchedule("0 9 * * *", "Bad/Zone")).ok).toBe(false);
+  });
+});
+
+describe("approving actions", () => {
+  it("passes only editable fields to the executor", async () => {
+    await core.automations.save(input);
+    proposeAction("mentions");
+    await core.actions.approve("act-1", { text: "final" });
+    expect(executed).toHaveLength(1);
+    await expect(core.actions.approve("act-1", { thread: "T2" })).rejects.toThrow(
+      /cannot be edited/,
+    );
+  });
+
+  it("refuses when the automation no longer lists the tool as an action", async () => {
+    await core.automations.save({ ...input, actionTools: [] });
+    proposeAction("mentions");
+    await expect(core.actions.approve("act-1", {})).rejects.toThrow(/no longer an action tool/);
+    expect(executed).toEqual([]);
+  });
+
+  it("refuses when the tool is no longer classified write", async () => {
+    await core.automations.save(input);
+    proposeAction("mentions");
+    await core.integrations.classify("chat", "post", "blocked");
+    await expect(core.actions.approve("act-1", {})).rejects.toThrow(
+      /not classified as a write tool/,
+    );
+  });
+
+  it("dismisses and refuses to approve a dismissed action", async () => {
+    await core.automations.save(input);
+    proposeAction("mentions");
+    expect((await core.actions.dismiss("act-1")).state).toBe("dismissed");
+    await expect(core.actions.approve("act-1", {})).rejects.toThrow(/already dismissed/);
+  });
+});
+
+describe("integrations", () => {
+  it("validates input", async () => {
+    const bad = await core.integrations.save({
+      id: "Bad Id",
+      name: "x",
+      transport: { type: "http", url: "https://x" },
+      allowedLinkHosts: [],
+    });
+    expect(bad.ok).toBe(false);
+    const insecure = await core.integrations.save({
+      id: "x",
+      name: "x",
+      transport: { type: "http", url: "http://example.com/mcp" },
+      allowedLinkHosts: [],
+    });
+    expect(insecure).toMatchObject({ ok: false, error: expect.stringMatching(/https/) });
+  });
+
+  it("keeps stdio secrets in the secret store, never in the integration", async () => {
+    await core.integrations.save({
+      id: "git",
+      name: "Git",
+      transport: {
+        type: "stdio",
+        command: "npx",
+        args: ["server"],
+        secretEnv: { TOKEN: "abc123" },
+      },
+      allowedLinkHosts: ["github.com"],
+    });
+    const stored = store.getIntegration("git");
+    expect(JSON.stringify(stored)).not.toContain("abc123");
+    expect(stored?.transport).toMatchObject({ secretEnv: ["TOKEN"] });
+    expect(deps.secrets.get("integration:git:env:TOKEN")).toBe("abc123");
+    await core.integrations.remove("git");
+    expect(deps.secrets.get("integration:git:env:TOKEN")).toBeNull();
+  });
+
+  it("refreshes tools: new ones start blocked", async () => {
+    store.saveIntegration({ ...chat, id: "new", tools: [] });
+    const view = await core.integrations.refresh("new");
+    expect(view.integration.tools.map((t) => t.class)).toEqual(["blocked"]);
+  });
+
+  it("rejects invalid link hosts", async () => {
+    await expect(
+      core.integrations.setAllowedHosts("chat", ["https://x.com/path"]),
+    ).rejects.toThrow();
+  });
+});
+
+describe("openExternal", () => {
+  it("opens only web links to allowed hosts", async () => {
+    await core.app.openExternal("https://chat.example.com/T1");
+    await expect(core.app.openExternal("https://evil.example.net/")).rejects.toThrow(/not allowed/);
+    await expect(core.app.openExternal("file:///etc/passwd")).rejects.toThrow(/web links/);
+    expect(deps.openExternal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("settings", () => {
+  it("validates and applies side effects", async () => {
+    const next = await core.settings.update({
+      language: "tr",
+      launchAtLogin: true,
+      updateChecks: false,
+    });
+    expect(next).toMatchObject({ language: "tr", launchAtLogin: true, updateChecks: false });
+    expect(deps.setLaunchAtLogin).toHaveBeenCalledWith(true);
+    expect(deps.updater.setEnabled).toHaveBeenCalledWith(false);
+    await expect(core.settings.update({ language: "de" } as never)).rejects.toThrow();
+    await expect(core.settings.update({ defaultTimeZone: "Nowhere" })).rejects.toThrow();
+  });
+});
+
+describe("providers", () => {
+  it("reports whether an OpenAI key is stored, never the key", async () => {
+    await core.providers.setOpenAiKey("sk-test");
+    const info = await core.providers.status();
+    const openai = info.find((p) => p.kind === "openai-api");
+    expect(openai?.hasKey).toBe(true);
+    expect(JSON.stringify(info)).not.toContain("sk-test");
+  });
+});
+
+describe("undo list", () => {
+  it("shows due entries in the inbox header", async () => {
+    await core.undo.add({ title: "Turn the flag off", note: "", due: "2020-01-01T00:00:00Z" });
+    expect((await core.inbox.get()).undoDue).toHaveLength(1);
+    await expect(core.undo.add({ title: "x", note: "", due: "not a date" })).rejects.toThrow();
+  });
+});
