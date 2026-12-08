@@ -295,6 +295,14 @@ export function RunScreen({ runId }: { readonly runId: string }) {
 
 type WarningKind = "links" | "duplicates" | "other";
 
+/**
+ * A suggested change Cronbird refused (a tool not allowed, a re-check that
+ * was not read, ...). It can be the only visible sign that content in the
+ * user's tools tried to steer the AI, so it is never folded into a summary.
+ */
+const DROPPED_ACTION =
+  /: (action tool .+ is not allowed for this automation|action arguments are too large|editable fields that are not arguments: .+|precondition tool .+ is not a read tool|precondition .+ was not read with these arguments in this run)$/;
+
 /** Groups the run's warnings by kind, so 14 dropped links read as one line. */
 function groupWarnings(warnings: readonly string[]): { kind: WarningKind; list: string[] }[] {
   const groups = new Map<WarningKind, string[]>();
@@ -314,22 +322,40 @@ function groupWarnings(warnings: readonly string[]): { kind: WarningKind; list: 
 }
 
 /** Things Cronbird left out of a run. Not failures, so not red. */
-function RunWarnings({ warnings }: { readonly warnings: readonly string[] }) {
+function RunWarnings({ warnings: all }: { readonly warnings: readonly string[] }) {
   const t = useT();
-  if (warnings.length === 0) return null;
+  if (all.length === 0) return null;
+  const dropped = all.filter((w) => DROPPED_ACTION.test(w));
+  const warnings = all.filter((w) => !DROPPED_ACTION.test(w));
   const groups = groupWarnings(warnings);
   // A few notes read fine one by one; many are summed up per kind.
   const summarise = warnings.length > 3;
   return (
     <div className="notice-block" role="note" aria-label={t("run.warnings")}>
       <ul>
+        {dropped.length > 0 ? (
+          <li className="notice-line is-dropped">
+            <Icon name="warning" />
+            <span className="notice-text">
+              <span className="notice-title">{t.plural("run.warn.dropped", dropped.length)}</span>
+              <ul className="notice-details is-open">
+                {dropped.map((w, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: warnings can repeat
+                  <li key={i} className="pre">
+                    {t.message(w)}
+                  </li>
+                ))}
+              </ul>
+            </span>
+          </li>
+        ) : null}
         {summarise
           ? groups.map(({ kind, list }) => (
               <li key={kind} className="notice-line">
                 <Icon name="warning" />
                 <span className="notice-text">
                   {kind === "other" && list.length === 1 ? (
-                    <span className="pre">{list[0]}</span>
+                    <span className="pre">{t.message(list[0] ?? "")}</span>
                   ) : (
                     <span>{t.plural(`run.warn.${kind}`, list.length)}</span>
                   )}

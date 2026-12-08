@@ -286,6 +286,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           `item ${i + 1} (github:acme/webhooks#${480 + i}): link to a host that is not allowed was dropped: https://ci.example.org/build/${i + 1}`,
       ),
       "item 3 (github:acme/webhooks#482): duplicate subject, dropped",
+      "item 2 (github:acme/webhooks#481): action tool github/merge_pull_request is not allowed for this automation",
+      "item 3 (github:acme/webhooks#482): precondition github/get_pull_request was not read with these arguments in this run",
     ],
     logTail: "[gateway] 2 read calls\n[runner] submit_items: 3 items\n[runner] exit 0",
   });

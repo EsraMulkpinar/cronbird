@@ -1385,6 +1385,15 @@ textarea.input {
   font-size: 12px;
 }
 
+.notice-title {
+  font-weight: 600;
+}
+
+.notice-details.is-open {
+  margin-top: 0;
+  color: var(--text);
+}
+
 .error-list {
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--fail) 35%, var(--border));

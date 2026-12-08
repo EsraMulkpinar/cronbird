@@ -296,6 +296,24 @@ describe("run screen", () => {
     await userEvent.click(within(notes).getByRole("button", { name: "Show details" }));
     expect(within(notes).getByText(/ci\.example\.org\/build\/1$/)).toBeTruthy();
   });
+
+  it("never folds dropped suggested changes into a summary", async () => {
+    await renderApp();
+    await openTab("Runs");
+    const row = (await screen.findAllByRole("button", { name: /My pull requests/ }))[0];
+    if (!row) throw new Error("no run row");
+    await userEvent.click(row);
+    const notes = await screen.findByRole("note", { name: "Notes from this run" });
+    expect(within(notes).getByText(/^2 suggested changes were dropped/)).toBeTruthy();
+    // Visible without opening anything.
+    expect(
+      within(notes).getByText(/action tool github\/merge_pull_request is not allowed/),
+    ).toBeTruthy();
+    expect(
+      within(notes).getByText(/precondition github\/get_pull_request was not read/),
+    ).toBeTruthy();
+    expect(within(notes).queryByText(/more note/)).toBeNull();
+  });
 });
 
 describe("settings", () => {

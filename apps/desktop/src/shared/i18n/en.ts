@@ -530,6 +530,10 @@ export const en = {
     "Links in results from this tool open only when they go to one of these sites, e.g. github.com. Separate them with commas.",
   "tools.intro":
     "Cronbird only lets the AI read. Anything that changes something waits for your approval.",
+  "run.warn.dropped_one":
+    "{n} suggested change was dropped because it broke the automation's rules. This can mean something in your tools tried to steer the AI:",
+  "run.warn.dropped_other":
+    "{n} suggested changes were dropped because they broke the automation's rules. This can mean something in your tools tried to steer the AI:",
 } as const;
 
 export type MessageKey = keyof typeof en;

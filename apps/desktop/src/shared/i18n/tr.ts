@@ -536,4 +536,8 @@ export const tr: Messages = {
     "Bu araçtan gelen sonuçlardaki bağlantılar yalnızca bu sitelerden birine gidiyorsa açılır, ör. github.com. Virgülle ayır.",
   "tools.intro":
     "Cronbird yapay zekânın yalnızca okumasına izin verir. Bir şeyi değiştiren her işlem senin onayını bekler.",
+  "run.warn.dropped_one":
+    "Otomasyonun kurallarına uymadığı için önerilen {n} değişiklik çıkarıldı. Bu, araçlarındaki bir içeriğin yapay zekâyı yönlendirmeye çalıştığı anlamına gelebilir:",
+  "run.warn.dropped_other":
+    "Otomasyonun kurallarına uymadıkları için önerilen {n} değişiklik çıkarıldı. Bu, araçlarındaki bir içeriğin yapay zekâyı yönlendirmeye çalıştığı anlamına gelebilir:",
 };
