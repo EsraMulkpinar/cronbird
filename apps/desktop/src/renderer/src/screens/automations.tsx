@@ -220,13 +220,32 @@ export function TemplatePicker({
   readonly onBlank?: () => void;
 }) {
   const t = useT();
-  const q = useQuery([], () => api().templates.list());
+  const q = useQuery(["integrations"], async () => {
+    const [templates, integrations] = await Promise.all([
+      api().templates.list(),
+      api().integrations.list(),
+    ]);
+    return { templates, integrations };
+  });
   if (!q.data) return q.error ? <LoadError error={q.error} onRetry={q.reload} /> : <Loading />;
+  // A template is ready when a reviewed read tool it names is connected.
+  const readable = new Set(
+    q.data.integrations.flatMap(({ integration }) =>
+      integration.tools
+        .filter((tool) => tool.class === "read" && tool.reviewedHash === tool.hash)
+        .map((tool) => tool.name),
+    ),
+  );
+  const isReady = (template: TemplateView) =>
+    template.suggestedReadTools.length === 0 ||
+    template.suggestedReadTools.some((ref) => readable.has(ref.slice(ref.indexOf("/") + 1)));
+  const sorted = [...q.data.templates].sort((a, b) => Number(isReady(b)) - Number(isReady(a)));
   return (
     <div>
       <ul className="list template-list">
-        {q.data.map((template) => {
+        {sorted.map((template) => {
           const schedule = scheduleText(template.schedule.cron, t);
+          const ready = isReady(template);
           return (
             <li key={template.id} className="row is-plain template">
               <div className="row-main is-static">
@@ -236,9 +255,11 @@ export function TemplatePicker({
                 </span>
                 <span className="row-sub">
                   <span className={cx("row-source", schedule.mono && "mono")}>{schedule.text}</span>
-                  {template.needs.length > 0 ? (
-                    <span className="row-line">{template.needs.join(", ")}</span>
-                  ) : null}
+                  <span className={cx("row-line", ready && "is-ready")}>
+                    {ready
+                      ? t("templates.ready")
+                      : t("templates.needs", { needs: template.needs.join(", ") })}
+                  </span>
                 </span>
               </div>
               <div className="row-end">
