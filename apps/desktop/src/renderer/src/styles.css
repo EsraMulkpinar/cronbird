@@ -26,6 +26,9 @@
   --accent-fg: #ffffff;
   --ring: rgba(15, 118, 110, 0.28);
   --fail: #dc2626;
+  /* Red text on a faint red tint, and the fill behind white text: 4.5:1 or more. */
+  --fail-text: #b91c1c;
+  --danger: #dc2626;
   --warn: #b45309;
   --switch-off: #d4d4d4;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
@@ -62,6 +65,8 @@
     --accent-fg: #042f2e;
     --ring: rgba(45, 212, 191, 0.3);
     --fail: #f87171;
+    --fail-text: #f87171;
+    --danger: #b91c1c;
     --warn: #fbbf24;
     --switch-off: #3a3a3a;
     --shadow: none;
@@ -91,6 +96,8 @@
   --accent-fg: #042f2e;
   --ring: rgba(45, 212, 191, 0.3);
   --fail: #f87171;
+  --fail-text: #f87171;
+  --danger: #b91c1c;
   --warn: #fbbf24;
   --switch-off: #3a3a3a;
   --shadow: none;
@@ -559,14 +566,13 @@ input[type="checkbox"] {
 }
 
 .btn-danger {
-  background: var(--fail);
-  border-color: var(--fail);
+  background: var(--danger);
+  border-color: var(--danger);
   color: #fff;
 }
 
 .btn-danger:where(:hover):not(:disabled) {
-  background: var(--fail);
-  filter: brightness(1.08);
+  background: color-mix(in srgb, var(--danger) 88%, #000);
 }
 
 .btn-ghost {
@@ -1157,7 +1163,7 @@ textarea.input {
 
 .banner.is-fail > svg,
 .banner.is-fail .banner-title {
-  color: var(--fail);
+  color: var(--fail-text);
 }
 
 .banner-text {
@@ -1503,7 +1509,7 @@ textarea.input {
   border: 1px solid color-mix(in srgb, var(--fail) 35%, var(--border));
   border-radius: 8px;
   background: color-mix(in srgb, var(--fail) 5%, var(--bg));
-  color: var(--fail);
+  color: var(--fail-text);
 }
 
 .error-list-title {
