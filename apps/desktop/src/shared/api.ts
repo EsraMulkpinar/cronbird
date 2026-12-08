@@ -193,6 +193,35 @@ export interface AppInfo {
   readonly dataDir: string;
 }
 
+export type HandoffTargetId = "t3" | "claude" | "copy";
+
+export interface HandoffTarget {
+  readonly id: HandoffTargetId;
+  readonly available: boolean;
+  /** Where the tool was found. */
+  readonly detail?: string;
+}
+
+export interface HandoffDraft {
+  readonly itemId: string;
+  readonly title: string;
+  readonly prompt: string;
+  /** The folder used last time for this automation. */
+  readonly repoPath: string | null;
+  readonly targets: readonly HandoffTarget[];
+}
+
+export interface HandoffRequest {
+  readonly itemId: string;
+  readonly target: HandoffTargetId;
+  readonly repoPath: string;
+  readonly prompt: string;
+}
+
+export type HandoffResult =
+  | { readonly ok: true; readonly message: string }
+  | { readonly ok: false; readonly error: string };
+
 export interface CronbirdApi {
   /** Called when data behind a topic changed; the window re-fetches. Returns an unsubscribe. */
   onChange(listener: (topic: Topic) => void): () => void;
@@ -254,6 +283,17 @@ export interface CronbirdApi {
 
   templates: {
     list(): Promise<readonly TemplateView[]>;
+  };
+
+  /**
+   * Hand an inbox item to a coding agent (T3 Code, Claude Code) in a new git
+   * worktree, or copy the prompt. Only ever on the user's click, with the
+   * prompt they saw.
+   */
+  handoff: {
+    draft(itemId: string): Promise<HandoffDraft>;
+    start(request: HandoffRequest): Promise<HandoffResult>;
+    chooseFolder(): Promise<string | null>;
   };
 
   undo: {

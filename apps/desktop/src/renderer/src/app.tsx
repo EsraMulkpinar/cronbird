@@ -6,6 +6,7 @@ import { NavProvider, type Route, type Tab, useNav } from "./nav.js";
 import { ApprovalScreen } from "./screens/approval.js";
 import { AutomationsScreen, TemplatesScreen } from "./screens/automations.js";
 import { EditorScreen } from "./screens/editor.js";
+import { HandoffScreen } from "./screens/handoff.js";
 import { InboxScreen } from "./screens/inbox.js";
 import {
   IntegrationNewScreen,
@@ -180,6 +181,8 @@ function RouteView({ route }: { readonly route: Route }) {
   switch (route.screen) {
     case "approval":
       return <ApprovalScreen actionId={route.actionId} />;
+    case "handoff":
+      return <HandoffScreen itemId={route.itemId} />;
     case "editor":
       return <EditorScreen id={route.id} template={route.template} />;
     case "templates":

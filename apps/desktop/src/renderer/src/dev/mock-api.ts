@@ -972,6 +972,34 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 
     templates: { list: () => wait(templates) },
 
+    handoff: {
+      async draft(itemId) {
+        const found = items.find((i) => i.id === itemId);
+        if (!found) throw new Error("This item is gone.");
+        return wait({
+          itemId,
+          title: found.title,
+          prompt: `Please look into this and propose a fix in this worktree.\n\nTask: ${found.title}\nWhy: ${found.reason}`,
+          repoPath: null,
+          targets: [
+            { id: "t3", available: true, detail: "~/.t3/bin/t3" },
+            { id: "claude", available: true, detail: "~/.local/bin/claude" },
+            { id: "copy", available: true },
+          ],
+        });
+      },
+      async start(request) {
+        if (request.target !== "copy" && !request.repoPath) {
+          return wait({ ok: false, error: "Choose the repository folder." });
+        }
+        return wait(
+          { ok: true, message: request.target === "copy" ? "copied" : "thread-1" },
+          latency * 3,
+        );
+      },
+      chooseFolder: () => wait("/Users/me/code/app"),
+    },
+
     undo: {
       list: () => wait(undo.map((u) => ({ ...u }))),
       async add(e) {

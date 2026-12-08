@@ -6,6 +6,7 @@ export type Tab = "inbox" | "automations" | "integrations" | "settings";
 /** Sub-screens, stacked on top of a tab. */
 export type Route =
   | { readonly screen: "approval"; readonly actionId: string }
+  | { readonly screen: "handoff"; readonly itemId: string }
   | { readonly screen: "editor"; readonly id?: string; readonly template?: TemplateView }
   | { readonly screen: "templates" }
   | { readonly screen: "runs"; readonly automationId: string }

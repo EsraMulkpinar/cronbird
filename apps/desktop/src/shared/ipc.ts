@@ -33,6 +33,7 @@ export const METHODS = {
   integrations: ["list", "save", "remove", "refresh", "authorize", "classify", "setAllowedHosts"],
   providers: ["status", "setOpenAiKey"],
   templates: ["list"],
+  handoff: ["draft", "start", "chooseFolder"],
   undo: ["list", "add", "complete", "remove"],
   settings: ["get", "update"],
   app: ["info", "openExternal", "updateState", "checkForUpdates", "installUpdate"],

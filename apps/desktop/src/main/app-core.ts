@@ -43,6 +43,7 @@ import type {
   UpdateState,
 } from "../shared/api.js";
 import type { AutomationRepo } from "./automation-repo.js";
+import type { Handoff } from "./handoff.js";
 import type { RunService } from "./run-service.js";
 import type { Scheduler } from "./scheduler.js";
 import { type SecretStore, secretKeys } from "./secrets.js";
@@ -75,6 +76,8 @@ export interface AppCoreDeps {
   execute: ExecuteApproved;
   runnerFor(kind: ProviderKind): Runner;
   templates(): readonly TemplateView[];
+  handoff: Handoff;
+  chooseFolder(): Promise<string | null>;
   updater: UpdaterLike;
   info: Omit<AppInfo, "automationsDir">;
   openPath(path: string): Promise<void>;
@@ -498,6 +501,40 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
 
   readonly templates: CronbirdApi["templates"] = {
     list: async () => this.#d.templates(),
+  };
+
+  #handoffItem(itemId: string) {
+    const item = this.#d.store.getItem(str(itemId, 100));
+    if (!item) throw new Error("This item is gone.");
+    return item;
+  }
+
+  readonly handoff: CronbirdApi["handoff"] = {
+    draft: async (itemId) => {
+      const item = this.#handoffItem(itemId);
+      const name = this.#names().get(item.automationId) ?? item.automationId;
+      const repos = this.#d.store.getSetting<Record<string, string>>("handoffRepos", {});
+      return {
+        itemId: item.id,
+        title: item.title,
+        prompt: this.#d.handoff.draft(item, name),
+        repoPath: repos[item.automationId] ?? null,
+        targets: await this.#d.handoff.targets(),
+      };
+    },
+    start: async (request) => {
+      const item = this.#handoffItem(request.itemId);
+      const result = await this.#d.handoff.start(request, item.title);
+      if (result.ok && request.target !== "copy") {
+        const repos = this.#d.store.getSetting<Record<string, string>>("handoffRepos", {});
+        this.#d.store.setSetting("handoffRepos", {
+          ...repos,
+          [item.automationId]: request.repoPath,
+        });
+      }
+      return result;
+    },
+    chooseFolder: async () => this.#d.chooseFolder(),
   };
 
   readonly undo: CronbirdApi["undo"] = {

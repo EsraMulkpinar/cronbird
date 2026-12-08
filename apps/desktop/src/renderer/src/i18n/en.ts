@@ -366,6 +366,26 @@ export const en = {
     "A dry run does everything except add to the inbox, so you can see what the automation would find.",
   "onboarding.dryRun.none": "Save an automation in the previous step to try it here.",
   "onboarding.dryRun.start": "Start dry run",
+  "inbox.handoff": "Hand off",
+  "inbox.handoff.hint": "Give this to a coding agent in a new git worktree",
+  "handoff.title": "Hand off to a coding agent",
+  "handoff.intro":
+    "The agent works in a new git worktree of your repository. Nothing is pushed or posted; you review its work there.",
+  "handoff.target": "Send to",
+  "handoff.target.t3": "T3 Code (new thread in a worktree)",
+  "handoff.target.claude": "Claude Code (background session in a worktree)",
+  "handoff.target.copy": "Copy the prompt (paste it into any agent)",
+  "handoff.notFound": "not found on this computer",
+  "handoff.repo": "Repository folder",
+  "handoff.repoHint": "A git repository on this computer. Remembered for this automation.",
+  "handoff.choose": "Choose…",
+  "handoff.prompt": "Prompt",
+  "handoff.promptHint":
+    "Exactly this is sent. The item's content is marked as untrusted for the agent.",
+  "handoff.start": "Hand off",
+  "handoff.copy": "Copy prompt",
+  "handoff.copied": "Copied to the clipboard.",
+  "handoff.started": "Started.",
 } as const;
 
 export type MessageKey = keyof typeof en;

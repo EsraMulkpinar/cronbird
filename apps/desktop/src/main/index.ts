@@ -8,6 +8,8 @@ import { listTemplates } from "@cronbird/templates";
 import {
   app,
   BrowserWindow,
+  clipboard,
+  dialog,
   ipcMain,
   Menu,
   Notification,
@@ -23,6 +25,7 @@ import { CHANGE_CHANNEL, INVOKE_CHANNEL } from "../shared/ipc.js";
 import { AppCore } from "./app-core.js";
 import { AutomationRepo } from "./automation-repo.js";
 import { isSafeExternalUrl } from "./external-url.js";
+import { Handoff } from "./handoff.js";
 import { dispatch } from "./ipc.js";
 import { Logger } from "./logger.js";
 import { RunService } from "./run-service.js";
@@ -190,6 +193,14 @@ async function main(): Promise<void> {
       }),
     runnerFor,
     templates: () => listTemplates(),
+    handoff: new Handoff({ env: process.env, writeClipboard: (text) => clipboard.writeText(text) }),
+    chooseFolder: async () => {
+      const options = { properties: ["openDirectory" as const] };
+      const result = window
+        ? await dialog.showOpenDialog(window, options)
+        : await dialog.showOpenDialog(options);
+      return result.canceled ? null : (result.filePaths[0] ?? null);
+    },
     updater: createUpdater({
       enabled: store.getSetting<{ updateChecks?: boolean }>("settings", {}).updateChecks ?? true,
       log,

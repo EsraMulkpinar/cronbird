@@ -1849,3 +1849,23 @@ textarea.input {
 .provider-list > li + li {
   border-top: 1px solid var(--border);
 }
+
+/* Hand-off ------------------------------------------------------------- */
+
+.choice-group {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+
+.handoff-repo {
+  display: flex;
+  gap: 8px;
+}
+
+.handoff-repo .input {
+  flex: 1;
+  min-width: 0;
+}

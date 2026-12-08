@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AutomationInput } from "../shared/api.js";
 import { AppCore, type AppCoreDeps } from "./app-core.js";
 import { AutomationRepo } from "./automation-repo.js";
+import { Handoff } from "./handoff.js";
 import { RunService } from "./run-service.js";
 import { Scheduler } from "./scheduler.js";
 import { type Cipher, SecretStore } from "./secrets.js";
@@ -106,6 +107,8 @@ beforeEach(() => {
     },
     runnerFor: () => runner,
     templates: () => [],
+    handoff: new Handoff({ env: {}, writeClipboard: () => {}, find: async () => null }),
+    chooseFolder: async () => null,
     updater: {
       state: () => ({ state: "idle" }),
       check: async () => ({ state: "none" }),

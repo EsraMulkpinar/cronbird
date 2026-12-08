@@ -224,6 +224,14 @@ export function EntryRow({
       </div>
       {readOnly ? null : (
         <div className="entry-side">
+          <Button
+            small
+            variant="ghost"
+            title={t("inbox.handoff.hint")}
+            onClick={() => nav.push({ screen: "handoff", itemId: item.id })}
+          >
+            {t("inbox.handoff")}
+          </Button>
           {seen ? (
             <Button
               small

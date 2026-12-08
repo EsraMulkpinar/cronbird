@@ -37,3 +37,4 @@ export function createRunner(kind: ProviderKind, deps: RunnerDeps): Runner {
       return new OpenAiApiRunner(deps);
   }
 }
+export { type ProcessOptions, type ProcessResult, runProcess } from "./process.js";
