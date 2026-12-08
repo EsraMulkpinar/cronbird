@@ -203,6 +203,12 @@ export function InlineConfirm({
   useEffect(() => {
     if (open) confirmRef.current?.querySelector<HTMLButtonElement>(".btn-danger")?.focus();
   }, [open]);
+  // Escape closes the question instead of leaving the screen.
+  const cancelOnEscape = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    setOpen(false);
+  };
   if (!open) {
     return (
       <Button small={small} variant="ghost" icon="trash" onClick={() => setOpen(true)}>
@@ -213,10 +219,10 @@ export function InlineConfirm({
   return (
     <div className="confirm" ref={confirmRef}>
       <span>{prompt}</span>
-      <Button small variant="danger" busy={busy} onClick={onConfirm}>
+      <Button small variant="danger" busy={busy} onClick={onConfirm} onKeyDown={cancelOnEscape}>
         {confirmLabel}
       </Button>
-      <Button small variant="ghost" onClick={() => setOpen(false)}>
+      <Button small variant="ghost" onClick={() => setOpen(false)} onKeyDown={cancelOnEscape}>
         {t("common.cancel")}
       </Button>
     </div>
@@ -283,8 +289,26 @@ export function Page({
   const t = useT();
   const ref = useRef<HTMLHeadingElement>(null);
   const stacked = onBack !== undefined;
+  // After navigation the title takes focus: always on a stacked screen, and on
+  // a tab's screen when focus was lost (Back removed the focused control).
+  // A tab chosen in the sidebar keeps focus, so arrow keys still move along.
   useEffect(() => {
-    if (stacked) ref.current?.focus();
+    const active = document.activeElement;
+    if (stacked || !active || active === document.body) ref.current?.focus();
+  }, [stacked]);
+  // Escape goes back, unless something inside the screen used it first.
+  const backRef = useRef(onBack);
+  backRef.current = onBack;
+  useEffect(() => {
+    if (!stacked) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (isTextEntry(e.target)) return;
+      e.preventDefault();
+      backRef.current?.();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [stacked]);
   return (
     <div className="page">
@@ -310,6 +334,17 @@ export function Page({
       </div>
       {footer ? <footer className="page-foot">{footer}</footer> : null}
     </div>
+  );
+}
+
+/** Escape in a text field belongs to the field (e.g. clearing a search), not to Back. */
+function isTextEntry(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+  if (!(target instanceof HTMLInputElement)) return false;
+  return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(
+    target.type,
   );
 }
 

@@ -1,4 +1,4 @@
-import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from "react";
 import type { TemplateView } from "../../shared/api.js";
 
 export type Tab = "inbox" | "automations" | "runs" | "integrations" | "settings";
@@ -13,7 +13,14 @@ export type Route =
   | { readonly screen: "runs"; readonly automationId: string }
   | { readonly screen: "run"; readonly runId: string }
   | { readonly screen: "integration"; readonly id: string }
-  | { readonly screen: "integration-new" };
+  | { readonly screen: "integration-new" }
+  | { readonly screen: "integration-edit"; readonly id: string };
+
+/**
+ * Asked before the top screen is left by Back or a tab switch. Returns true to
+ * leave now; false to stay, keeping `leave` to call once the user agrees.
+ */
+export type LeaveGuard = (leave: () => void) => boolean;
 
 export interface Nav {
   readonly tab: Tab;
@@ -25,6 +32,8 @@ export interface Nav {
   /** Replaces the top of the stack. */
   replace(route: Route): void;
   openOnboarding(): void;
+  /** Installs a guard for leaving the current screen; returns its removal. */
+  guard(check: LeaveGuard): () => void;
 }
 
 const NavContext = createContext<Nav | null>(null);
@@ -40,21 +49,33 @@ export function NavProvider({
 }) {
   const [tab, setTabState] = useState<Tab>(initialTab);
   const [stack, setStack] = useState<readonly Route[]>([]);
-  const nav = useMemo<Nav>(
-    () => ({
+  const guardRef = useRef<LeaveGuard | null>(null);
+  const nav = useMemo<Nav>(() => {
+    const leave = (go: () => void) => {
+      const check = guardRef.current;
+      if (check && !check(go)) return;
+      go();
+    };
+    return {
       tab,
       stack,
-      setTab: (next) => {
-        setTabState(next);
-        setStack([]);
-      },
+      setTab: (next) =>
+        leave(() => {
+          setTabState(next);
+          setStack([]);
+        }),
       push: (route) => setStack((s) => [...s, route]),
-      pop: () => setStack((s) => s.slice(0, -1)),
+      pop: () => leave(() => setStack((s) => s.slice(0, -1))),
       replace: (route) => setStack((s) => [...s.slice(0, -1), route]),
       openOnboarding: onOpenOnboarding,
-    }),
-    [tab, stack, onOpenOnboarding],
-  );
+      guard: (check) => {
+        guardRef.current = check;
+        return () => {
+          if (guardRef.current === check) guardRef.current = null;
+        };
+      },
+    };
+  }, [tab, stack, onOpenOnboarding]);
   return <NavContext value={nav}>{children}</NavContext>;
 }
 
