@@ -191,7 +191,19 @@ function EntryRow({
   const proposed = actions.some((a) => a.state === "proposed");
   const failed = attention || item.tone === "fail";
   // An old draft is superseded, not broken: shown quietly under the new one.
-  const kind = nested
+  // Only when all it holds is stale drafts: an action that may have been sent
+  // (unknown), failed or is in flight still needs a look.
+  const oldDraft =
+    attention &&
+    entry.replacedBy !== undefined &&
+    actions.every(
+      (a) =>
+        a.state !== "unknown" &&
+        a.state !== "failed" &&
+        a.state !== "approved" &&
+        a.state !== "executing",
+    );
+  const kind = oldDraft
     ? "is-read"
     : failed
       ? "is-fail"
@@ -208,9 +220,7 @@ function EntryRow({
       <button type="button" className="row-main" onClick={() => openEntry(nav, entry)}>
         <span className="row-title">
           {attention ? (
-            <span className="row-label">
-              {t(entry.replacedBy ? "inbox.oldDraft" : "inbox.attention")}
-            </span>
+            <span className="row-label">{t(oldDraft ? "inbox.oldDraft" : "inbox.attention")}</span>
           ) : null}
           {item.title}
         </span>

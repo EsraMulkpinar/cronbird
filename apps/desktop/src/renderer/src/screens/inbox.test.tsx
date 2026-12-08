@@ -106,6 +106,26 @@ describe("inbox", () => {
     expect(oldRow.classList.contains("is-fail")).toBe(false);
   });
 
+  it("does not call an action with an unknown outcome an old draft", async () => {
+    await renderApp({}, (api) => {
+      const get = api.inbox.get;
+      api.inbox.get = async () => {
+        const view = await get();
+        const [current] = view.entries;
+        if (!current) throw new Error("no entries");
+        const attention = view.attention.map((a) =>
+          a.actions.some((x) => x.state === "unknown") ? { ...a, replacedBy: current.item.id } : a,
+        );
+        return { ...view, attention };
+      };
+    });
+    const row = (await screen.findByText("#468 Thank the reviewer")).closest("li") as HTMLElement;
+    expect(row.classList.contains("is-nested")).toBe(true);
+    expect(within(row).getByText("Needs a look")).toBeTruthy();
+    expect(within(row).queryByText("Old draft")).toBeNull();
+    expect(row.classList.contains("is-fail")).toBe(true);
+  });
+
   it("clears an unknown outcome only when the user says they checked it", async () => {
     const { api } = await renderApp();
     const markChecked = vi.spyOn(api.actions, "markChecked");
