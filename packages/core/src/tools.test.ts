@@ -6,7 +6,10 @@ import {
   classifyTool,
   effectiveClass,
   gatewayToolName,
+  hashTool,
+  onClass,
   reconcileTools,
+  switchTool,
 } from "./tools.js";
 
 const listed = [
@@ -107,5 +110,43 @@ describe("links", () => {
     expect(isValidHostPattern("*.slack.com")).toBe(true);
     expect(isValidHostPattern("https://github.com")).toBe(false);
     expect(isValidHostPattern("github.com/path")).toBe(false);
+  });
+});
+
+describe("tool switch", () => {
+  const base = { name: "t", description: "d", inputSchema: { type: "object" } };
+
+  it("turns a read-only, non-destructive tool on as read", () => {
+    const [tool] = reconcileTools([], [{ ...base, annotations: { readOnlyHint: true } }]);
+    if (!tool) throw new Error("missing");
+    expect(onClass(tool)).toBe("read");
+    expect(effectiveClass(switchTool(tool, true))).toBe("read");
+  });
+
+  it("falls back to write without annotations, or when a read-only tool is destructive", () => {
+    expect(onClass({})).toBe("write");
+    expect(onClass({ annotations: { readOnlyHint: false } })).toBe("write");
+    expect(onClass({ annotations: { readOnlyHint: true, destructiveHint: true } })).toBe("write");
+    expect(onClass({ annotations: { destructiveHint: false } })).toBe("write");
+  });
+
+  it("turns a tool off", () => {
+    const [tool] = reconcileTools([], [base]);
+    if (!tool) throw new Error("missing");
+    expect(effectiveClass(switchTool(switchTool(tool, true), false))).toBe("blocked");
+  });
+
+  it("keeps the hash of tools without annotations", () => {
+    expect(hashTool(base)).toBe(hashTool({ ...base, annotations: undefined } as never));
+  });
+
+  it("turns a tool off again when the server changes its annotations", () => {
+    const [tool] = reconcileTools([], [{ ...base, annotations: { readOnlyHint: true } }]);
+    if (!tool) throw new Error("missing");
+    const on = switchTool(tool, true);
+    const [changed] = reconcileTools([on], [{ ...base, annotations: { readOnlyHint: false } }]);
+    if (!changed) throw new Error("missing");
+    expect(changed.hash).not.toBe(on.hash);
+    expect(effectiveClass(changed)).toBe("blocked");
   });
 });

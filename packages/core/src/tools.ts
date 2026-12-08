@@ -2,6 +2,7 @@ import type {
   Automation,
   Integration,
   IntegrationTool,
+  ToolAnnotations,
   ToolClass,
   ToolProblem,
   ToolRef,
@@ -14,6 +15,7 @@ export interface DiscoveredTool {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: unknown;
+  readonly annotations?: ToolAnnotations;
 }
 
 export function hashTool(tool: DiscoveredTool): string {
@@ -21,7 +23,24 @@ export function hashTool(tool: DiscoveredTool): string {
     name: tool.name,
     description: tool.description,
     inputSchema: tool.inputSchema ?? null,
+    // Left out when absent, so tools without annotations keep their old hash.
+    annotations: tool.annotations,
   });
+}
+
+/**
+ * The class a tool gets when the user turns it on: `read` only when the server
+ * says it is read-only and not destructive, otherwise `write`, which the AI can
+ * only propose and which runs after an approval.
+ */
+export function onClass(tool: Pick<IntegrationTool, "annotations">): "read" | "write" {
+  const a = tool.annotations;
+  return a?.readOnlyHint === true && a.destructiveHint !== true ? "read" : "write";
+}
+
+/** Turns a tool on (class from `onClass`) or off. */
+export function switchTool(tool: IntegrationTool, on: boolean): IntegrationTool {
+  return classifyTool(tool, on ? onClass(tool) : "blocked");
 }
 
 /**
@@ -53,6 +72,7 @@ export function reconcileTools(
       name: d.name,
       description: d.description,
       inputSchema: d.inputSchema,
+      ...(d.annotations ? { annotations: d.annotations } : {}),
       hash,
       class: old?.class ?? "blocked",
       reviewedHash: old?.reviewedHash ?? null,

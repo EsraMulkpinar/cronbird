@@ -25,12 +25,26 @@ export const PROVIDER_KINDS: readonly ProviderKind[] = ["claude-cli", "codex-cli
  */
 export type ToolClass = "read" | "write" | "blocked";
 
+/**
+ * Hints a server gives about a tool (MCP `ToolAnnotations`). Untrusted: they
+ * only pick the class a tool gets when the user turns it on, and the user
+ * sees and can change that class.
+ */
+export interface ToolAnnotations {
+  readonly title?: string;
+  readonly readOnlyHint?: boolean;
+  readonly destructiveHint?: boolean;
+  readonly idempotentHint?: boolean;
+  readonly openWorldHint?: boolean;
+}
+
 export interface IntegrationTool {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: unknown;
+  readonly annotations?: ToolAnnotations;
   readonly class: ToolClass;
-  /** Hash of the tool's name, description and schema as the server reports it now. */
+  /** Hash of the tool's name, description, schema and annotations as the server reports it now. */
   readonly hash: string;
   /**
    * Hash the user classified. When it differs from `hash`, the server changed the
