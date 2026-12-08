@@ -52,7 +52,9 @@ export function ConnectPicker({
               <Monogram name={entry.name} />
               <span className="catalog-text">
                 <span className="catalog-name">{entry.name}</span>
-                <span className="catalog-desc">{entry.description[t.locale]}</span>
+                <span className="catalog-desc" title={entry.description[t.locale]}>
+                  {entry.description[t.locale]}
+                </span>
               </span>
             </button>
           </li>
