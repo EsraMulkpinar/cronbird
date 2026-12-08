@@ -61,15 +61,49 @@ function load(id: string): Automation {
   return parsed.automation;
 }
 
-function toTemplate(automation: Automation): Template {
+export type TemplateLocale = "en" | "tr";
+
+/** Turkish names, descriptions and integration kinds; the prompts stay English. */
+const TURKISH: Readonly<Record<string, { name: string; description: string }>> = {
+  "assigned-issues": {
+    name: "Bana atanan issue'lar",
+    description:
+      "Bana atanmış açık issue'lar: acil olanlar, benden yanıt bekleyenler ve diğerleri.",
+  },
+  "pr-review-comments": {
+    name: "Pull request'lerimde yanıt bekleyen yorumlar",
+    description: "Yazdığım açık pull request'lerden, bir reviewer'ın yanıtımı beklediği olanlar.",
+  },
+  "pr-ci-and-conflicts": {
+    name: "Pull request'lerimde kırık CI veya çakışma",
+    description:
+      "Yazdığım açık pull request'lerden, kontrolleri başarısız olan ya da artık temiz birleştirilemeyenler.",
+  },
+  "morning-summary": {
+    name: "Sabah özeti",
+    description: "Her iş günü sabahı, bugün ilgilenmem gerekenleri özetleyen tek bir öğe.",
+  },
+  "unanswered-mentions": {
+    name: "Yanıtlanmamış Slack bahsetmeleri ve yanıt taslağı",
+    description:
+      "Benden bahseden ve henüz yanıtlamadığım Slack mesajları; her biri için düzenleyip gönderebileceğim bir taslak.",
+  },
+};
+
+const TURKISH_KINDS: Readonly<Record<string, string>> = {
+  github: "GitHub",
+  slack: "Slack (MCP sunucusu)",
+};
+
+function toTemplate(automation: Automation, locale: TemplateLocale = "en"): Template {
   const refs = [...automation.readTools, ...automation.actionTools];
-  const needs = [...new Set(refs.map((r) => r.integrationId))].map(
-    (id) => INTEGRATION_KINDS[id] ?? id,
-  );
+  const kinds = locale === "tr" ? TURKISH_KINDS : INTEGRATION_KINDS;
+  const needs = [...new Set(refs.map((r) => r.integrationId))].map((id) => kinds[id] ?? id);
+  const tr = locale === "tr" ? TURKISH[automation.id] : undefined;
   return {
     id: automation.id,
-    name: automation.name,
-    description: automation.description,
+    name: tr?.name ?? automation.name,
+    description: tr?.description ?? automation.description,
     needs,
     prompt: automation.prompt,
     schedule: automation.schedule,
@@ -80,8 +114,8 @@ function toTemplate(automation: Automation): Template {
 
 export const TEMPLATE_IDS: readonly string[] = Object.keys(SOURCES);
 
-export function listTemplates(): Template[] {
-  return TEMPLATE_IDS.map((id) => toTemplate(load(id)));
+export function listTemplates(locale: TemplateLocale = "en"): Template[] {
+  return TEMPLATE_IDS.map((id) => toTemplate(load(id), locale));
 }
 
 export function getTemplate(id: string): Template | null {

@@ -75,7 +75,8 @@ export interface AppCoreDeps {
   upstream: UpstreamLike;
   execute: ExecuteApproved;
   runnerFor(kind: ProviderKind): Runner;
-  templates(): readonly TemplateView[];
+  /** Templates in the UI language (from the language setting). */
+  templates(language: Settings["language"]): readonly TemplateView[];
   handoff: Handoff;
   chooseFolder(): Promise<string | null>;
   updater: UpdaterLike;
@@ -569,7 +570,7 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
   // Templates, undo list, app ----------------------------------------------------
 
   readonly templates: CronbirdApi["templates"] = {
-    list: async () => this.#d.templates(),
+    list: async () => this.#d.templates(this.settingsValue().language),
   };
 
   #handoffItem(itemId: string) {

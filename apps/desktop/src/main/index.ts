@@ -214,7 +214,8 @@ async function main(): Promise<void> {
         now: () => new Date().toISOString(),
       }),
     runnerFor,
-    templates: () => listTemplates(),
+    templates: (language) =>
+      listTemplates(resolveLocale(language, app.getPreferredSystemLanguages())),
     handoff: new Handoff({ env: process.env, writeClipboard: (text) => clipboard.writeText(text) }),
     chooseFolder: async () => {
       const options = { properties: ["openDirectory" as const] };

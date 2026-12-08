@@ -115,4 +115,14 @@ describe("templates", () => {
       for (const pattern of denied) expect(text, `${id} matches ${pattern}`).not.toMatch(pattern);
     }
   });
+
+  it("has Turkish names and descriptions for every template", () => {
+    const en = listTemplates("en");
+    const tr = listTemplates("tr");
+    expect(tr.map((t) => t.id)).toEqual(en.map((t) => t.id));
+    for (const [i, t] of tr.entries()) {
+      expect(t.name).not.toBe(en[i]?.name);
+      expect(t.description).not.toBe(en[i]?.description);
+    }
+  });
 });
