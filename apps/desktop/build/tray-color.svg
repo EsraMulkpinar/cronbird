@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>Cronbird</title>
   <!-- Tray icon for Windows and Linux: the same shape as tray.svg, in the app colors. -->
   <path d="M6 15 L1 9.5 L3.5 20 Z" fill="#F08A24"/>
   <path d="M23 10 L30.5 12.8 L23 16 Z" fill="#F08A24"/>

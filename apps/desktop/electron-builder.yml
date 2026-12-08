@@ -83,3 +83,4 @@ publish:
   owner: EsraMulkpinar
   repo: cronbird
   releaseType: draft
+  updaterCacheDirName: cronbird-updater

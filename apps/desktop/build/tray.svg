@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>Cronbird</title>
   <!-- Menu-bar shape: the bird's silhouette with the clock hands and eye cut out.
        Rendered black for macOS template images; tray-color.svg is the colored one. -->
   <defs>
