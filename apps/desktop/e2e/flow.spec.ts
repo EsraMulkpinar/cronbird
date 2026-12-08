@@ -3,6 +3,11 @@ import { expect, test } from "@playwright/test";
 import { chatServer, type Harness, launch } from "./harness.js";
 
 let h: Harness;
+
+/** Screenshots are for people reading the results; some CI displays cannot take them. */
+async function snap(path: string): Promise<void> {
+  await h.page.screenshot({ path, timeout: 5_000 }).catch(() => {});
+}
 test.beforeAll(async () => {
   h = await launch();
 });
@@ -65,7 +70,7 @@ test("connect, classify, run, approve: the tool is called once with the edited t
 
   // The inbox shows the item; the approval happens through the UI.
   await expect(page.getByText("Ada asked about the release notes")).toBeVisible();
-  await page.screenshot({ path: "e2e-results/inbox.png" });
+  await snap("e2e-results/inbox.png");
   const inbox = await page.evaluate(() => window.cronbird.inbox.get());
   const action = inbox.entries[0]?.actions[0];
   expect(action?.state).toBe("proposed");
@@ -74,10 +79,10 @@ test("connect, classify, run, approve: the tool is called once with the edited t
   const text = page.getByLabel("text", { exact: true });
   await expect(text).toHaveValue("Looking now.");
   await text.fill("On it, give me 10 minutes.");
-  await page.screenshot({ path: "e2e-results/approval.png" });
+  await snap("e2e-results/approval.png");
   await page.getByRole("button", { name: "Approve & send" }).click();
   await expect(page.getByText("Sent.", { exact: true })).toBeVisible({ timeout: 20_000 });
-  await page.screenshot({ path: "e2e-results/approved.png" });
+  await snap("e2e-results/approved.png");
 
   const sent = readFileSync(h.sentFile, "utf8")
     .trim()
