@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { integration, memoryOAuthStorage } from "../test/helpers.js";
 import { NeedsAuthError } from "./classify.js";
 import { signatureOfResult } from "./result.js";
-import { UpstreamPool } from "./upstream.js";
+import { originLockedFetch, UpstreamPool } from "./upstream.js";
 
 const FIXTURE = fileURLToPath(new URL("../test/fixtures/stdio-server.mjs", import.meta.url));
 
@@ -321,6 +321,34 @@ describe("UpstreamPool over HTTP", () => {
     const i = integration("cli", [], { type: "http", url: server.url });
     expect(await pool.listTools(i)).toHaveLength(5);
     expect(seen).toEqual(["cli"]);
+  });
+
+  it("never takes secret headers along on a redirect to another origin", async () => {
+    const got: (string | undefined)[] = [];
+    const other: Server = createServer((req, res) => {
+      got.push(req.headers["x-api-key"] as string | undefined);
+      res.end("{}");
+    });
+    await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
+    const otherUrl = `http://127.0.0.1:${(other.address() as { port: number }).port}`;
+    const home: Server = createServer((req, res) => {
+      got.push(`home:${req.url}:${String(req.headers["x-api-key"])}`);
+      if (req.url === "/same") res.writeHead(307, { location: "/mcp" }).end();
+      else if (req.url === "/away") res.writeHead(307, { location: `${otherUrl}/x` }).end();
+      else res.end("{}");
+    });
+    await new Promise<void>((r) => home.listen(0, "127.0.0.1", r));
+    cleanup.push(
+      () => new Promise<void>((r) => other.close(() => r())),
+      () => new Promise<void>((r) => home.close(() => r())),
+    );
+    const homeUrl = `http://127.0.0.1:${(home.address() as { port: number }).port}`;
+    const f = originLockedFetch(new URL(homeUrl).origin, { "X-Api-Key": "s3cret" });
+    expect((await f(`${homeUrl}/same`, { method: "POST", body: "{}" })).status).toBe(200);
+    await expect(f(`${homeUrl}/away`, { method: "POST", body: "{}" })).rejects.toThrow(
+      "redirected to another host",
+    );
+    expect(got).toEqual(["home:/same:s3cret", "home:/mcp:s3cret", "home:/away:s3cret"]);
   });
 
   it("stops waiting for the browser when the sign-in is cancelled", async () => {

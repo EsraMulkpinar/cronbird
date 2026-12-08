@@ -403,12 +403,7 @@ export class UpstreamPool {
       // metadata host on another origin that the SDK may also fetch from.
       ...(Object.keys(headers).length > 0
         ? {
-            fetch: (input: string | URL, init?: RequestInit) => {
-              if (new URL(String(input)).origin !== origin) return fetch(input, init);
-              const merged = new Headers(init?.headers);
-              for (const [name, value] of Object.entries(headers)) merged.set(name, value);
-              return fetch(input, { ...init, headers: merged });
-            },
+            fetch: originLockedFetch(origin, headers),
           }
         : {}),
       // Do not keep retrying a dropped stream in the background.
@@ -452,6 +447,45 @@ function trackSendErrors(transport: Transport): WeakMap<object, unknown> {
     }
   };
   return errors;
+}
+
+/**
+ * A fetch that adds `headers` only to requests for `origin`. Redirects are
+ * followed by hand and only within that origin, so a secret header never
+ * travels to another host behind a redirect.
+ */
+export function originLockedFetch(
+  origin: string,
+  headers: Readonly<Record<string, string>>,
+  base: typeof fetch = fetch,
+): (input: string | URL, init?: RequestInit) => Promise<Response> {
+  return async (input, init) => {
+    let url = new URL(String(input));
+    if (url.origin !== origin) return base(input, init);
+    let request: RequestInit = { ...init };
+    for (let hops = 0; ; hops++) {
+      const merged = new Headers(request.headers);
+      for (const [name, value] of Object.entries(headers)) merged.set(name, value);
+      const response = await base(url, { ...request, headers: merged, redirect: "manual" });
+      const location = response.headers.get("location");
+      if (response.status < 300 || response.status > 399 || location === null) return response;
+      const next = new URL(location, url);
+      if (next.origin !== origin) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new Error(`${origin} redirected to another host; not following.`);
+      }
+      if (hops >= 5) throw new Error(`${origin} redirected too many times.`);
+      await response.body?.cancel().catch(() => undefined);
+      if (
+        response.status === 303 ||
+        ((response.status === 301 || response.status === 302) && request.method === "POST")
+      ) {
+        const { body: _body, ...rest } = request;
+        request = { ...rest, method: "GET" };
+      }
+      url = next;
+    }
+  };
 }
 
 /** Keeps only the known annotation fields with the right types. */
