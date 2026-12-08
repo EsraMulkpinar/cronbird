@@ -156,8 +156,15 @@ function initialForm(data: EditorData, template: TemplateView | undefined, local
   const { preset, time } = detectPreset(cron);
   const pick = (names: readonly string[] | undefined, cls: "read" | "write") => {
     const available = usable(data.integrations, cls);
-    return (names ?? []).flatMap((name) => {
-      const match = available.find((u) => u.tool === name);
+    // Templates name tools as "<placeholder integration>/<tool>"; match the
+    // tool name, preferring an integration with the same id.
+    return (names ?? []).flatMap((ref) => {
+      const slash = ref.indexOf("/");
+      const integrationId = slash > 0 ? ref.slice(0, slash) : "";
+      const tool = slash > 0 ? ref.slice(slash + 1) : ref;
+      const match =
+        available.find((u) => u.key === `${integrationId}/${tool}`) ??
+        available.find((u) => u.tool === tool);
       return match ? [match.key] : [];
     });
   };
@@ -170,7 +177,8 @@ function initialForm(data: EditorData, template: TemplateView | undefined, local
     preset,
     time,
     cron,
-    timeZone: template?.schedule.timeZone || data.settings.defaultTimeZone,
+    // Template schedules mean local time; their "UTC" is only a placeholder.
+    timeZone: data.settings.defaultTimeZone,
     catchUp: String(template?.schedule.catchUpMinutes ?? 60),
     readTools: pick(template?.suggestedReadTools, "read"),
     actionTools: pick(template?.suggestedActionTools, "write"),

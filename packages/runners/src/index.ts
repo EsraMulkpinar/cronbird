@@ -17,7 +17,7 @@ export {
   CodexCliRunner,
 } from "./codex-cli.js";
 export type { RunnerDeps } from "./deps.js";
-export { findExecutable } from "./find-executable.js";
+export { findExecutable, searchDirs } from "./find-executable.js";
 export { LOG_TAIL_BYTES, redact } from "./log.js";
 export {
   OPENAI_DEFAULT_MODEL,

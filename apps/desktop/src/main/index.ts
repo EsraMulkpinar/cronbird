@@ -28,14 +28,19 @@ import { isSafeExternalUrl } from "./external-url.js";
 import { Handoff } from "./handoff.js";
 import { dispatch } from "./ipc.js";
 import { Logger } from "./logger.js";
+import { setLaunchAtLogin } from "./login-item.js";
 import { RunService } from "./run-service.js";
 import { Scheduler } from "./scheduler.js";
 import { SecretStore, secretKeys } from "./secrets.js";
+import { fullPath } from "./shell-path.js";
 import { createUpdater } from "./updater.js";
 
 const devUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
 const rendererFile = join(import.meta.dirname, "../renderer/index.html");
-const startHidden = process.argv.includes("--hidden");
+// Started at login: stay in the tray. macOS login items pass no arguments.
+const startHidden =
+  process.argv.includes("--hidden") ||
+  (process.platform === "darwin" && app.getLoginItemSettings().wasOpenedAtLogin === true);
 
 // Tests and side-by-side development can point the app at another data folder.
 if (process.env.CRONBIRD_USER_DATA) app.setPath("userData", process.env.CRONBIRD_USER_DATA);
@@ -53,6 +58,7 @@ async function main(): Promise<void> {
   log.info(`Cronbird ${app.getVersion()} starting on ${process.platform}`);
 
   lockDownSessions();
+  process.env.PATH = await fullPath(process.env);
 
   const store = new Store(join(dataDir, "cronbird.db"));
   const failed = store.failInterruptedRuns(new Date().toISOString());
@@ -212,7 +218,12 @@ async function main(): Promise<void> {
     },
     openExternal: (url) => shell.openExternal(url),
     setLaunchAtLogin: (enabled) =>
-      app.setLoginItemSettings({ openAtLogin: enabled, args: ["--hidden"] }),
+      setLaunchAtLogin(enabled, {
+        platform: process.platform,
+        env: process.env,
+        execPath: process.execPath,
+        setLoginItemSettings: (settings) => app.setLoginItemSettings(settings),
+      }),
     changed,
   });
   const appCore = core;
