@@ -12,7 +12,8 @@ export async function tempDir(prefix = "cronbird-runners-"): Promise<string> {
 }
 
 export async function removeDir(dir: string): Promise<void> {
-  await rm(dir, { recursive: true, force: true });
+  // On Windows a just-killed process can hold the folder for a moment.
+  await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
 /**
