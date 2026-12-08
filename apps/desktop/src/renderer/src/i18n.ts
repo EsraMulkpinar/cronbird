@@ -1,32 +1,32 @@
 /**
  * UI strings. English is the source; every other locale must have exactly the
  * same keys (a test checks this). Agent output language is a separate setting.
+ *
+ * Messages may contain `{name}` placeholders. Counted messages come in pairs:
+ * `key_one` and `key_other`, picked with `t.plural(key, n)` by the locale's
+ * plural rules.
  */
-const en = {
-  "tabs.inbox": "Inbox",
-  "tabs.automations": "Automations",
-  "inbox.empty.title": "Nothing is waiting for you",
-  "inbox.empty.body": "When an automation finds something that needs you, it shows up here.",
-  "automations.empty.title": "No automations yet",
-  "automations.empty.body":
-    "An automation checks your tools on a schedule and prepares drafts. Nothing is sent until you approve it.",
-} as const;
+import type { Language } from "../../shared/api.js";
+import { en, type MessageKey, type Messages } from "./i18n/en.js";
+import { tr } from "./i18n/tr.js";
 
-export type MessageKey = keyof typeof en;
-export type Messages = Record<MessageKey, string>;
-
-const tr: Messages = {
-  "tabs.inbox": "Bekleyenler",
-  "tabs.automations": "Otomasyonlar",
-  "inbox.empty.title": "Seni bekleyen bir şey yok",
-  "inbox.empty.body": "Bir otomasyon sana ihtiyaç duyan bir şey bulduğunda burada görünür.",
-  "automations.empty.title": "Henüz otomasyon yok",
-  "automations.empty.body":
-    "Otomasyon araçlarını belirlediğin saatlerde kontrol eder ve taslak hazırlar. Sen onaylamadan hiçbir şey gönderilmez.",
-};
+export type { MessageKey, Messages };
 
 export const locales = { en, tr } as const satisfies Record<string, Messages>;
 export type Locale = keyof typeof locales;
+
+/** Base names of counted messages, e.g. `inbox.count` for `inbox.count_one` / `_other`. */
+export type PluralKey = {
+  [K in MessageKey]: K extends `${infer Base}_other` ? Base : never;
+}[MessageKey];
+
+export type Vars = Readonly<Record<string, string | number>>;
+
+export interface Translator {
+  (key: MessageKey, vars?: Vars): string;
+  plural(key: PluralKey, n: number, vars?: Vars): string;
+  readonly locale: Locale;
+}
 
 /** Picks the first supported language from the user's preferences, else English. */
 export function pickLocale(preferred: readonly string[]): Locale {
@@ -37,7 +37,33 @@ export function pickLocale(preferred: readonly string[]): Locale {
   return "en";
 }
 
-export function translator(locale: Locale): (key: MessageKey) => string {
+/** The locale for a language setting; `system` follows the OS preferences. */
+export function resolveLocale(language: Language, preferred: readonly string[]): Locale {
+  return language === "system" ? pickLocale(preferred) : language;
+}
+
+export function interpolate(template: string, vars: Vars | undefined, locale: Locale): string {
+  if (!vars) return template;
+  return template.replace(/\{(\w+)\}/g, (match, name: string) => {
+    const value = vars[name];
+    if (value === undefined) return match;
+    return typeof value === "number" ? new Intl.NumberFormat(locale).format(value) : value;
+  });
+}
+
+export function translator(locale: Locale): Translator {
   const messages: Messages = locales[locale];
-  return (key) => messages[key];
+  const rules = new Intl.PluralRules(locale);
+  const t = ((key: MessageKey, vars?: Vars) => interpolate(messages[key], vars, locale)) as {
+    (key: MessageKey, vars?: Vars): string;
+    plural?: Translator["plural"];
+    locale?: Locale;
+  };
+  t.plural = (key, n, vars) => {
+    const exact = `${key}_${rules.select(n)}`;
+    const chosen = (exact in messages ? exact : `${key}_other`) as MessageKey;
+    return interpolate(messages[chosen], { n, ...vars }, locale);
+  };
+  t.locale = locale;
+  return t as Translator;
 }

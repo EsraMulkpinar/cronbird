@@ -1,0 +1,126 @@
+// @vitest-environment happy-dom
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { Action } from "../../../shared/api.js";
+import { renderApp } from "../test/render.js";
+
+async function openReview(title: string) {
+  const row = (await screen.findByText(title)).closest("li");
+  if (!row) throw new Error("no row");
+  await userEvent.click(within(row).getByRole("button", { name: "Review" }));
+  await screen.findByRole("heading", { name: "Review action" });
+}
+
+describe("approval screen", () => {
+  it("shows the exact arguments and the promise", async () => {
+    await renderApp();
+    await openReview("#482 Add retry with backoff to webhook delivery");
+    expect(screen.getByText("github/create_issue_comment")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Cronbird will re-check the source, then call this tool once with exactly these values.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("acme")).toBeTruthy();
+    // Only `body` is editable.
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  });
+
+  it("sends only the changed editable fields", async () => {
+    const { api } = await renderApp();
+    const approve = vi.spyOn(api.actions, "approve");
+    await openReview("#482 Add retry with backoff to webhook delivery");
+    const body = screen.getByRole("textbox", { name: "body" });
+    await userEvent.clear(body);
+    await userEvent.type(body, "Thanks, fixed.");
+    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    expect(approve).toHaveBeenCalledWith("a1", { body: "Thanks, fixed." });
+    expect(await screen.findByText("Sent.")).toBeTruthy();
+  });
+
+  it("sends no edits when nothing changed", async () => {
+    const { api } = await renderApp();
+    const approve = vi.spyOn(api.actions, "approve");
+    await openReview("#482 Add retry with backoff to webhook delivery");
+    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    expect(approve).toHaveBeenCalledWith("a1", {});
+  });
+
+  it("validates JSON fields before sending", async () => {
+    const { api } = await renderApp();
+    const approve = vi.spyOn(api.actions, "approve");
+    await openReview("Dana asked when the 2.4 release goes out");
+    const field = screen.getByRole("textbox", { name: "unfurl_links" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "nope");
+    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    expect(screen.getByText("This is not valid JSON.")).toBeTruthy();
+    expect(approve).not.toHaveBeenCalled();
+
+    await userEvent.clear(field);
+    await userEvent.type(field, "true");
+    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    expect(approve).toHaveBeenCalledWith("a2", { unfurl_links: true });
+  });
+
+  it("disables the button while in flight, so a double click approves once", async () => {
+    let finish: (a: Action) => void = () => undefined;
+    const { api } = await renderApp({}, (mock) => {
+      mock.actions.approve = vi.fn(() => new Promise<Action>((resolve) => (finish = resolve)));
+    });
+    await openReview("#482 Add retry with backoff to webhook delivery");
+    const button = screen.getByRole("button", { name: "Approve & send" });
+    await userEvent.dblClick(button);
+    await userEvent.click(button);
+    expect(api.actions.approve).toHaveBeenCalledTimes(1);
+    const busy = screen.getByRole("button", { name: "Sending…" }) as HTMLButtonElement;
+    expect(busy.disabled).toBe(true);
+    finish({
+      id: "a1",
+      itemId: "i1",
+      runId: "r",
+      label: "Reply to the review",
+      tool: { integrationId: "github", tool: "create_issue_comment" },
+      args: {},
+      editable: [],
+      state: "done",
+      createdAt: new Date().toISOString(),
+      result: "ok",
+    });
+    expect(await screen.findByText("Sent.")).toBeTruthy();
+  });
+
+  it.each([
+    ["stale", "The source changed since the draft; nothing was sent."],
+    [
+      "unknown",
+      "Cronbird can't tell whether it went through. It will not retry. Check the target yourself.",
+    ],
+    ["failed", "The call failed. Nothing was sent."],
+  ] as const)("shows the %s outcome", async (outcome, text) => {
+    await renderApp({}, (api) => api.outcomes.set("a1", outcome));
+    await openReview("#482 Add retry with backoff to webhook delivery");
+    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve & send" })).toBeNull();
+  });
+
+  it("retries a failed action back to proposed", async () => {
+    const { api } = await renderApp({}, (mock) => mock.outcomes.set("a1", "failed"));
+    const retry = vi.spyOn(api.actions, "retry");
+    await openReview("#482 Add retry with backoff to webhook delivery");
+    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    expect((await screen.findAllByText(/403 Forbidden/)).length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(retry).toHaveBeenCalledWith("a1");
+    expect(await screen.findByRole("button", { name: "Approve & send" })).toBeTruthy();
+  });
+
+  it("shows the action log", async () => {
+    await renderApp();
+    await openReview("#468 Thank the reviewer");
+    expect(await screen.findByRole("region", { name: "History" })).toBeTruthy();
+    expect(screen.getAllByText("The connection closed after the request was sent.").length).toBe(2);
+  });
+});
