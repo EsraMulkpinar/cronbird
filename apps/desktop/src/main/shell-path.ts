@@ -16,7 +16,8 @@ export async function fullPath(
   platform = process.platform,
 ): Promise<string> {
   const fromShell = platform === "win32" ? "" : await loginShellPath(env);
-  const merged = [fromShell, env.PATH ?? env.Path ?? ""].filter(Boolean).join(delimiter);
+  // The process PATH wins; the login shell only adds directories it lacks.
+  const merged = [env.PATH ?? env.Path ?? "", fromShell].filter(Boolean).join(delimiter);
   return searchDirs({ ...env, PATH: merged }, platform).join(delimiter);
 }
 

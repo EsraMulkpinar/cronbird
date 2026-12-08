@@ -12,6 +12,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeTheme,
   Notification,
   nativeImage,
   powerMonitor,
@@ -79,10 +80,15 @@ async function main(): Promise<void> {
   );
 
   let window: BrowserWindow | null = null;
+  // Changes can arrive while the app is still being wired up (the updater
+  // reports its state from AppCore's constructor); the tray exists only later.
+  let trayReady = false;
   const changed = (topic: Topic) => {
     window?.webContents.send(CHANGE_CHANNEL, topic);
+    if (!trayReady) return;
     if (topic === "inbox") updateBadge();
     if (topic === "settings") {
+      applyTheme();
       updateTrayMenu();
       updateBadge();
     }
@@ -287,6 +293,10 @@ async function main(): Promise<void> {
       ]),
     );
   }
+  /** Window chrome (title bar, scroll bars, dialogs) follows the theme setting. */
+  function applyTheme(): void {
+    nativeTheme.themeSource = appCore.settingsValue().theme;
+  }
   function updateBadge(): void {
     const unseen = store.inbox().filter((e) => !e.seen).length;
     if (process.platform === "darwin") tray.setTitle(unseen > 0 ? String(unseen) : "");
@@ -295,19 +305,25 @@ async function main(): Promise<void> {
   }
   // A tray right-click shows the menu on every platform; a left click toggles the window.
   if (process.platform !== "darwin") tray.on("right-click", () => tray.popUpContextMenu());
+  trayReady = true;
+  applyTheme();
   updateTrayMenu();
   updateBadge();
 
   // Window --------------------------------------------------------------------
   function createWindow(): BrowserWindow {
     const w = new BrowserWindow({
-      width: 480,
-      height: 760,
-      minWidth: 380,
+      width: 1040,
+      height: 700,
+      minWidth: 720,
       minHeight: 480,
       show: false,
       title: "Cronbird",
-      backgroundColor: "#00000000",
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#0a0a0a" : "#ffffff",
+      // The sidebar draws under the traffic lights and is the drag area.
+      ...(process.platform === "darwin"
+        ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 16, y: 18 } }
+        : {}),
       webPreferences: {
         preload: join(import.meta.dirname, "../preload/index.cjs"),
         contextIsolation: true,

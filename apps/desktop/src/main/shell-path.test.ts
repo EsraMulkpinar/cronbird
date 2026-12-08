@@ -9,7 +9,7 @@ describe("fullPath", () => {
       "linux",
     );
     const parts = path.split(delimiter);
-    expect(parts).toContain("/custom/bin");
+    expect(parts[0]).toBe("/custom/bin");
     expect(parts).toContain("/home/u/.local/bin");
     expect(new Set(parts).size).toBe(parts.length);
   });
