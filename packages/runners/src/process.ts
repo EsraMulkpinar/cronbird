@@ -217,9 +217,13 @@ export function windowsShim(
   if (platform !== "win32" || !/\.(cmd|bat)$/i.test(command)) {
     return { command, args: [...args] };
   }
-  const line = [command, ...args].map(quoteForCmd).join(" ");
+  // The command itself is parsed by cmd.exe once: escape, do not quote.
+  const exe = command.replace(CMD_META, "^$1");
+  const line = [exe, ...args.map(quoteForCmd)].join(" ");
   return { command: "cmd.exe", args: ["/d", "/s", "/c", `"${line}"`] };
 }
+
+const CMD_META = /([()\][%!^"`<>&|;, *?])/g;
 
 /** Quotes one argument for a `.cmd` shim run by cmd.exe (same rules as cross-spawn). */
 export function quoteForCmd(arg: string): string {
@@ -227,6 +231,5 @@ export function quoteForCmd(arg: string): string {
   let quoted = arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\*)$/, "$1$1");
   quoted = `"${quoted}"`;
   // cmd.exe metacharacters, escaped twice because the shim passes them on again.
-  const meta = /([()\][%!^"`<>&|;, *?])/g;
-  return quoted.replace(meta, "^$1").replace(meta, "^$1");
+  return quoted.replace(CMD_META, "^$1").replace(CMD_META, "^$1");
 }
