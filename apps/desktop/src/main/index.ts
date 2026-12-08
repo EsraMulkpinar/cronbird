@@ -21,6 +21,7 @@ import {
   Tray,
 } from "electron";
 import type { Topic } from "../shared/api.js";
+import { resolveLocale, type Translator, translator } from "../shared/i18n.js";
 import { CHANGE_CHANNEL, INVOKE_CHANNEL } from "../shared/ipc.js";
 import { AppCore } from "./app-core.js";
 import { AutomationRepo } from "./automation-repo.js";
@@ -81,7 +82,16 @@ async function main(): Promise<void> {
   const changed = (topic: Topic) => {
     window?.webContents.send(CHANGE_CHANNEL, topic);
     if (topic === "inbox") updateBadge();
+    if (topic === "settings") {
+      updateTrayMenu();
+      updateBadge();
+    }
   };
+  // Tray and notification strings follow the language setting.
+  const tr = (): Translator =>
+    translator(
+      resolveLocale(core?.settingsValue().language ?? "system", app.getPreferredSystemLanguages()),
+    );
 
   const pool = new UpstreamPool({
     clientInfo: { name: "Cronbird", version: app.getVersion() },
@@ -134,7 +144,7 @@ async function main(): Promise<void> {
       if (!core?.settingsValue().notifications || !Notification.isSupported()) return;
       const notification = new Notification({
         title: automation.name,
-        body: count === 1 ? "1 new item needs you" : `${count} new items need you`,
+        body: tr().plural("notify.newItems", count),
         silent: false,
       });
       notification.on("click", () => showWindow());
@@ -262,25 +272,25 @@ async function main(): Promise<void> {
     const paused = appCore.settingsValue().paused;
     tray.setContextMenu(
       Menu.buildFromTemplate([
-        { label: "Open Cronbird", click: () => showWindow() },
+        { label: tr()("tray.open"), click: () => showWindow() },
         { type: "separator" },
         {
-          label: "Pause schedules",
+          label: tr()("tray.pause"),
           type: "checkbox",
           checked: paused,
           click: () => {
-            void appCore.settings.update({ paused: !paused }).then(updateTrayMenu);
+            void appCore.settings.update({ paused: !paused }).then(() => changed("settings"));
           },
         },
         { type: "separator" },
-        { label: "Quit Cronbird", role: "quit" },
+        { label: tr()("tray.quit"), role: "quit" },
       ]),
     );
   }
   function updateBadge(): void {
     const unseen = store.inbox().filter((e) => !e.seen).length;
     if (process.platform === "darwin") tray.setTitle(unseen > 0 ? String(unseen) : "");
-    tray.setToolTip(unseen > 0 ? `Cronbird: ${unseen} waiting` : "Cronbird");
+    tray.setToolTip(unseen > 0 ? `Cronbird: ${tr().plural("inbox.count", unseen)}` : "Cronbird");
     app.setBadgeCount(unseen);
   }
   // A tray right-click shows the menu on every platform; a left click toggles the window.

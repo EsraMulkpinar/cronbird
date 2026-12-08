@@ -386,6 +386,11 @@ export const en = {
   "handoff.copy": "Copy prompt",
   "handoff.copied": "Copied to the clipboard.",
   "handoff.started": "Started.",
+  "tray.open": "Open Cronbird",
+  "tray.pause": "Pause schedules",
+  "tray.quit": "Quit Cronbird",
+  "notify.newItems_one": "{n} new item needs you",
+  "notify.newItems_other": "{n} new items need you",
 } as const;
 
 export type MessageKey = keyof typeof en;

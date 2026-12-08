@@ -390,4 +390,9 @@ export const tr: Messages = {
   "handoff.copy": "Prompt'u kopyala",
   "handoff.copied": "Panoya kopyalandı.",
   "handoff.started": "Başlatıldı.",
+  "tray.open": "Cronbird'ü aç",
+  "tray.pause": "Zamanlamaları duraklat",
+  "tray.quit": "Cronbird'den çık",
+  "notify.newItems_one": "{n} yeni öğe seni bekliyor",
+  "notify.newItems_other": "{n} yeni öğe seni bekliyor",
 };
