@@ -35,8 +35,8 @@
   --sidebar-w: 220px;
   color-scheme: light;
   font-family: var(--font);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -175,7 +175,15 @@ input[type="checkbox"] {
 }
 
 .hint {
-  font-size: 12px;
+  font-size: 13px;
+}
+
+/* Comfortable reading width for running text. */
+.page-body p,
+.onboarding-body p,
+.hint,
+.section-desc {
+  max-width: 60ch;
 }
 
 .pre {
@@ -416,6 +424,10 @@ input[type="checkbox"] {
   text-overflow: ellipsis;
 }
 
+.page-title h2 {
+  font-size: 15px;
+}
+
 .page-sub {
   flex: 1 1 0;
   min-width: 0;
@@ -440,22 +452,13 @@ input[type="checkbox"] {
 }
 
 .page-body.is-column {
-  max-width: 760px;
+  max-width: 720px;
   margin: 0 auto;
-  padding: 24px 24px 40px;
+  padding: 32px 32px 56px;
 }
 
 .page-body.is-wide {
   padding-bottom: 24px;
-}
-
-.page-lead {
-  margin: 0 0 16px;
-  color: var(--muted);
-}
-
-.page-body.is-wide > .page-lead {
-  margin: 12px 20px;
 }
 
 .page-foot {
@@ -680,8 +683,8 @@ input[type="checkbox"] {
 .input {
   width: 100%;
   min-width: 0;
-  height: 32px;
-  padding: 0 10px;
+  height: 36px;
+  padding: 0 12px;
   border: 1px solid var(--input);
   border-radius: 6px;
   background: var(--input-bg);
@@ -725,7 +728,7 @@ textarea.input {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
@@ -733,9 +736,18 @@ textarea.input {
 .choice-list legend,
 .env-list legend,
 .tool-picker legend {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--text);
+}
+
+.label-hidden > .field-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .field-error {
@@ -812,19 +824,19 @@ textarea.input {
 .grid2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 14px;
+  gap: 20px;
 }
 
 .grid4 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 20px;
 }
 
 .choice-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -844,10 +856,10 @@ textarea.input {
 .choice {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
   cursor: pointer;
 }
 
@@ -931,7 +943,77 @@ textarea.input {
 .undo-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 24px;
+}
+
+/* ---------- preset tiles ---------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tiles legend {
+  margin-bottom: 10px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.tile input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tile:hover {
+  background: var(--hover);
+}
+
+.tile:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.tile:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tile.is-disabled {
+  cursor: default;
+}
+
+.tile-title {
+  font-weight: 500;
+}
+
+.tile-body {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.token-help {
+  margin-top: -12px;
 }
 
 /* ---------- status ---------- */
@@ -1032,8 +1114,8 @@ textarea.input {
 
 .promise {
   color: var(--muted);
-  font-size: 12px;
-  margin-top: 10px;
+  font-size: 13px;
+  margin-top: 12px;
 }
 
 .lead {
@@ -1125,25 +1207,37 @@ textarea.input {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  padding: 72px 24px;
+  padding: 88px 24px;
   text-align: center;
   color: var(--muted);
 }
 
+.empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background: var(--active);
+  color: var(--muted);
+}
+
 .empty-state h2 {
-  font-size: 14px;
+  font-size: 17px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--text);
 }
 
 .empty-state p {
-  max-width: 44ch;
+  max-width: 40ch;
 }
 
 .empty-actions {
   display: flex;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 20px;
 }
 
 .disclosure-toggle {
@@ -1154,7 +1248,7 @@ textarea.input {
   border: 0;
   background: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -1163,25 +1257,26 @@ textarea.input {
 }
 
 .disclosure-body {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
-.tech-details .disclosure-toggle {
-  font-size: 11px;
-}
-
-.integration-form .advanced .disclosure-toggle {
-  font-size: 13px;
+.integration-form .advanced .disclosure-toggle,
+.editor .more-options > .disclosure-toggle {
+  font-size: 14px;
   font-weight: 500;
 }
 
-.integration-form .advanced .disclosure-body {
+.integration-form .advanced .disclosure-body,
+.editor .more-options > .disclosure-body {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  margin-top: 10px;
-  padding-left: 18px;
-  border-left: 2px solid var(--border);
+  gap: 24px;
+  margin-top: 16px;
+}
+
+.sub-title {
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .code-box {
@@ -1223,16 +1318,22 @@ textarea.input {
 
 /* ---------- sections (settings, editor, details) ---------- */
 
+/* Sections are separated by space and a hairline, not boxes. */
 .section {
-  margin-top: 28px;
+  margin-top: 36px;
+}
+
+.section + .section,
+.section + .more-options {
+  padding-top: 32px;
+  border-top: 1px solid var(--border);
 }
 
 .editor .section {
-  margin-top: 8px;
+  margin-top: 0;
 }
 
 .page-body > .section:first-child,
-.page-body > .page-lead + .section,
 .editor > .section:first-of-type {
   margin-top: 0;
 }
@@ -1247,29 +1348,32 @@ textarea.input {
 
 .section-head h3,
 .section-title {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.section-head {
+  margin-bottom: 16px;
 }
 
 .section-title {
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 
 .section-desc {
-  margin: -2px 0 10px;
+  margin: -10px 0 16px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .section-box {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
   margin: 0;
-  padding: 16px;
+  padding: 0;
   list-style: none;
-  border: 1px solid var(--border);
-  border-radius: 8px;
 }
 
 .box-row {
@@ -1426,9 +1530,9 @@ textarea.input {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
+  gap: 4px 14px;
   min-width: 0;
-  padding: 10px 20px;
+  padding: 14px 24px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -1510,12 +1614,18 @@ button.row-main::before {
   overflow-wrap: anywhere;
 }
 
+.template .row-desc {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .row-sub {
   display: flex;
   gap: 6px;
   min-width: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .row-source {
@@ -1874,8 +1984,8 @@ button.row-main::before {
 .tool-option label {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 8px 0;
+  gap: 12px;
+  padding: 12px 0;
   cursor: pointer;
 }
 
@@ -1885,6 +1995,12 @@ button.row-main::before {
 
 .reason {
   font-style: italic;
+}
+
+.tool-option-desc {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .run-status-line {
@@ -1929,73 +2045,107 @@ button.row-main::before {
   max-height: 300px;
 }
 
-.class-legend {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.class-legend .chip {
-  margin-right: 4px;
-}
-
 .tool-table {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.tool-filter {
+  max-width: 280px;
+  margin-bottom: 8px;
+}
+
+/* One calm row per tool: name and one line of description left, the choice right. */
 .tool-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  padding: 12px 0;
+  padding: 8px 0;
   border-top: 1px solid var(--border);
 }
 
+.tool-row:first-child {
+  border-top: 0;
+}
+
+.tool-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  min-height: 40px;
+}
+
 .tool-info {
+  flex: 1 1 220px;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
 }
 
-.tool-name-line {
+.tool-label {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
-.tool-name {
-  font-weight: 500;
-  overflow-wrap: anywhere;
+.tool-label-text,
+.tool-desc {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.tool-class {
+.tool-desc {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.tool-more-btn {
+  flex: none;
+  margin-right: -6px;
+}
+
+.tool-more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.tool-more .tool-name {
+  color: var(--muted);
+}
+
+.tool-keep {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 8px;
+  margin: 4px 0;
 }
 
 .segmented {
   display: inline-flex;
-  flex-wrap: wrap;
+  height: 28px;
   padding: 2px;
-  border-radius: 6px;
+  border-radius: 7px;
   background: var(--active);
 }
 
 .segment {
   position: relative;
-  padding: 3px 10px;
-  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 5px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -2019,6 +2169,11 @@ button.row-main::before {
 
 .segment.is-on.seg-write {
   color: var(--accent-text);
+}
+
+.tool-row .segmented {
+  flex: none;
+  margin-left: auto;
 }
 
 .host-list {
@@ -2064,13 +2219,18 @@ button.row-main::before {
   -webkit-app-region: no-drag;
 }
 
+/* Skip stays right even when the brand is hidden in a narrow window. */
+.onboarding-head > :last-child {
+  margin-left: auto;
+}
+
 .steps {
   display: flex;
   gap: 4px;
   width: 100%;
-  max-width: 680px;
+  max-width: 640px;
   margin: 0 auto;
-  padding: 20px 24px 0;
+  padding: 24px 24px 0;
   list-style: none;
 }
 
@@ -2095,45 +2255,28 @@ button.row-main::before {
 
 .onboarding-body {
   width: 100%;
-  max-width: 680px;
+  max-width: 640px;
   margin: 0 auto;
-  padding: 16px 24px 32px;
+  padding: 28px 24px 48px;
 }
 
 .onboarding-body > h2 {
-  margin: 4px 0 12px;
-  font-size: 20px;
+  margin: 6px 0 8px;
+  font-size: 28px;
   font-weight: 600;
-  letter-spacing: -0.015em;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
 }
 
-.onboarding-body > div > p {
-  margin-bottom: 14px;
+.step-lead {
+  margin-bottom: 32px;
   color: var(--muted);
+  font-size: 16px;
 }
 
-.onboarding-body > .welcome > p {
-  color: var(--text);
-}
-
-.promises {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 16px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.promises li {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.promises .icon {
-  margin-top: 1px;
-  color: var(--accent-text);
+.promise-line {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .onboarding-foot {
@@ -2242,68 +2385,51 @@ button.row-main::before {
   }
 }
 
-/* ---------- how it works ---------- */
+/* ---------- how it works (welcome) ---------- */
 
-.how-steps {
+.how {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px;
-  margin: 18px 0 4px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin: 8px 0 48px;
   padding: 0;
   list-style: none;
 }
 
 .how-step {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  text-align: left;
-}
-
-.how-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  background: var(--active);
-  color: var(--accent-text);
-}
-
-.how-text {
-  display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
 
+.how-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-text);
+}
+
 .how-step-title {
-  color: var(--text);
+  font-size: 15px;
   font-weight: 600;
 }
 
 .how-step-body {
   color: var(--muted);
-  font-size: 12px;
-  line-height: 1.45;
 }
 
-.how.is-compact {
-  width: 100%;
-  max-width: 640px;
-  margin-top: 28px;
+@media (max-width: 520px) {
+  .how {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-.how-title {
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.how.is-compact .how-steps {
-  margin-top: 8px;
+/* A field whose label is hidden lines its button up with the input. */
+.inline-form > .label-hidden + .btn {
+  margin-top: 0;
 }
