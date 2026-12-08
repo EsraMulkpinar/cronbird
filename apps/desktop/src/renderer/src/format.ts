@@ -64,7 +64,7 @@ export function runDuration(startedAt: string, finishedAt: string | undefined): 
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** The presets the editor offers, recognised again from a cron expression. */
-export type SchedulePreset = "weekdays" | "daily" | "hourly" | "hours" | "custom";
+export type SchedulePreset = "weekdays" | "daily" | "days" | "hourly" | "hours" | "custom";
 
 /** Which days a preset runs on: weekdays or every day. */
 export type ScheduleDays = "1-5" | "*";
@@ -76,9 +76,14 @@ export interface ScheduleParts {
   readonly time: string;
   /** "hours": run every this many hours. */
   readonly every: number;
-  /** "hours": the last hour of the window, "HH:MM" (its minutes follow `time`). */
+  /**
+   * "hours": the last hour of the window, "HH:MM" (its minutes follow `time`).
+   * Earlier than `time` means the window runs past midnight.
+   */
   readonly until: string;
   readonly days: ScheduleDays;
+  /** "days": the chosen days of the week, 0 = Sunday … 6 = Saturday, sorted. */
+  readonly weekdays: readonly number[];
 }
 
 const DEFAULT_PARTS: ScheduleParts = {
@@ -87,42 +92,100 @@ const DEFAULT_PARTS: ScheduleParts = {
   every: 1,
   until: "17:00",
   days: "1-5",
+  weekdays: [1, 2, 3, 4, 5],
 };
 
 const hhmm = (h: number, m: number) => `${pad(h)}:${pad(m)}`;
 
+/** The hours of an "every N hours from A to B" window; B before A runs past midnight. */
+export function windowHours(from: number, to: number, every: number): number[] {
+  const span = (to - from + 24) % 24;
+  const out: number[] = [];
+  for (let k = 0; k * every <= span; k++) out.push((from + k * every) % 24);
+  return out;
+}
+
+/** "1,3,5" or "1-5" or "*" as sorted days 0-6, or null when it is something else. */
+function parseWeekdays(dow: string): number[] | null {
+  if (dow === "*") return [0, 1, 2, 3, 4, 5, 6];
+  const days = new Set<number>();
+  for (const part of dow.split(",")) {
+    const range = /^([0-7])(?:-([0-7]))?$/.exec(part);
+    if (!range) return null;
+    const a = Number(range[1]);
+    const b = range[2] === undefined ? a : Number(range[2]);
+    if (b < a) return null;
+    for (let d = a; d <= b; d++) days.add(d % 7);
+  }
+  return [...days].sort((x, y) => x - y);
+}
+
 export function detectPreset(cron: string): ScheduleParts {
   const fields = cron.trim().split(/\s+/);
-  if (fields.length === 5) {
-    const [m, h, dom, mon, dow] = fields as [string, string, string, string, string];
-    const num = (v: string, max: number) =>
-      /^\d{1,2}$/.test(v) && Number(v) <= max ? Number(v) : null;
-    const minute = num(m, 59);
-    if (dom === "*" && mon === "*" && (dow === "1-5" || dow === "*")) {
-      const days: ScheduleDays = dow;
-      if (m === "0" && h === "*" && dow === "1-5") return { ...DEFAULT_PARTS, preset: "hourly" };
-      const hour = num(h, 23);
-      if (minute !== null && hour !== null) {
-        const time = hhmm(hour, minute);
-        return { ...DEFAULT_PARTS, preset: dow === "1-5" ? "weekdays" : "daily", time, days };
+  if (fields.length !== 5) return DEFAULT_PARTS;
+  const [m, h, dom, mon, dow] = fields as [string, string, string, string, string];
+  if (dom !== "*" || mon !== "*") return DEFAULT_PARTS;
+  const num = (v: string, max: number) =>
+    /^\d{1,2}$/.test(v) && Number(v) <= max ? Number(v) : null;
+  const minute = num(m, 59);
+  const hour = num(h, 23);
+  if (dow === "1-5" || dow === "*") {
+    const days: ScheduleDays = dow;
+    if (m === "0" && h === "*" && dow === "1-5") return { ...DEFAULT_PARTS, preset: "hourly" };
+    if (minute !== null && hour !== null) {
+      const time = hhmm(hour, minute);
+      return { ...DEFAULT_PARTS, preset: dow === "1-5" ? "weekdays" : "daily", time, days };
+    }
+    if (minute === null) return DEFAULT_PARTS;
+    // "0 9-17/2 * * 1-5": every 2 hours from 09:00 to 17:00.
+    const range = /^(\d{1,2})-(\d{1,2})(?:\/(\d{1,2}))?$/.exec(h);
+    if (range) {
+      const from = num(range[1] ?? "", 23);
+      const to = num(range[2] ?? "", 23);
+      const every = range[3] === undefined ? 1 : Number(range[3]);
+      if (from !== null && to !== null && from < to && every >= 1 && every <= 12) {
+        return {
+          ...DEFAULT_PARTS,
+          preset: "hours",
+          time: hhmm(from, minute),
+          every,
+          until: hhmm(to, minute),
+          days,
+        };
       }
-      // "0 9-17/2 * * 1-5": every 2 hours from 09:00 to 17:00.
-      const range = /^(\d{1,2})-(\d{1,2})(?:\/(\d{1,2}))?$/.exec(h);
-      if (minute !== null && range) {
-        const from = num(range[1] ?? "", 23);
-        const to = num(range[2] ?? "", 23);
-        const every = range[3] === undefined ? 1 : Number(range[3]);
-        if (from !== null && to !== null && from < to && every >= 1 && every <= 12) {
+    }
+    // "0 22,0,2,4,6 * * *": every 2 hours from 22:00 to 06:00, past midnight.
+    if (/^\d{1,2}(,\d{1,2})+$/.test(h)) {
+      const hours = h.split(",").map((v) => num(v, 23));
+      const first = hours[0];
+      const second = hours[1];
+      if (first !== null && first !== undefined && second !== null && second !== undefined) {
+        const every = (second - first + 24) % 24;
+        const last = hours[hours.length - 1] ?? first;
+        const same = windowHours(first, last, every || 24);
+        if (
+          every >= 1 &&
+          every <= 12 &&
+          same.length === hours.length &&
+          same.every((v, k) => v === hours[k])
+        ) {
           return {
+            ...DEFAULT_PARTS,
             preset: "hours",
-            time: hhmm(from, minute),
+            time: hhmm(first, minute),
             every,
-            until: hhmm(to, minute),
+            until: hhmm(last, minute),
             days,
           };
         }
       }
     }
+    return DEFAULT_PARTS;
+  }
+  // "30 9 * * 1,3,5": chosen days at one time.
+  const weekdays = parseWeekdays(dow);
+  if (weekdays && weekdays.length > 0 && minute !== null && hour !== null) {
+    return { ...DEFAULT_PARTS, preset: "days", time: hhmm(hour, minute), weekdays };
   }
   return DEFAULT_PARTS;
 }
@@ -137,15 +200,47 @@ export function presetCron(parts: ScheduleParts, custom: string): string {
       return "0 * * * 1-5";
     case "daily":
       return `${hm} * * *`;
+    case "days": {
+      const days = [...new Set(parts.weekdays)].sort((a, b) => a - b);
+      // No day chosen yet: keep a valid schedule; the editor asks for a day.
+      if (days.length === 0 || days.length === 7) return `${hm} * * *`;
+      if (days.join(",") === "1,2,3,4,5") return `${hm} * * 1-5`;
+      return `${hm} * * ${days.join(",")}`;
+    }
     case "hours": {
       const from = Number(h);
       const to = Number(parts.until.split(":")[0] ?? "17");
-      const step = parts.every > 1 ? `/${parts.every}` : "";
-      return `${Number(m)} ${from}-${to}${step} * * ${parts.days}`;
+      if (to > from) {
+        const step = parts.every > 1 ? `/${parts.every}` : "";
+        return `${Number(m)} ${from}-${to}${step} * * ${parts.days}`;
+      }
+      // Past midnight (22:00 to 06:00): cron ranges cannot wrap, so list the hours.
+      return `${Number(m)} ${windowHours(from, to, parts.every).join(",")} * * ${parts.days}`;
     }
     case "custom":
       return custom;
   }
+}
+
+/** Day 0 = Sunday … 6 = Saturday, short and in the UI language. */
+export function weekdayName(
+  day: number,
+  locale: string,
+  width: "short" | "long" = "short",
+): string {
+  // 2026-12-06 is a Sunday.
+  return new Intl.DateTimeFormat(locale, { weekday: width, timeZone: "UTC" }).format(
+    new Date(Date.UTC(2026, 11, 6 + day)),
+  );
+}
+
+/** "Mon, Wed, Fri" with Monday first. */
+function weekdayNames(days: readonly number[], locale: string): string {
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  return order
+    .filter((d) => days.includes(d))
+    .map((d) => weekdayName(d, locale))
+    .join(", ");
 }
 
 /**
@@ -161,11 +256,20 @@ export function scheduleText(cron: string, t: Translator): { text: string; mono:
       return { text: t("schedule.words.hourly"), mono: false };
     case "daily":
       return { text: t("schedule.words.daily", { time: parts.time }), mono: false };
+    case "days":
+      return {
+        text: t("schedule.words.days", {
+          days: weekdayNames(parts.weekdays, t.locale),
+          time: parts.time,
+        }),
+        mono: false,
+      };
     case "hours": {
       const [fh = 0, fm = 0] = parts.time.split(":").map(Number);
       const to = Number(parts.until.split(":")[0]);
       // The last run of the window: "9-18/2" ends at 17:00, not 18:00.
-      const last = fh + Math.floor((to - fh) / parts.every) * parts.every;
+      const hours = windowHours(fh, to, parts.every);
+      const last = hours[hours.length - 1] ?? fh;
       return {
         text: t.plural("schedule.words.range", parts.every, {
           from: parts.time,

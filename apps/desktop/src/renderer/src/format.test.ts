@@ -37,6 +37,8 @@ describe("schedule presets", () => {
       "0 9-18 * * 1-5",
       "15 9-18 * * 1-5",
       "0 8-20/3 * * *",
+      "0 22,0,2,4,6 * * *",
+      "30 23,0,1 * * 1-5",
     ]) {
       const parts = detectPreset(cron);
       expect(parts.preset).toBe("hours");
@@ -53,6 +55,39 @@ describe("schedule presets", () => {
     expect(scheduleText("0 9-18/2 * * 1-5", en).text).toBe("Every 2 hours, 09:00–17:00, weekdays");
     expect(scheduleText("15 9-18 * * 1-5", en).text).toBe("Every hour, 09:15–18:15, weekdays");
     expect(scheduleText("0 8-20/3 * * *", en).text).toBe("Every 3 hours, 08:00–20:00, every day");
+  });
+
+  it("supports a window that runs past midnight", () => {
+    const parts = {
+      preset: "hours",
+      time: "22:00",
+      every: 2,
+      until: "06:00",
+      days: "*",
+      weekdays: [],
+    } as const;
+    expect(presetCron(parts, "")).toBe("0 22,0,2,4,6 * * *");
+    expect(presetCron({ ...parts, every: 3 }, "")).toBe("0 22,1,4 * * *");
+    expect(scheduleText("0 22,0,2,4,6 * * *", en).text).toBe(
+      "Every 2 hours, 22:00–06:00, every day",
+    );
+    // An uneven list is not a window.
+    expect(detectPreset("0 22,0,3 * * *").preset).toBe("custom");
+  });
+
+  it("reads and writes chosen days", () => {
+    expect(detectPreset("30 9 * * 1,3,5")).toMatchObject({
+      preset: "days",
+      time: "09:30",
+      weekdays: [1, 3, 5],
+    });
+    expect(detectPreset("0 9 * * 0,6").weekdays).toEqual([0, 6]);
+    const parts = detectPreset("30 9 * * 1,3,5");
+    expect(presetCron(parts, "")).toBe("30 9 * * 1,3,5");
+    expect(presetCron({ ...parts, weekdays: [1, 2, 3, 4, 5] }, "")).toBe("30 9 * * 1-5");
+    expect(presetCron({ ...parts, weekdays: [] }, "")).toBe("30 9 * * *");
+    expect(scheduleText("30 9 * * 1,3,5", en).text).toBe("Mon, Wed, Fri at 09:30");
+    expect(scheduleText("0 10 * * 0,6", en).text).toBe("Sat, Sun at 10:00");
   });
 
   it("keeps the simple presets", () => {
