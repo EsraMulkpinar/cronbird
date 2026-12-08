@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { delimiter } from "node:path";
+import { delimiter, posix, win32 } from "node:path";
 import { searchDirs } from "@cronbird/runners";
 
 const MARK = "__CRONBIRD_PATH__";
@@ -18,7 +18,11 @@ export async function fullPath(
   const fromShell = platform === "win32" ? "" : await loginShellPath(env);
   // The process PATH wins; the login shell only adds directories it lacks.
   const merged = [env.PATH ?? env.Path ?? "", fromShell].filter(Boolean).join(delimiter);
-  return searchDirs({ ...env, PATH: merged }, platform).join(delimiter);
+  // Relative entries (".", "node_modules/.bin") would resolve against
+  // whatever the working directory happens to be: drop them.
+  return searchDirs({ ...env, PATH: merged }, platform)
+    .filter((dir) => (platform === "win32" ? win32.isAbsolute(dir) : posix.isAbsolute(dir)))
+    .join(delimiter);
 }
 
 function loginShellPath(env: NodeJS.ProcessEnv): Promise<string> {

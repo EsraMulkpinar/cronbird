@@ -35,10 +35,24 @@ export function setLaunchAtLogin(enabled: boolean, deps: LoginItemDeps): void {
       "[Desktop Entry]",
       "Type=Application",
       "Name=Cronbird",
-      `Exec="${exec.replace(/(["\\`$])/g, "\\$1")}" --hidden`,
+      `Exec=${desktopExecArg(exec)} --hidden`,
       "X-GNOME-Autostart-enabled=true",
       "NoDisplay=false",
       "",
     ].join("\n"),
   );
+}
+
+/**
+ * Quotes a path for a desktop entry's Exec key: inside double quotes `"`, `` ` ``,
+ * `$` and `\` get a backslash, then every backslash is doubled again for the
+ * string value, and `%` becomes `%%`. Control characters would add keys or
+ * break the entry, so such a path is refused.
+ */
+export function desktopExecArg(path: string): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting them is the point
+  if (/[\u0000-\u001f\u007f]/.test(path))
+    throw new Error("The app path contains control characters.");
+  const quoted = path.replace(/(["`$\\])/g, "\\$1").replaceAll("\\", "\\\\");
+  return `"${quoted.replaceAll("%", "%%")}"`;
 }

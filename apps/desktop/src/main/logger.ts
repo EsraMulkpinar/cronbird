@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const MAX_BYTES = 1_000_000;
@@ -16,6 +16,20 @@ export class Logger {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     this.#path = join(dir, "cronbird.log");
     this.#echo = echo;
+    // Tighten files an earlier version created with default permissions.
+    if (process.platform !== "win32") {
+      for (const [path, mode] of [
+        [dir, 0o700],
+        [this.#path, 0o600],
+        [`${this.#path}.1`, 0o600],
+      ] as const) {
+        try {
+          chmodSync(path, mode);
+        } catch {
+          // Not there yet.
+        }
+      }
+    }
   }
 
   get path(): string {

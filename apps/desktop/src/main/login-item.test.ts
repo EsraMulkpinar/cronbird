@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setLaunchAtLogin } from "./login-item.js";
+import { desktopExecArg, setLaunchAtLogin } from "./login-item.js";
 
 let dir = "";
 afterEach(() => {
@@ -35,5 +35,10 @@ describe("setLaunchAtLogin", () => {
     setLaunchAtLogin(false, deps);
     expect(existsSync(file)).toBe(false);
     expect(deps.setLoginItemSettings).not.toHaveBeenCalled();
+  });
+
+  it("quotes the Exec path by the desktop entry rules", () => {
+    expect(desktopExecArg('/a b/"x"$`%\\')).toBe('"/a b/\\\\"x\\\\"\\\\$\\\\`%%\\\\\\\\"');
+    expect(() => desktopExecArg("/apps/x\nHidden=true")).toThrow(/control/);
   });
 });
