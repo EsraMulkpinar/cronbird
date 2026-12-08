@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { detectPreset, presetCron, scheduleText, slugFromName } from "./format.js";
+import {
+  detectPreset,
+  humanizeToolName,
+  presetCron,
+  scheduleText,
+  slugFromName,
+} from "./format.js";
 import { translator } from "./i18n.js";
 
 describe("slugFromName", () => {
@@ -55,5 +61,17 @@ describe("schedule presets", () => {
     expect(detectPreset("0 * * * 1-5").preset).toBe("hourly");
     expect(detectPreset("0 9 1 * *").preset).toBe("custom");
     expect(scheduleText("0 9 1 * *", en)).toEqual({ text: "0 9 1 * *", mono: true });
+  });
+});
+
+describe("humanizeToolName", () => {
+  it("turns tool names into plain words", () => {
+    expect(humanizeToolName("read_thread")).toBe("Read thread");
+    expect(humanizeToolName("listPullRequests")).toBe("List pull requests");
+    expect(humanizeToolName("get-file.contents")).toBe("Get file contents");
+  });
+
+  it("keeps a name with no words as it is", () => {
+    expect(humanizeToolName("__")).toBe("__");
   });
 });
