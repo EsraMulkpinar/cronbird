@@ -426,11 +426,15 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       } else {
         transport = { type: "http", url: checked.transport.url };
       }
+      // A different server is a new trust decision: its sign-in is not carried
+      // over, and its tools start again as blocked until reviewed.
+      const sameServer = existing !== null && sameEndpoint(existing.transport, transport);
+      if (existing && !sameServer) this.#d.secrets.delete(secretKeys.integrationOAuth(existing.id));
       const integration: Integration = {
         id: checked.id,
         name: checked.name,
         transport,
-        tools: existing?.tools ?? [],
+        tools: sameServer ? existing.tools : [],
         allowedLinkHosts: checked.allowedLinkHosts,
         createdAt: existing?.createdAt ?? this.#now().toISOString(),
       };
@@ -770,4 +774,13 @@ function checkIntegrationInput(input: IntegrationInput): CheckedIntegration | { 
     return { id, name, allowedLinkHosts: hosts.hosts, transport: { type: "http", url } };
   }
   return { error: "Unknown transport." };
+}
+
+/** Whether two transports reach the same server (secret values aside). */
+function sameEndpoint(a: IntegrationTransport, b: IntegrationTransport): boolean {
+  if (a.type === "http" && b.type === "http") return a.url === b.url;
+  if (a.type === "stdio" && b.type === "stdio") {
+    return a.command === b.command && JSON.stringify(a.args) === JSON.stringify(b.args);
+  }
+  return false;
 }

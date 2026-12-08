@@ -296,6 +296,24 @@ describe("integrations", () => {
     expect(deps.secrets.get("integration:git:env:TOKEN")).toBeNull();
   });
 
+  it("forgets the sign-in and tool reviews when the server address changes", async () => {
+    store.saveIntegration(chat);
+    deps.secrets.set("integration:chat:oauth", "{}");
+    const base = { id: "chat", name: "Chat", allowedLinkHosts: ["chat.example.com"] };
+    await core.integrations.save({
+      ...base,
+      transport: { type: "http", url: chat.transport.type === "http" ? chat.transport.url : "" },
+    });
+    expect(store.getIntegration("chat")?.tools).toHaveLength(2);
+    expect(deps.secrets.get("integration:chat:oauth")).toBe("{}");
+    await core.integrations.save({
+      ...base,
+      transport: { type: "http", url: "https://other.example.net/mcp" },
+    });
+    expect(store.getIntegration("chat")?.tools).toEqual([]);
+    expect(deps.secrets.get("integration:chat:oauth")).toBeNull();
+  });
+
   it("refreshes tools: new ones start blocked", async () => {
     store.saveIntegration({ ...chat, id: "new", tools: [] });
     const view = await core.integrations.refresh("new");
