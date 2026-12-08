@@ -17,6 +17,28 @@ describe("localizeMessage", () => {
     ).toMatch(/^claude-cli: Claude Code'da oturum açılmamış/);
   });
 
+  it("translates the item prefix of run warnings", () => {
+    expect(
+      localizeMessage(
+        "item 1 (chat:T1): action tool chat/delete is not allowed for this automation",
+        "tr",
+      ),
+    ).toBe("1. öğe (chat:T1): chat/delete bu otomasyonda değişiklik önermek için izinli değil");
+    expect(localizeMessage("item 12 (a (b)): duplicate subject, dropped", "tr")).toBe(
+      "12. öğe (a (b)): aynı konu tekrar geldi, çıkarıldı",
+    );
+    expect(
+      localizeMessage("item 2 (x): editable fields that are not arguments: meta", "tr"),
+    ).toMatch(/^2\. öğe \(x\): /);
+  });
+
+  it("says which kind an edited value must keep, in plain words", () => {
+    expect(localizeMessage("meta must stay a group of fields.", "tr")).toBe(
+      "meta bir alan grubu kalmalı.",
+    );
+    expect(localizeMessage("count must stay a number.", "tr")).toBe("count bir sayı kalmalı.");
+  });
+
   it("translates only one provider prefix, so nested prefixes stay cheap", () => {
     const nested = `${"claude-cli: ".repeat(20000)}The run was cancelled.`;
     const started = Date.now();

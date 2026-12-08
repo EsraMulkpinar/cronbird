@@ -8,6 +8,20 @@ import type { Locale } from "../i18n.js";
 
 type Rule = readonly [RegExp, (m: RegExpMatchArray) => string];
 
+/** "item 2 (chat:T1)" → "2. öğe (chat:T1)". */
+const where = (text: string | undefined): string =>
+  (text ?? "").replace(/^item (\d+) \((.*)\)$/, "$1. öğe ($2)");
+
+/** The kinds an edited value must keep (see sanitizeEdits). */
+const KIND_TR: Readonly<Record<string, string>> = {
+  text: "metin",
+  "a number": "bir sayı",
+  "true or false": "true ya da false",
+  "a list": "bir liste",
+  "a group of fields": "bir alan grubu",
+  empty: "boş",
+};
+
 const TR: readonly Rule[] = [
   // Integrations
   [
@@ -121,16 +135,34 @@ const TR: readonly Rule[] = [
   ],
   [/^Could not start (\S+): (.+)$/s, (m) => `${m[1]} başlatılamadı: ${m[2]}`],
   [/^Submission rejected: (.+)$/s, (m) => `Gönderilen sonuç reddedildi: ${m[1]}`],
-  // Run warnings
+  // Run warnings ("item 2 (chat:T1): ...")
   [
     /^(.+): link to a host that is not allowed was dropped: (.+)$/,
-    (m) => `${m[1]}: izin verilmeyen bir alan adına giden bağlantı çıkarıldı: ${m[2]}`,
+    (m) => `${where(m[1])}: izin verilmeyen bir alan adına giden bağlantı çıkarıldı: ${m[2]}`,
   ],
-  [/^(.+): duplicate subject, dropped$/, (m) => `${m[1]}: aynı konu tekrar geldi, çıkarıldı`],
-  [/^(.+): action arguments are too large$/, (m) => `${m[1]}: aksiyon argümanları çok büyük`],
+  [
+    /^(.+): duplicate subject, dropped$/,
+    (m) => `${where(m[1])}: aynı konu tekrar geldi, çıkarıldı`,
+  ],
+  [
+    /^(.+): action arguments are too large$/,
+    (m) => `${where(m[1])}: önerilen değişikliğin içeriği çok büyük`,
+  ],
   [
     /^(.+): action tool (.+) is not allowed for this automation$/,
-    (m) => `${m[1]}: ${m[2]} aksiyon aracı bu otomasyonda izinli değil`,
+    (m) => `${where(m[1])}: ${m[2]} bu otomasyonda değişiklik önermek için izinli değil`,
+  ],
+  [
+    /^(.+): editable fields that are not arguments: (.+)$/,
+    (m) => `${where(m[1])}: düzenlenebilir denen alanlar gönderilecek içerikte yok: ${m[2]}`,
+  ],
+  [
+    /^(.+): precondition tool (.+) is not a read tool$/,
+    (m) => `${where(m[1])}: ön kontrol aracı ${m[2]} bir okuma aracı değil`,
+  ],
+  [
+    /^(.+): precondition (.+) was not read with these arguments in this run$/,
+    (m) => `${where(m[1])}: ön kontrol ${m[2]} bu çalışmada bu bilgilerle okunmadı`,
   ],
   [
     /^more than (\d+) items; the rest were dropped$/,
@@ -163,7 +195,10 @@ const TR: readonly Rule[] = [
     (m) => `Bu aksiyonu önce kontrol eden ${m[1]} artık izin verilen bir okuma aracı değil.`,
   ],
   [/^(.+) cannot be edited\.$/, (m) => `${m[1]} düzenlenemez.`],
-  [/^(.+) must stay a (\w+)\.$/, (m) => `${m[1]} türü değişemez (${m[2]} kalmalı).`],
+  [
+    /^(.+) must stay (text|a number|true or false|a list|a group of fields|empty)\.$/,
+    (m) => `${m[1]} ${KIND_TR[m[2] ?? ""] ?? ""} kalmalı.`,
+  ],
   [/^This item is gone\.$/, () => "Bu öğe artık yok."],
   [/^No such action\.$/, () => "Böyle bir aksiyon yok."],
   [/^the precondition changed since the run$/, () => "ön koşul çalışmadan bu yana değişti"],
