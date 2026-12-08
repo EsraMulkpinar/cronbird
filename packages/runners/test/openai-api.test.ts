@@ -6,7 +6,7 @@ import { OPENAI_DEFAULT_MODEL, OpenAiApiRunner } from "../src/openai-api.js";
 import { type FakeGateway, READ_TOOL, startFakeGateway } from "./fake-gateway.js";
 import { makeRequest, removeDir, tempDir } from "./helpers.js";
 
-const KEY = "sk-test-0123456789abcdefghijklmnop";
+const KEY = "sk-test-0123456789abcdefghijklmnop"; // gitleaks:allow (fake key)
 
 interface FakeReply {
   readonly status?: number;

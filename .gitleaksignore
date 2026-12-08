@@ -1,0 +1,2 @@
+# Fake key used by the OpenAI runner tests.
+79f079f867a72ce9a0f38d433e47ffb0e8c6b30b:packages/runners/test/openai-api.test.ts:generic-api-key:9
