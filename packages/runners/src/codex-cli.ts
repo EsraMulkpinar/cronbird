@@ -23,8 +23,8 @@ const INFO = {
     "Install the Codex CLI (https://developers.openai.com/codex/cli) and sign in by running `codex` once in a terminal.",
   signIn: {
     args: ["login", "status"],
-    parse: (stdout: string, exitCode: number | null) =>
-      /not logged in/i.test(stdout) ? false : exitCode === 0 ? true : null,
+    parse: (output: string, exitCode: number | null) =>
+      /not logged in/i.test(output) ? false : exitCode === 0 ? true : null,
     hint: "The Codex CLI is not signed in. Run `codex login` in a terminal.",
   },
 } as const satisfies CliInfo;

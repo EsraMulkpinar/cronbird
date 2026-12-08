@@ -24,7 +24,6 @@ if (argv.includes("--version")) {
 if (argv[0] === "login" && argv[1] === "status") {
   const ok = process.env.FAKE_LOGGED_IN !== "0";
   process.stderr.write(ok ? "Logged in using ChatGPT\n" : "Not logged in\n");
-  process.stdout.write(ok ? "Logged in using ChatGPT\n" : "Not logged in\n");
   process.exit(ok ? 0 : 1);
 }
 

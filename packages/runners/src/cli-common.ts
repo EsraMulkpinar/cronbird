@@ -73,7 +73,10 @@ export async function detectCli(
         if (status.length < 8192) status += `${line}\n`;
       },
     });
-    if (!r.spawnError && !r.timedOut && info.signIn.parse(status, r.exitCode) === false) {
+    // `codex login status` answers on stderr. Read in memory only, never
+    // logged: in API-key mode it prints a masked key.
+    const answer = `${status}\n${(r.stderr ?? "").slice(0, 8192)}`;
+    if (!r.spawnError && !r.timedOut && info.signIn.parse(answer, r.exitCode) === false) {
       return { state: "needs-setup", hint: info.signIn.hint };
     }
   }
