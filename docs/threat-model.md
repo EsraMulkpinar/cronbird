@@ -121,6 +121,16 @@ protection lives in code, the file is named so you can check it.
 - **Unsigned builds.** Builds made without signing secrets cannot be checked by
   the OS or by the updater's signature check. Install them only from a source you
   trust.
+- **Hand-off is confirmed in the window, not by the OS.** The prompt you see on
+  the hand-off screen is what is sent, but the main process does not ask again
+  with a native dialog. A compromised renderer could start a coding agent in a
+  repository you have.
+- **Release builds run the checks in the publishing job.** Dependency code runs
+  in the same job that signs and uploads. Pinned dependencies with a 7-day
+  release age and an install-script allowlist limit this; splitting build and
+  publish is planned.
+- **Deleting an automation deletes its history,** including actions whose
+  outcome is unknown. Deletion is refused only while an action is being sent.
 
 ## Reporting
 
