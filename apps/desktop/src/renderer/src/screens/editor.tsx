@@ -626,7 +626,8 @@ function EditorForm({
           integrations={data.integrations}
           cls="read"
           title={t("editor.readTools")}
-          error={errors.readTools ?? (needsReadTool ? t("editor.needsReadTool") : null)}
+          // Said once, next to Save, until a Save attempt puts it here too.
+          error={errors.readTools ?? null}
           selected={form.readTools}
           onChange={(v) => set("readTools", v)}
         />
