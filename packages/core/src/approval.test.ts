@@ -4,6 +4,9 @@ import { type Action, type ActionEvent, type ActionState, transition } from "./a
 const base: Action = {
   id: "act-1",
   itemId: "item-1",
+  runId: "run-1",
+  label: "Post the draft",
+  createdAt: "2026-01-01T08:00:00Z",
   tool: { integrationId: "chat", tool: "post_message" },
   args: { channel: "C1", text: "draft" },
   editable: ["text"],
@@ -84,11 +87,11 @@ describe("outcome", () => {
   const executing = run(base, { type: "approve", at }, { type: "start" });
 
   it("records success", () => {
-    expect(stateAfter(executing, { type: "succeeded" })).toBe("done");
+    expect(stateAfter(executing, { type: "succeeded", at, result: "ok" })).toBe("done");
   });
 
   it("lets the user retry a call that certainly failed", () => {
-    const failed = run(executing, { type: "failed", error: "401" });
+    const failed = run(executing, { type: "failed", at, error: "401" });
     const retried = run(failed, { type: "reset" });
     expect(retried.state).toBe("proposed");
     expect(retried.error).toBeUndefined();
@@ -96,7 +99,7 @@ describe("outcome", () => {
   });
 
   it("never retries an unknown outcome", () => {
-    const unknown = run(executing, { type: "unknown", error: "timeout" });
+    const unknown = run(executing, { type: "unknown", at, error: "timeout" });
     expect(transition(unknown, { type: "reset" }).ok).toBe(false);
     expect(transition(unknown, { type: "approve", at }).ok).toBe(false);
     expect(transition(unknown, { type: "start" }).ok).toBe(false);
@@ -111,7 +114,7 @@ describe("dismiss", () => {
       base,
       { type: "approve", at },
       { type: "start" },
-      { type: "failed", error: "x" },
+      { type: "failed", at, error: "x" },
     );
     expect(stateAfter(failed, { type: "dismiss" })).toBe("dismissed");
   });

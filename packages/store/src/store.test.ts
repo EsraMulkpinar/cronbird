@@ -1,0 +1,223 @@
+import type { AcceptedItem, Action } from "@cronbird/core";
+import { transition } from "@cronbird/core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { MIGRATIONS } from "./migrations.js";
+import { Store } from "./store.js";
+
+let store: Store;
+beforeEach(() => {
+  store = new Store(":memory:");
+});
+afterEach(() => store.close());
+
+const at = (minute: number) => `2026-01-01T09:${String(minute).padStart(2, "0")}:00.000Z`;
+
+function startRun(id: string, automationId = "a1", trigger: "schedule" | "dry-run" = "schedule") {
+  store.startRun({
+    id,
+    automationId,
+    trigger,
+    provider: "claude-cli",
+    startedAt: at(Number(id.replace(/\D/g, "")) || 0),
+  });
+}
+
+function accepted(
+  runId: string,
+  subject: string,
+  signature = "s1",
+  actions: Action[] = [],
+): AcceptedItem {
+  return {
+    item: {
+      id: `${runId}-${subject}`,
+      automationId: "a1",
+      runId,
+      subject,
+      title: subject,
+      reason: "needs you",
+      body: "",
+      tone: "wait",
+      links: [{ label: "x", url: "https://example.com" }],
+      signature,
+      createdAt: at(1),
+    },
+    actions,
+  };
+}
+
+function proposal(runId: string, itemId: string, id = "act1"): Action {
+  return {
+    id,
+    itemId,
+    runId,
+    label: "Reply",
+    tool: { integrationId: "chat", tool: "post" },
+    args: { text: "hi" },
+    editable: ["text"],
+    state: "proposed",
+    createdAt: at(1),
+  };
+}
+
+describe("migrations", () => {
+  it("bring a new database to the latest version", () => {
+    expect(store.schemaVersion).toBe(MIGRATIONS.length);
+  });
+});
+
+describe("runs", () => {
+  it("records a run and counts its calls and items when it finishes", () => {
+    startRun("r1");
+    store.addToolCall({
+      id: "c1",
+      runId: "r1",
+      tool: { integrationId: "chat", tool: "read" },
+      args: { q: 1 },
+      ok: true,
+      resultSignature: "sig",
+      durationMs: 3,
+      at: at(1),
+    });
+    store.saveRunItems("r1", "a1", [accepted("r1", "s")], false);
+    store.finishRun("r1", { status: "succeeded", finishedAt: at(2), warnings: ["w"], note: "n" });
+    const run = store.getRun("r1");
+    expect(run).toMatchObject({
+      status: "succeeded",
+      itemCount: 1,
+      toolCallCount: 1,
+      warnings: ["w"],
+      note: "n",
+    });
+    expect(store.listToolCalls("r1")[0]).toMatchObject({
+      args: { q: 1 },
+      ok: true,
+      resultSignature: "sig",
+    });
+  });
+
+  it("marks runs interrupted by a crash as failed", () => {
+    startRun("r1");
+    expect(store.failInterruptedRuns(at(5))).toBe(1);
+    expect(store.getRun("r1")?.status).toBe("failed");
+  });
+
+  it("prunes old runs but keeps the one the inbox shows", () => {
+    for (const id of ["r1", "r2", "r3"]) {
+      startRun(id);
+      store.finishRun(id, { status: "succeeded", finishedAt: at(9) });
+    }
+    store.saveRunItems("r1", "a1", [accepted("r1", "s")], false);
+    store.pruneRuns(1);
+    expect(
+      store
+        .listRuns()
+        .map((r) => r.id)
+        .sort(),
+    ).toEqual(["r1", "r3"]);
+  });
+});
+
+describe("inbox", () => {
+  it("shows the latest regular run and ignores dry runs", () => {
+    startRun("r1");
+    store.saveRunItems("r1", "a1", [accepted("r1", "old")], false);
+    startRun("r2", "a1", "dry-run");
+    store.saveRunItems("r2", "a1", [accepted("r2", "dry")], true);
+    expect(store.inbox().map((e) => e.item.subject)).toEqual(["old"]);
+    expect(store.listRunItems("r2").map((e) => e.item.subject)).toEqual(["dry"]);
+
+    startRun("r3");
+    store.saveRunItems("r3", "a1", [accepted("r3", "new")], false);
+    expect(store.inbox().map((e) => e.item.subject)).toEqual(["new"]);
+  });
+
+  it("dismisses proposals of items a newer run replaced", () => {
+    startRun("r1");
+    store.saveRunItems("r1", "a1", [accepted("r1", "s", "s1", [proposal("r1", "r1-s")])], false);
+    startRun("r2");
+    store.saveRunItems("r2", "a1", [], false);
+    expect(store.getAction("act1")?.state).toBe("dismissed");
+  });
+
+  it("marks an item seen until its signature changes", () => {
+    startRun("r1");
+    store.saveRunItems("r1", "a1", [accepted("r1", "s", "s1")], false);
+    store.snooze("s", "s1", at(3));
+    expect(store.inbox()[0]?.seen).toBe(true);
+
+    startRun("r2");
+    store.saveRunItems("r2", "a1", [accepted("r2", "s", "s2")], false);
+    expect(store.inbox()[0]?.seen).toBe(false);
+    store.pruneSnoozes();
+    expect(store.listSnoozes()).toEqual([]);
+  });
+});
+
+describe("actions", () => {
+  it("updates only from the expected state, so a double click cannot send twice", () => {
+    startRun("r1");
+    const action = proposal("r1", "r1-s");
+    store.saveRunItems("r1", "a1", [accepted("r1", "s", "s1", [action])], false);
+    const approved = transition(action, { type: "approve", at: at(2) });
+    if (!approved.ok) throw new Error(approved.reason);
+    expect(store.updateAction(approved.action, "proposed", "approve")).toBe(true);
+    expect(store.updateAction(approved.action, "proposed", "approve")).toBe(false);
+    expect(store.actionLog("act1").map((e) => e.event)).toEqual(["approve"]);
+  });
+
+  it("turns actions interrupted mid-call into unknown, never back to approved", () => {
+    startRun("r1");
+    const executing: Action = { ...proposal("r1", "r1-s"), state: "executing" };
+    store.saveRunItems("r1", "a1", [accepted("r1", "s", "s1", [executing])], false);
+    expect(store.markInterruptedActionsUnknown(at(4)).map((a) => a.state)).toEqual(["unknown"]);
+    expect(store.getAction("act1")?.state).toBe("unknown");
+  });
+
+  it("lists actions that need attention after their item left the inbox", () => {
+    startRun("r1");
+    const failed: Action = { ...proposal("r1", "r1-s"), state: "failed", error: "x" };
+    store.saveRunItems("r1", "a1", [accepted("r1", "s", "s1", [failed])], false);
+    startRun("r2");
+    store.saveRunItems("r2", "a1", [], false);
+    expect(store.actionsNeedingAttention().map((e) => e.item.subject)).toEqual(["s"]);
+  });
+});
+
+describe("scheduler state, undo list, settings", () => {
+  it("remembers the last handled due time", () => {
+    expect(store.lastDueAt("a1")).toBeNull();
+    store.setLastDueAt("a1", at(0));
+    expect(store.lastDueAt("a1")).toBe(at(0));
+  });
+
+  it("keeps undo entries until done", () => {
+    store.addUndo({ id: "u1", title: "Revert flag", note: "", due: at(30), createdAt: at(0) });
+    expect(store.listUndo()).toHaveLength(1);
+    store.completeUndo("u1", at(31));
+    expect(store.listUndo()).toEqual([]);
+    expect(store.listUndo(true)[0]?.doneAt).toBe(at(31));
+  });
+
+  it("stores settings as JSON", () => {
+    expect(store.getSetting("updates", true)).toBe(true);
+    store.setSetting("updates", false);
+    expect(store.getSetting("updates", true)).toBe(false);
+  });
+});
+
+describe("integrations", () => {
+  it("saves and loads", () => {
+    store.saveIntegration({
+      id: "chat",
+      name: "Chat",
+      transport: { type: "http", url: "https://mcp.example.com/mcp" },
+      tools: [],
+      allowedLinkHosts: ["example.com"],
+      createdAt: at(0),
+    });
+    expect(store.getIntegration("chat")?.name).toBe("Chat");
+    store.deleteIntegration("chat");
+    expect(store.listIntegrations()).toEqual([]);
+  });
+});

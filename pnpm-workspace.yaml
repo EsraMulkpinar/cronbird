@@ -9,3 +9,5 @@ minimumReleaseAge: 10080
 allowBuilds:
   electron: true
   esbuild: true
+  # Squirrel.Windows helper pulled in by electron-builder; we build NSIS installers instead.
+  electron-winstaller: false

@@ -13,6 +13,7 @@ const item = (
   subject,
   title: subject,
   reason: "test",
+  body: "",
   tone: "wait",
   links: [],
   signature,

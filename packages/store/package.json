@@ -1,0 +1,17 @@
+{
+  "name": "@cronbird/store",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Local storage on SQLite: runs, inbox, actions, settings.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@cronbird/core": "workspace:*"
+  }
+}

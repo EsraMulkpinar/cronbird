@@ -13,13 +13,20 @@
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit"
   },
   "dependencies": {
-    "@cronbird/core": "workspace:*"
+    "@cronbird/core": "workspace:*",
+    "@cronbird/gateway": "workspace:*",
+    "@cronbird/runners": "workspace:*",
+    "@cronbird/store": "workspace:*",
+    "@cronbird/templates": "workspace:*",
+    "electron-updater": "6.8.11"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "6.3.0",
     "electron": "45.5.0",
+    "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

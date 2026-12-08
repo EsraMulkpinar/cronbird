@@ -16,11 +16,7 @@ export type ProviderKind =
   /** An OpenAI API key the user stored in the OS keychain. */
   | "openai-api";
 
-export interface Provider {
-  readonly id: string;
-  readonly kind: ProviderKind;
-  readonly label: string;
-}
+export const PROVIDER_KINDS: readonly ProviderKind[] = ["claude-cli", "codex-cli", "openai-api"];
 
 /**
  * Every tool of a newly connected integration starts as `blocked`.
@@ -31,23 +27,38 @@ export type ToolClass = "read" | "write" | "blocked";
 
 export interface IntegrationTool {
   readonly name: string;
+  readonly description: string;
+  readonly inputSchema: unknown;
   readonly class: ToolClass;
-  /** Hash of the tool's name, description and schema when the user classified it. */
-  readonly reviewedHash: string;
+  /** Hash of the tool's name, description and schema as the server reports it now. */
+  readonly hash: string;
+  /**
+   * Hash the user classified. When it differs from `hash`, the server changed the
+   * tool and it is treated as `blocked` until the user looks again.
+   */
+  readonly reviewedHash: string | null;
 }
 
 export type IntegrationTransport =
-  | { readonly type: "stdio"; readonly command: string; readonly args: readonly string[] }
+  | {
+      readonly type: "stdio";
+      readonly command: string;
+      readonly args: readonly string[];
+      /** Names of environment variables whose values live in the keychain. */
+      readonly secretEnv: readonly string[];
+    }
   | { readonly type: "http"; readonly url: string };
 
 /** An MCP server the user connected. */
 export interface Integration {
+  /** Short slug, used in tool references: `<integration>/<tool>`. */
   readonly id: string;
   readonly name: string;
   readonly transport: IntegrationTransport;
   readonly tools: readonly IntegrationTool[];
   /** Hosts that links from this integration may point to. */
   readonly allowedLinkHosts: readonly string[];
+  readonly createdAt: string;
 }
 
 export interface ToolRef {
@@ -67,30 +78,75 @@ export interface Schedule {
   readonly catchUpMinutes: number;
 }
 
+export interface RunLimits {
+  /** The run is stopped after this many seconds. */
+  readonly timeoutSeconds: number;
+  /** Passed to providers that support a spending cap. */
+  readonly maxBudgetUsd: number;
+  /** At most this many inbox items per run. */
+  readonly maxItems: number;
+  /** At most this many read-tool calls per run. */
+  readonly maxToolCalls: number;
+}
+
 export interface Automation {
+  /** Slug, equal to the file name without `.md`. */
   readonly id: string;
   readonly name: string;
+  readonly description: string;
   readonly enabled: boolean;
-  readonly prompt: string;
-  readonly providerId: string;
+  readonly provider: ProviderKind;
+  /** Model name passed to the provider; empty means the provider's default. */
+  readonly model: string;
   readonly schedule: Schedule;
   /** Tools the agent may call during a run. Each must be classified `read`. */
   readonly readTools: readonly ToolRef[];
   /** Tools the agent may propose as actions. Each must be classified `write`. */
   readonly actionTools: readonly ToolRef[];
+  readonly limits: RunLimits;
+  /** Language the agent writes titles, reasons and drafts in (BCP 47). */
+  readonly language: string;
+  /** The instructions, Markdown. */
+  readonly prompt: string;
 }
 
-export type RunTrigger = "schedule" | "catch-up" | "manual";
+export type RunTrigger = "schedule" | "catch-up" | "manual" | "dry-run";
 export type RunStatus = "running" | "succeeded" | "failed" | "cancelled";
+
+export interface RunUsage {
+  readonly costUsd?: number;
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+}
 
 export interface Run {
   readonly id: string;
   readonly automationId: string;
   readonly trigger: RunTrigger;
   readonly status: RunStatus;
+  readonly provider: ProviderKind;
   readonly startedAt: string;
   readonly finishedAt?: string;
   readonly error?: string;
+  readonly itemCount: number;
+  readonly toolCallCount: number;
+  readonly usage?: RunUsage;
+  /** Last lines of the provider's output, for diagnosing a failed run. */
+  readonly logTail?: string;
+}
+
+/** A read-tool call the agent made through the gateway during a run. */
+export interface ToolCall {
+  readonly id: string;
+  readonly runId: string;
+  readonly tool: ToolRef;
+  readonly args: { readonly [key: string]: unknown };
+  readonly ok: boolean;
+  /** Signature of the result, used as a precondition for actions. */
+  readonly resultSignature: string | null;
+  readonly error?: string;
+  readonly durationMs: number;
+  readonly at: string;
 }
 
 export type ItemTone = "fail" | "wait" | "info" | "busy";
@@ -112,6 +168,8 @@ export interface InboxItem {
   readonly title: string;
   /** Why the item is in the inbox, in one sentence. */
   readonly reason: string;
+  /** Optional longer text: a summary or a draft. Shown as plain text. */
+  readonly body: string;
   readonly tone: ItemTone;
   readonly links: readonly Link[];
   /** Changes whenever the facts behind the item change. See inbox.ts. */
@@ -130,6 +188,36 @@ export interface Snooze {
 export interface UndoEntry {
   readonly id: string;
   readonly title: string;
-  readonly note?: string;
+  readonly note: string;
   readonly due: string;
+  readonly createdAt: string;
+  readonly doneAt?: string;
+}
+
+/** Audit record: who approved what, and what happened. */
+export interface ActionLogEntry {
+  readonly id: string;
+  readonly actionId: string;
+  readonly at: string;
+  readonly event: string;
+  readonly detail: string;
+}
+
+export function toolRefKey(ref: ToolRef): string {
+  return `${ref.integrationId}/${ref.tool}`;
+}
+
+const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+export function isSlug(value: string): boolean {
+  return SLUG.test(value);
+}
+
+export function parseToolRef(value: string): ToolRef | null {
+  const slash = value.indexOf("/");
+  if (slash <= 0 || slash === value.length - 1) return null;
+  const integrationId = value.slice(0, slash);
+  const tool = value.slice(slash + 1);
+  if (!isSlug(integrationId) || tool.includes("/")) return null;
+  return { integrationId, tool };
 }

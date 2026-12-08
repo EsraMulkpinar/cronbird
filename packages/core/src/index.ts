@@ -1,4 +1,11 @@
 export * from "./approval.js";
-export type * from "./domain.js";
+export * from "./automation-file.js";
+export * from "./domain.js";
 export * from "./inbox.js";
+export * from "./items.js";
+export * from "./links.js";
+export * from "./prompt.js";
+export type * from "./runner.js";
+export * from "./schedule.js";
 export * from "./signature.js";
+export * from "./tools.js";

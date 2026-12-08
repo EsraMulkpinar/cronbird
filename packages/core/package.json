@@ -2,20 +2,18 @@
   "name": "@cronbird/core",
   "version": "0.0.0",
   "private": true,
-  "description": "Cronbird domain model and pure logic: inbox, snooze, approvals.",
+  "description": "Cronbird domain model and pure logic: inbox, snooze, approvals, schedules, automation files.",
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
+    ".": "./src/index.ts"
   },
-  "files": [
-    "dist"
-  ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "croner": "11.0.1",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
   }
 }

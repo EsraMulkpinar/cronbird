@@ -46,6 +46,9 @@ export interface Precondition {
 export interface Action {
   readonly id: string;
   readonly itemId: string;
+  readonly runId: string;
+  /** What the action does, in the agent's words, e.g. "Reply in the thread". */
+  readonly label: string;
   readonly tool: ToolRef;
   /** Exactly what will be sent. Frozen once approved. */
   readonly args: ToolArgs;
@@ -53,7 +56,11 @@ export interface Action {
   readonly editable: readonly string[];
   readonly precondition?: Precondition;
   readonly state: ActionState;
+  readonly createdAt: string;
   readonly approvedAt?: string;
+  readonly finishedAt?: string;
+  /** Short text of the tool's answer after a successful call. */
+  readonly result?: string;
   readonly error?: string;
 }
 
@@ -61,14 +68,21 @@ export type ActionEvent =
   | { readonly type: "approve"; readonly at: string; readonly edits?: ToolArgs }
   | { readonly type: "dismiss" }
   | { readonly type: "start"; readonly preconditionSignature?: string }
-  | { readonly type: "succeeded" }
-  | { readonly type: "failed"; readonly error: string }
-  | { readonly type: "unknown"; readonly error: string }
+  | { readonly type: "succeeded"; readonly at: string; readonly result: string }
+  | { readonly type: "failed"; readonly at: string; readonly error: string }
+  | { readonly type: "unknown"; readonly at: string; readonly error: string }
   | { readonly type: "reset" };
 
 export type TransitionResult =
   | { readonly ok: true; readonly action: Action }
   | { readonly ok: false; readonly reason: string };
+
+/** States that will not change any more. */
+export const FINAL_ACTION_STATES: ReadonlySet<ActionState> = new Set([
+  "done",
+  "unknown",
+  "dismissed",
+]);
 
 const DISMISSABLE: ReadonlySet<ActionState> = new Set(["proposed", "failed", "stale"]);
 
@@ -101,18 +115,20 @@ export function transition(action: Action, event: ActionEvent): TransitionResult
       return to("executing");
     }
     case "succeeded":
-      return from === "executing" ? to("done") : refuse(`not executing (${from})`);
+      return from === "executing"
+        ? to("done", { result: event.result, finishedAt: event.at })
+        : refuse(`not executing (${from})`);
     case "failed":
       return from === "executing"
-        ? to("failed", { error: event.error })
+        ? to("failed", { error: event.error, finishedAt: event.at })
         : refuse(`not executing (${from})`);
     case "unknown":
       return from === "executing"
-        ? to("unknown", { error: event.error })
+        ? to("unknown", { error: event.error, finishedAt: event.at })
         : refuse(`not executing (${from})`);
     case "reset": {
       if (from !== "failed") return refuse(`only a failed action can be retried (${from})`);
-      const { approvedAt: _approvedAt, error: _error, ...rest } = action;
+      const { approvedAt: _a, error: _e, finishedAt: _f, result: _r, ...rest } = action;
       return { ok: true, action: { ...rest, state: "proposed" } };
     }
   }
