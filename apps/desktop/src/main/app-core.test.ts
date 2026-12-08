@@ -345,6 +345,23 @@ describe("integrations", () => {
     expect(deps.secrets.get("integration:remote:env:Authorization")).toBe("Bearer xyz");
   });
 
+  it("does not reuse stored secret values for a different server", async () => {
+    const save = (url: string, value: string) =>
+      core.integrations.save({
+        id: "remote",
+        name: "Remote",
+        transport: { type: "http", url, secretHeaders: { Authorization: value } },
+        allowedLinkHosts: [],
+      });
+    await save("https://a.example.com/mcp", "Bearer old");
+    expect(await save("https://b.example.net/mcp", "")).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/enter the value of Authorization again/),
+    });
+    expect(await save("https://a.example.com/mcp", "")).toEqual({ ok: true });
+    expect(deps.secrets.get("integration:remote:env:Authorization")).toBe("Bearer old");
+  });
+
   it("refreshes tools: new ones start blocked", async () => {
     store.saveIntegration({ ...chat, id: "new", tools: [] });
     const view = await core.integrations.refresh("new");

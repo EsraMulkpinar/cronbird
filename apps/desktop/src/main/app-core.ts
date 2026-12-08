@@ -411,13 +411,45 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       if (checked.isNew && existing) {
         return { ok: false, error: `An integration with the id "${checked.id}" already exists.` };
       }
-      // Secret values go to the keychain; an empty value keeps the stored one
-      // (the window never sees secrets). Names no longer used are deleted.
+      const transport: IntegrationTransport =
+        checked.transport.type === "stdio"
+          ? {
+              type: "stdio",
+              command: checked.transport.command,
+              args: checked.transport.args,
+              secretEnv: Object.keys(checked.transport.secretEnv),
+            }
+          : {
+              type: "http",
+              url: checked.transport.url,
+              ...(Object.keys(checked.transport.secretHeaders).length > 0
+                ? { secretHeaders: Object.keys(checked.transport.secretHeaders) }
+                : {}),
+            };
+      // A different server is a new trust decision: its sign-in and stored
+      // secrets are not carried over, and its tools start blocked again.
+      const sameServer = existing !== null && sameEndpoint(existing.transport, transport);
       const secretValues =
         checked.transport.type === "stdio"
           ? checked.transport.secretEnv
           : checked.transport.secretHeaders;
       const names = Object.keys(secretValues);
+      if (existing && !sameServer) {
+        const missing = names.filter((n) => secretValues[n] === "");
+        if (missing.length > 0) {
+          return {
+            ok: false,
+            error: `The server changed, so enter the value of ${missing.join(", ")} again.`,
+          };
+        }
+      }
+      const oldNames = !existing
+        ? []
+        : existing.transport.type === "stdio"
+          ? existing.transport.secretEnv
+          : (existing.transport.secretHeaders ?? []);
+      // Secret values go to the keychain; an empty value keeps the stored one
+      // (the window never sees secrets). Names no longer used are deleted.
       try {
         for (const [name, value] of Object.entries(secretValues)) {
           if (value !== "") this.#d.secrets.set(secretKeys.integrationEnv(checked.id, name), value);
@@ -425,31 +457,10 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       } catch (error) {
         return { ok: false, error: (error as Error).message };
       }
-      const oldNames = !existing
-        ? []
-        : existing.transport.type === "stdio"
-          ? existing.transport.secretEnv
-          : (existing.transport.secretHeaders ?? []);
       for (const old of oldNames) {
         if (!names.includes(old))
           this.#d.secrets.delete(secretKeys.integrationEnv(checked.id, old));
       }
-      const transport: IntegrationTransport =
-        checked.transport.type === "stdio"
-          ? {
-              type: "stdio",
-              command: checked.transport.command,
-              args: checked.transport.args,
-              secretEnv: names,
-            }
-          : {
-              type: "http",
-              url: checked.transport.url,
-              ...(names.length > 0 ? { secretHeaders: names } : {}),
-            };
-      // A different server is a new trust decision: its sign-in is not carried
-      // over, and its tools start again as blocked until reviewed.
-      const sameServer = existing !== null && sameEndpoint(existing.transport, transport);
       if (existing && !sameServer) this.#d.secrets.delete(secretKeys.integrationOAuth(existing.id));
       const integration: Integration = {
         id: checked.id,
