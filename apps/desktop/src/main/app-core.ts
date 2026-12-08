@@ -304,6 +304,13 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
     save: async (input, id) => {
       const automation = toAutomation(input);
       if ("errors" in automation) return { ok: false, errors: automation.errors };
+      // An enabled automation without read tools would fail on every schedule.
+      if (automation.enabled && automation.readTools.length === 0) {
+        return {
+          ok: false,
+          errors: ["readTools: an enabled automation needs at least one read tool"],
+        };
+      }
       const result = this.#d.repo.save(automation, id === undefined ? undefined : str(id, 100));
       if (result.ok) {
         const saved = this.#d.repo.get(result.id)?.automation;

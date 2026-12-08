@@ -188,6 +188,14 @@ describe("automations", () => {
     expect(view?.nextDueAt).not.toBeNull();
   });
 
+  it("refuses an enabled automation without read tools", async () => {
+    const result = await core.automations.save({ ...input, readTools: [] });
+    expect(result).toMatchObject({ ok: false, errors: [expect.stringMatching(/^readTools:/)] });
+    expect((await core.automations.save({ ...input, readTools: [], enabled: false })).ok).toBe(
+      true,
+    );
+  });
+
   it("returns validation errors from the file schema", async () => {
     const result = await core.automations.save({
       ...input,
