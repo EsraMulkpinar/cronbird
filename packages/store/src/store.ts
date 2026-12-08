@@ -354,6 +354,17 @@ export class Store {
   }
 
   /** Items removed from the inbox but with an action that still needs attention. */
+  /** Whether an action of this automation is being sent right now. */
+  hasActionInFlight(automationId: string): boolean {
+    return (
+      this.#all(
+        `SELECT 1 FROM actions a JOIN runs r ON r.id = a.run_id
+         WHERE r.automation_id = ? AND a.state IN ('approved', 'executing') LIMIT 1`,
+        automationId,
+      ).length > 0
+    );
+  }
+
   actionsNeedingAttention(): InboxEntry[] {
     return this.#entries(
       this.#all(

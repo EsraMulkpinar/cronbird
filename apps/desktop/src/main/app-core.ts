@@ -314,6 +314,10 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
     },
     remove: async (id) => {
       const key = str(id, 100);
+      // Its history holds the record of what is being sent; keep it until done.
+      if (this.#d.store.hasActionInFlight(key)) {
+        throw new Error("An action of this automation is being sent. Try again in a moment.");
+      }
       this.#d.repo.remove(key);
       this.#d.store.deleteRunsOf(key);
       this.#d.changed("automations");

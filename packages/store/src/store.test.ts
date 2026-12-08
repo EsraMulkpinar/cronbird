@@ -166,6 +166,14 @@ describe("actions", () => {
     expect(store.actionLog("act1").map((e) => e.event)).toEqual(["approve"]);
   });
 
+  it("knows when an automation has an action being sent", () => {
+    startRun("r1");
+    const executing: Action = { ...proposal("r1", "r1-s"), state: "executing" };
+    store.saveRunItems("r1", "a1", [accepted("r1", "s", "s1", [executing])], false);
+    expect(store.hasActionInFlight("a1")).toBe(true);
+    expect(store.hasActionInFlight("other")).toBe(false);
+  });
+
   it("does not propose again what the user already sent or dismissed", () => {
     const actionsOf = (runId: string) =>
       store.listRunItems(runId).flatMap((e) => e.actions.map((x) => x.state));
