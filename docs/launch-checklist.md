@@ -27,6 +27,12 @@ secret**. Variables go to the **Variables** tab of the same page.
   git log -p | grep -inE 'internal|corp|@[a-z0-9-]+\.(com|io)' | less
   ```
 
+- [ ] **Personal first names in history.** An early version of
+      `packages/templates/src/index.test.ts` listed a few first names in a deny
+      list (removed since). If you want them gone from history too, rewrite it
+      with `git filter-repo` before publishing, or start the public repo from a
+      fresh squashed commit.
+
 - [ ] **Check commit author e-mails.** `git log --format='%an <%ae>' | sort -u`.
       To hide a personal address in future commits, use the GitHub `noreply` address
       (GitHub → Settings → Emails → "Keep my email addresses private").

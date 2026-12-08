@@ -105,10 +105,7 @@ describe("templates", () => {
       /\b[A-Z]{2,6}-\d+\b/, // ticket ids like ABC-123
       /\.(internal|corp|local)\b/i,
       /@[a-z0-9-]+\.(com|io|dev)/i, // e-mail addresses
-      /esra/i,
-      /stella/i,
-      /ahmet/i,
-      /istanbul/i,
+      /\/Users\/|\/home\/[a-z]/, // personal paths
     ];
     for (const id of TEMPLATE_IDS) {
       const text = templateSource(id) ?? "";
