@@ -197,7 +197,7 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       const action = this.#requireAction(actionId);
       if (action.state !== "proposed") throw new Error(`This action is already ${action.state}.`);
       this.#checkActionStillAllowed(action);
-      const cleanEdits = sanitizeEdits(edits, action.editable);
+      const cleanEdits = sanitizeEdits(edits, action.editable, action.args);
       try {
         const result = await this.#d.execute(action, cleanEdits);
         // Sent: the item is dealt with, so it stops counting as waiting.
@@ -679,13 +679,20 @@ function summary(run: RunDetail): RunSummary {
   };
 }
 
-function sanitizeEdits(edits: unknown, editable: readonly string[]): ToolArgs {
+/** JSON kind of a value, so an edit cannot turn a number into a string. */
+const kindOf = (v: unknown) => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
+
+function sanitizeEdits(edits: unknown, editable: readonly string[], original: ToolArgs): ToolArgs {
   if (edits === null || typeof edits !== "object" || Array.isArray(edits)) {
     throw new Error("Edits must be an object.");
   }
   const out: Record<string, ToolArgs[string]> = {};
   for (const [key, value] of Object.entries(edits as Record<string, unknown>)) {
     if (!editable.includes(key)) throw new Error(`${key} cannot be edited.`);
+    const before = original[key];
+    if (before !== undefined && kindOf(value) !== kindOf(before)) {
+      throw new Error(`${key} must stay a ${kindOf(before)}.`);
+    }
     out[key] = JSON.parse(JSON.stringify(value)) as ToolArgs[string];
   }
   return out;

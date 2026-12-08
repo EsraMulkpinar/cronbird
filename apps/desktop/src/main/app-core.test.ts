@@ -222,6 +222,13 @@ describe("approving actions", () => {
     );
   });
 
+  it("keeps the type of an edited value", async () => {
+    await core.automations.save(input);
+    proposeAction("mentions");
+    await expect(core.actions.approve("act-1", { text: 42 })).rejects.toThrow(/stay a string/);
+    expect(executed).toEqual([]);
+  });
+
   it("refuses when the automation no longer lists the tool as an action", async () => {
     await core.automations.save({ ...input, actionTools: [] });
     proposeAction("mentions");
