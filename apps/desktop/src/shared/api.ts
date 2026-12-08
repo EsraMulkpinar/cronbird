@@ -133,6 +133,8 @@ export interface IntegrationInput {
         readonly url: string;
         /** Header values (e.g. Authorization) go to the keychain; empty keeps the stored one. */
         readonly secretHeaders?: Readonly<Record<string, string>>;
+        /** GitHub only: sign in with the device flow, or use the GitHub CLI's token. */
+        readonly auth?: "github-device" | "gh-cli";
       };
   readonly allowedLinkHosts: readonly string[];
   /** Set by the Add form: refuse to replace an existing integration with this id. */
@@ -150,6 +152,22 @@ export interface IntegrationView {
   readonly connection: ConnectionState;
   /** Automations that use this integration. */
   readonly usedBy: readonly string[];
+}
+
+/** Which GitHub sign-ins this build and computer offer. */
+export interface GithubSignInOptions {
+  /** A GitHub OAuth App client id is configured. */
+  readonly deviceFlow: boolean;
+  /** The GitHub CLI (gh) was found. */
+  readonly cli: boolean;
+}
+
+/** What the user needs to approve a GitHub device sign-in. */
+export interface DeviceCodeView {
+  readonly userCode: string;
+  /** Always a github.com page. */
+  readonly verificationUri: string;
+  readonly expiresAt: string;
 }
 
 export interface ProviderInfo {
@@ -280,9 +298,23 @@ export interface CronbirdApi {
     remove(id: string): Promise<void>;
     /** Connects, lists tools and merges them (new tools start blocked). */
     refresh(id: string): Promise<IntegrationView>;
-    /** Starts the MCP OAuth flow in the user's browser for an HTTP integration. */
+    /**
+     * Signs in: the MCP OAuth flow in the user's browser for an HTTP
+     * integration (rejects with "authorization cancelled", "authorization timed
+     * out" or "authorization failed: ..."), or a fresh GitHub CLI token.
+     */
     authorize(id: string): Promise<IntegrationView>;
+    /** Stops waiting for a sign-in started by authorize or githubDeviceStart. */
+    cancelSignIn(id: string): Promise<void>;
     classify(id: string, tool: string, cls: ToolClass): Promise<void>;
+    /** Turns a tool on (read if the server marks it read-only, else asks first) or off. */
+    setToolOn(id: string, tool: string, on: boolean): Promise<void>;
+    setAllToolsOn(id: string, on: boolean): Promise<void>;
+    githubOptions(): Promise<GithubSignInOptions>;
+    /** Starts a GitHub device sign-in for an integration made with auth "github-device". */
+    githubDeviceStart(id: string): Promise<DeviceCodeView>;
+    /** Resolves once the user approved the code; rejects like authorize. */
+    githubDeviceFinish(id: string): Promise<IntegrationView>;
     /** Hosts that links from this integration may point to. */
     setAllowedHosts(id: string, hosts: readonly string[]): Promise<void>;
   };

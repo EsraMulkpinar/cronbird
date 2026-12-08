@@ -17,6 +17,7 @@ import {
   type ProviderKind,
   type Runner,
   reconcileTools,
+  switchTool,
   type ToolArgs,
   type ToolClass,
   toolRefKey,
@@ -43,6 +44,9 @@ import type {
   UpdateState,
 } from "../shared/api.js";
 import type { AutomationRepo } from "./automation-repo.js";
+import type { GhCli } from "./gh-cli.js";
+import { type FetchLike, pollForToken, requestDeviceCode } from "./github-device.js";
+import { GITHUB_MCP_SCOPES, GITHUB_MCP_URL } from "./github-oauth.js";
 import type { Handoff } from "./handoff.js";
 import type { RunService } from "./run-service.js";
 import type { Scheduler } from "./scheduler.js";
@@ -51,7 +55,7 @@ import { type SecretStore, secretKeys } from "./secrets.js";
 /** What the app needs from the upstream MCP connections (packages/gateway UpstreamPool). */
 export interface UpstreamLike {
   listTools(integration: Integration): Promise<DiscoveredTool[]>;
-  authorize(integration: Integration): Promise<void>;
+  authorize(integration: Integration, signal?: AbortSignal): Promise<void>;
   status(integrationId: string): ConnectionState;
   disconnect(integrationId: string): Promise<void>;
 }
@@ -73,6 +77,12 @@ export interface AppCoreDeps {
   scheduler: Scheduler;
   secrets: SecretStore;
   upstream: UpstreamLike;
+  /** GitHub sign-in without Dynamic Client Registration (device flow, GitHub CLI). */
+  github: {
+    clientId(): string;
+    readonly cli: GhCli;
+    readonly fetch: FetchLike;
+  };
   execute: ExecuteApproved;
   runnerFor(kind: ProviderKind): Runner;
   /** Templates in the UI language (from the language setting). */
@@ -109,6 +119,9 @@ const APP_HOSTS = ["github.com"];
  */
 export class AppCore implements Omit<CronbirdApi, "onChange"> {
   readonly #d: AppCoreDeps;
+  /** Sign-ins waiting for the user, by integration id. */
+  readonly #signIns = new Map<string, AbortController>();
+  readonly #devicePolls = new Map<string, Promise<void>>();
 
   constructor(deps: AppCoreDeps) {
     this.#d = deps;
@@ -407,6 +420,28 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
     return { integration, connection: this.#d.upstream.status(integration.id), usedBy };
   }
 
+  #beginSignIn(id: string): AbortController {
+    this.#signIns.get(id)?.abort();
+    const controller = new AbortController();
+    this.#signIns.set(id, controller);
+    return controller;
+  }
+
+  #endSignIn(id: string, controller: AbortController): void {
+    if (this.#signIns.get(id) === controller) this.#signIns.delete(id);
+  }
+
+  #switchTools(id: string, pick: (name: string) => boolean, on: boolean): void {
+    const integration = this.#requireIntegration(id);
+    if (on !== true && on !== false) throw new Error("Invalid value.");
+    this.#d.store.saveIntegration({
+      ...integration,
+      tools: integration.tools.map((t) => (pick(t.name) ? switchTool(t, on) : t)),
+    });
+    this.#d.changed("integrations");
+    this.#d.changed("automations");
+  }
+
   #requireIntegration(id: string): Integration {
     const integration = this.#d.store.getIntegration(str(id, 100));
     if (!integration) throw new Error("No such integration.");
@@ -433,6 +468,7 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
           : {
               type: "http",
               url: checked.transport.url,
+              ...(checked.transport.auth ? { auth: checked.transport.auth } : {}),
               ...(Object.keys(checked.transport.secretHeaders).length > 0
                 ? { secretHeaders: Object.keys(checked.transport.secretHeaders) }
                 : {}),
@@ -513,10 +549,89 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
     },
     authorize: async (id) => {
       const integration = this.#requireIntegration(id);
-      if (integration.transport.type !== "http")
-        throw new Error("Only remote integrations sign in.");
-      await this.#d.upstream.authorize(integration);
+      const t = integration.transport;
+      if (t.type !== "http") throw new Error("Only remote integrations sign in.");
+      if (t.auth === "github-device") throw new Error("Sign in to GitHub with a code.");
+      if (t.auth === "gh-cli") {
+        // Reconnecting reads a fresh token from the GitHub CLI.
+        await this.#d.upstream.disconnect(integration.id);
+        return this.integrations.refresh(integration.id);
+      }
+      const controller = this.#beginSignIn(integration.id);
+      try {
+        await this.#d.upstream.authorize(integration, controller.signal);
+      } finally {
+        this.#endSignIn(integration.id, controller);
+        this.#d.changed("integrations");
+      }
       return this.integrations.refresh(integration.id);
+    },
+    cancelSignIn: async (id) => {
+      this.#signIns.get(str(id, 100))?.abort();
+    },
+    githubOptions: async () => ({
+      deviceFlow: this.#d.github.clientId() !== "",
+      cli: await this.#d.github.cli.available(),
+    }),
+    githubDeviceStart: async (id) => {
+      const integration = this.#requireIntegration(id);
+      const t = integration.transport;
+      if (t.type !== "http" || t.auth !== "github-device" || t.url !== GITHUB_MCP_URL)
+        throw new Error("This integration does not sign in to GitHub with a code.");
+      const clientId = this.#d.github.clientId();
+      if (!clientId) throw new Error("GitHub sign-in is not set up in this build.");
+      const controller = this.#beginSignIn(integration.id);
+      const { fetch } = this.#d.github;
+      let code: Awaited<ReturnType<typeof requestDeviceCode>>;
+      try {
+        code = await requestDeviceCode(fetch, clientId, GITHUB_MCP_SCOPES, controller.signal);
+      } catch (error) {
+        this.#endSignIn(integration.id, controller);
+        throw error;
+      }
+      const done = pollForToken({ fetch, clientId, code, signal: controller.signal })
+        .then(async (token) => {
+          // The shape StoredOAuthProvider reads, so the connection sends it as Bearer.
+          const stored = {
+            clientInformation: { client_id: clientId, token_endpoint_auth_method: "none" },
+            tokens: {
+              access_token: token.accessToken,
+              token_type: "bearer",
+              ...(token.scope ? { scope: token.scope } : {}),
+              ...(token.refreshToken ? { refresh_token: token.refreshToken } : {}),
+              ...(token.expiresIn ? { expires_in: token.expiresIn } : {}),
+            },
+          };
+          this.#d.secrets.set(secretKeys.integrationOAuth(integration.id), JSON.stringify(stored));
+          await this.#d.upstream.disconnect(integration.id);
+        })
+        .finally(() => this.#endSignIn(integration.id, controller));
+      done.catch(() => undefined);
+      this.#devicePolls.set(integration.id, done);
+      return {
+        userCode: code.userCode,
+        verificationUri: code.verificationUri,
+        expiresAt: new Date(this.#now().getTime() + code.expiresIn * 1000).toISOString(),
+      };
+    },
+    githubDeviceFinish: async (id) => {
+      const key = str(id, 100);
+      const pending = this.#devicePolls.get(key);
+      if (!pending) throw new Error("No GitHub sign-in is waiting.");
+      try {
+        await pending;
+      } finally {
+        if (this.#devicePolls.get(key) === pending) this.#devicePolls.delete(key);
+      }
+      return this.integrations.refresh(key);
+    },
+    setToolOn: async (id, toolName, on) => {
+      const integration = this.#requireIntegration(id);
+      if (!integration.tools.some((t) => t.name === toolName)) throw new Error("No such tool.");
+      this.#switchTools(integration.id, (name) => name === toolName, on);
+    },
+    setAllToolsOn: async (id, on) => {
+      this.#switchTools(str(id, 100), () => true, on);
     },
     classify: async (id, toolName, cls) => {
       if (!["read", "write", "blocked"].includes(cls)) throw new Error("Unknown class.");
@@ -801,7 +916,12 @@ type CheckedIntegration = {
   allowedLinkHosts: string[];
   transport:
     | { type: "stdio"; command: string; args: string[]; secretEnv: Record<string, string> }
-    | { type: "http"; url: string; secretHeaders: Record<string, string> };
+    | {
+        type: "http";
+        url: string;
+        secretHeaders: Record<string, string>;
+        auth?: "github-device" | "gh-cli";
+      };
   isNew: boolean;
 };
 
@@ -852,11 +972,17 @@ function checkIntegrationInput(input: IntegrationInput): CheckedIntegration | { 
       if (/[\r\n]/.test(String(v))) return { error: `Invalid value for header ${k}.` };
       secretHeaders[k] = String(v);
     }
+    const auth = t.auth;
+    if (auth !== undefined && auth !== "github-device" && auth !== "gh-cli")
+      return { error: "Unknown sign-in." };
+    // A GitHub token must never go to another server.
+    if (auth !== undefined && url !== GITHUB_MCP_URL)
+      return { error: "This sign-in is only for GitHub." };
     return {
       id,
       name,
       allowedLinkHosts: hosts.hosts,
-      transport: { type: "http", url, secretHeaders },
+      transport: { type: "http", url, secretHeaders, ...(auth ? { auth } : {}) },
       isNew: input.isNew === true,
     };
   }

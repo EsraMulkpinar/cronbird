@@ -45,11 +45,24 @@ export interface MockApi extends CronbirdApi {
   readonly outcomes: Map<string, Outcome>;
   /** URLs passed to openExternal. */
   readonly opened: string[];
+  /** How the next sign-ins end, and which GitHub sign-ins exist. Change freely. */
+  readonly signIn: {
+    outcome: "ok" | "cancelled" | "timeout" | "denied" | "error";
+    /** How long the browser takes; 0 uses the call latency. */
+    ms: number;
+    github: { deviceFlow: boolean; cli: boolean };
+  };
 }
 
 const iso = (base: number, minutes: number) => new Date(base + minutes * 60_000).toISOString();
 
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+/** Like core's onClass: read only for read-only, non-destructive tools. */
+const onClass = (t: {
+  readonly annotations?: { readonly readOnlyHint?: boolean; readonly destructiveHint?: boolean };
+}): "read" | "write" =>
+  t.annotations?.readOnlyHint === true && t.annotations.destructiveHint !== true ? "read" : "write";
 
 export function createMockApi(options: MockOptions = {}): MockApi {
   const latency = options.latencyMs ?? 120;
@@ -63,6 +76,35 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   const emit = (...topics: Topic[]) => {
     for (const topic of topics) for (const l of listeners) l(topic);
   };
+  const signIn: MockApi["signIn"] = {
+    outcome: "ok",
+    ms: 0,
+    github: { deviceFlow: true, cli: true },
+  };
+  const waiting = new Map<string, (error: Error) => void>();
+  /** Waits like a browser sign-in; cancelSignIn ends it early. */
+  const browser = (id: string) =>
+    new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(
+        () => {
+          waiting.delete(id);
+          const errors = {
+            cancelled: "authorization cancelled",
+            timeout: "authorization timed out",
+            denied: "authorization failed: access_denied",
+            error: "HTTP 500: the server could not sign you in",
+          } as const;
+          if (signIn.outcome === "ok") resolve();
+          else reject(new Error(errors[signIn.outcome]));
+        },
+        signIn.ms || latency * 3,
+      );
+      waiting.set(id, (error) => {
+        clearTimeout(timer);
+        waiting.delete(id);
+        reject(error);
+      });
+    });
   const wait = <T>(value: T, ms = latency): Promise<T> =>
     ms > 0 ? new Promise((r) => setTimeout(() => r(value), ms)) : Promise.resolve(value);
   const later = (ms: number, fn: () => void) => {
@@ -728,6 +770,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   const api: MockApi = {
     outcomes: new Map(),
     opened: [],
+    signIn,
 
     onChange(listener) {
       listeners.add(listener);
@@ -914,6 +957,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
                 type: "http" as const,
                 url: input.transport.url,
                 secretHeaders: Object.keys(input.transport.secretHeaders ?? {}),
+                ...(input.transport.auth ? { auth: input.transport.auth } : {}),
               };
         if (existing) {
           // Like the main process: a different server needs its secrets again
@@ -976,8 +1020,14 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           view.integration = {
             ...view.integration,
             tools: [
-              tool("list_items", "List items you can see.", "blocked", "new"),
-              tool("get_item", "Read one item with its comments.", "blocked", "new"),
+              {
+                ...tool("list_items", "List items you can see.", "blocked", "new"),
+                annotations: { readOnlyHint: true, title: "List items" },
+              },
+              {
+                ...tool("get_item", "Read one item with its comments.", "blocked", "new"),
+                annotations: { readOnlyHint: true },
+              },
               tool("add_comment", "Add a comment to an item.", "blocked", "new"),
             ],
           };
@@ -988,10 +1038,66 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       },
       async authorize(id) {
         const view = integrationView(id);
-        await wait(undefined, latency * 3);
-        view.connection = { state: "connected", toolCount: view.integration.tools.length };
-        emit("integrations");
-        return { ...view };
+        try {
+          await browser(id);
+        } catch (error) {
+          view.connection = { state: "needs-auth" };
+          emit("integrations");
+          throw error;
+        }
+        view.connection = { state: "unknown" };
+        return api.integrations.refresh(id);
+      },
+      async cancelSignIn(id) {
+        waiting.get(id)?.(new Error("authorization cancelled"));
+        await wait(undefined);
+      },
+      githubOptions: () => wait({ ...signIn.github }),
+      async githubDeviceStart(id) {
+        integrationView(id);
+        return wait({
+          userCode: "WDJB-MJHT",
+          verificationUri: "https://github.com/login/device",
+          expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+        });
+      },
+      async githubDeviceFinish(id) {
+        const view = integrationView(id);
+        try {
+          await browser(id);
+        } catch (error) {
+          view.connection = { state: "needs-auth" };
+          emit("integrations");
+          throw error;
+        }
+        view.connection = { state: "unknown" };
+        return api.integrations.refresh(id);
+      },
+      async setToolOn(id, toolName, on) {
+        const view = integrationView(id);
+        view.integration = {
+          ...view.integration,
+          tools: view.integration.tools.map((t) =>
+            t.name === toolName
+              ? { ...t, class: on ? onClass(t) : "blocked", reviewedHash: t.hash }
+              : t,
+          ),
+        };
+        emit("integrations", "automations");
+        await wait(undefined);
+      },
+      async setAllToolsOn(id, on) {
+        const view = integrationView(id);
+        view.integration = {
+          ...view.integration,
+          tools: view.integration.tools.map((t) => ({
+            ...t,
+            class: on ? onClass(t) : "blocked",
+            reviewedHash: t.hash,
+          })),
+        };
+        emit("integrations", "automations");
+        await wait(undefined);
       },
       async classify(id, toolName, cls) {
         const view = integrationView(id);

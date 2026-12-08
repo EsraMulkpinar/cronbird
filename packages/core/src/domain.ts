@@ -69,6 +69,12 @@ export type IntegrationTransport =
        * OS keychain, for servers that take a token instead of OAuth.
        */
       readonly secretHeaders?: readonly string[];
+      /**
+       * How a server without standard MCP sign-in gets its token. Unset: MCP
+       * OAuth. "github-device": GitHub's device flow, token in the keychain.
+       * "gh-cli": read from the GitHub CLI at connection time, never stored.
+       */
+      readonly auth?: "github-device" | "gh-cli";
     };
 
 /** An MCP server the user connected. */

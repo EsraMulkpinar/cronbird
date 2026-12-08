@@ -27,6 +27,8 @@ import { CHANGE_CHANNEL, INVOKE_CHANNEL } from "../shared/ipc.js";
 import { AppCore } from "./app-core.js";
 import { AutomationRepo } from "./automation-repo.js";
 import { isSafeExternalUrl } from "./external-url.js";
+import { ghCli } from "./gh-cli.js";
+import { GITHUB_MCP_URL, githubClientId } from "./github-oauth.js";
 import { Handoff } from "./handoff.js";
 import { dispatch } from "./ipc.js";
 import { Logger } from "./logger.js";
@@ -99,6 +101,7 @@ async function main(): Promise<void> {
       resolveLocale(core?.settingsValue().language ?? "system", app.getPreferredSystemLanguages()),
     );
 
+  const gh = ghCli(process.env);
   const pool = new UpstreamPool({
     clientInfo: { name: "Cronbird", version: app.getVersion() },
     resolveSecretEnv: async (integrationId, names) =>
@@ -119,6 +122,12 @@ async function main(): Promise<void> {
     },
     openBrowser: async (url) => {
       if (isSafeExternalUrl(url)) await shell.openExternal(url);
+    },
+    // "Use my GitHub CLI sign-in": read when connecting, only for GitHub's server.
+    dynamicHeaders: async (integration) => {
+      const t = integration.transport;
+      if (t.type !== "http" || t.auth !== "gh-cli" || t.url !== GITHUB_MCP_URL) return {};
+      return { Authorization: `Bearer ${await gh.token()}` };
     },
     log: (line) => log.info(`mcp: ${line}`),
   });
@@ -188,7 +197,7 @@ async function main(): Promise<void> {
     secrets,
     upstream: {
       listTools: (integration) => pool.listTools(integration),
-      authorize: (integration) => pool.authorize(integration),
+      authorize: (integration, signal) => pool.authorize(integration, signal),
       disconnect: (id) => pool.disconnect(id),
       status: (id) => {
         const status = pool.status(id);
@@ -198,6 +207,7 @@ async function main(): Promise<void> {
         return status.state === "connecting" ? { state: "unknown" } : status;
       },
     },
+    github: { clientId: githubClientId, cli: gh, fetch: (url, init) => fetch(url, init) },
     execute: (action, edits) =>
       approveAndExecute(action, edits, {
         readPrecondition: async (ref, args) => {

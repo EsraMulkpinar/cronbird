@@ -1,6 +1,9 @@
-import { isValidHostPattern } from "@cronbird/core";
 import { describe, expect, it } from "vitest";
 import { CATALOG, catalogEntryFor, monogram } from "./catalog.js";
+
+/** A domain name, optionally with a leading `*.` (as the app's allowlist takes). */
+const isValidHostPattern = (value: string) =>
+  /^(\*\.)?([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(value);
 
 describe("tool catalog", () => {
   it("has unique ids and urls", () => {

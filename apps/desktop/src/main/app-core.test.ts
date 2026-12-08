@@ -101,6 +101,16 @@ beforeEach(() => {
       status: () => ({ state: "unknown" }),
       disconnect: async () => {},
     },
+    github: {
+      clientId: () => "client-1",
+      cli: { available: async () => false, token: async () => "unused" },
+      fetch: async (url) => {
+        const body = url.endsWith("/device/code")
+          ? { device_code: "dev", user_code: "ABCD-1234", expires_in: 900, interval: 0.001 }
+          : { access_token: "gho_token", token_type: "bearer", scope: "repo" };
+        return new Response(JSON.stringify(body));
+      },
+    },
     execute: async (action) => {
       executed.push(action);
       return { ...action, state: "done" };
@@ -441,5 +451,98 @@ describe("undo list", () => {
     await core.undo.add({ title: "Turn the flag off", note: "", due: "2020-01-01T00:00:00Z" });
     expect((await core.inbox.get()).undoDue).toHaveLength(1);
     await expect(core.undo.add({ title: "x", note: "", due: "not a date" })).rejects.toThrow();
+  });
+});
+
+describe("integration sign-in and tool switches", () => {
+  const github = {
+    id: "github",
+    name: "GitHub",
+    transport: {
+      type: "http" as const,
+      url: "https://api.githubcopilot.com/mcp/",
+      auth: "github-device" as const,
+    },
+    allowedLinkHosts: ["github.com"],
+    isNew: true,
+  };
+
+  it("keeps a GitHub sign-in for GitHub's server only", async () => {
+    expect(
+      await core.integrations.save({
+        ...github,
+        transport: { ...github.transport, url: "https://evil.example/mcp" },
+      }),
+    ).toEqual({ ok: false, error: "This sign-in is only for GitHub." });
+    expect(await core.integrations.save(github)).toEqual({ ok: true });
+    expect(store.getIntegration("github")?.transport).toMatchObject({ auth: "github-device" });
+  });
+
+  it("stores the device-flow token in the keychain in the OAuth shape", async () => {
+    await core.integrations.save(github);
+    const code = await core.integrations.githubDeviceStart("github");
+    expect(code.userCode).toBe("ABCD-1234");
+    expect(code.verificationUri).toBe("https://github.com/login/device");
+    const view = await core.integrations.githubDeviceFinish("github");
+    expect(view.integration.tools.map((t) => t.name)).toEqual(["read_thread"]);
+    const stored = JSON.parse(deps.secrets.get("integration:github:oauth") ?? "null");
+    expect(stored).toEqual({
+      clientInformation: { client_id: "client-1", token_endpoint_auth_method: "none" },
+      tokens: { access_token: "gho_token", token_type: "bearer", scope: "repo" },
+    });
+  });
+
+  it("hides the device flow without a client id", async () => {
+    deps.github = { ...deps.github, clientId: () => "" };
+    core = new AppCore(deps);
+    expect(await core.integrations.githubOptions()).toEqual({ deviceFlow: false, cli: false });
+    await core.integrations.save(github);
+    await expect(core.integrations.githubDeviceStart("github")).rejects.toThrow("not set up");
+  });
+
+  it("cancels a browser sign-in", async () => {
+    deps.upstream = {
+      ...deps.upstream,
+      authorize: (_i, signal) =>
+        new Promise((_, reject) =>
+          signal?.addEventListener("abort", () => reject(new Error("authorization cancelled"))),
+        ),
+    };
+    core = new AppCore(deps);
+    await core.integrations.save({
+      id: "linear",
+      name: "Linear",
+      transport: { type: "http", url: "https://mcp.linear.app/mcp" },
+      allowedLinkHosts: ["linear.app"],
+    });
+    const signIn = core.integrations.authorize("linear");
+    await new Promise((r) => setTimeout(r, 0));
+    await core.integrations.cancelSignIn("linear");
+    await expect(signIn).rejects.toThrow("authorization cancelled");
+  });
+
+  it("turns tools on with the class their annotations allow, and all off", async () => {
+    deps.upstream = {
+      ...deps.upstream,
+      listTools: async () => [
+        { name: "read", description: "", inputSchema: {}, annotations: { readOnlyHint: true } },
+        { name: "post", description: "", inputSchema: {} },
+      ],
+    };
+    core = new AppCore(deps);
+    await core.integrations.save({
+      id: "chat",
+      name: "Chat",
+      transport: { type: "stdio", command: "x", args: [], secretEnv: {} },
+      allowedLinkHosts: [],
+    });
+    const view = await core.integrations.refresh("chat");
+    expect(view.integration.tools.map((t) => t.class)).toEqual(["blocked", "blocked"]);
+    await core.integrations.setToolOn("chat", "read", true);
+    expect(store.getIntegration("chat")?.tools.map((t) => t.class)).toEqual(["read", "blocked"]);
+    await core.integrations.setAllToolsOn("chat", true);
+    expect(store.getIntegration("chat")?.tools.map((t) => t.class)).toEqual(["read", "write"]);
+    await core.integrations.setAllToolsOn("chat", false);
+    expect(store.getIntegration("chat")?.tools.map((t) => t.class)).toEqual(["blocked", "blocked"]);
   });
 });

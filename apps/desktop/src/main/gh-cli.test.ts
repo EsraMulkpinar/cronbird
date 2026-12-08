@@ -6,7 +6,7 @@ import { GH_MISSING, GH_NOT_SIGNED_IN, ghCli } from "./gh-cli.js";
 
 const unix = process.platform !== "win32";
 
-function fakeGh(script: string): NodeJS.ProcessEnv {
+function fakeGh(script: string): { file: string; env: NodeJS.ProcessEnv } {
   const dir = mkdtempSync(join(tmpdir(), "cronbird-gh-"));
   const file = join(dir, "gh");
   writeFileSync(file, `#!/bin/sh\n${script}\n`);
