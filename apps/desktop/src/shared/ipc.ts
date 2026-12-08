@@ -16,7 +16,7 @@ type MethodPath = {
  */
 export const METHODS = {
   inbox: ["get", "markSeen", "unmarkSeen"],
-  actions: ["approve", "dismiss", "retry", "log"],
+  actions: ["approve", "dismiss", "retry", "markChecked", "log"],
   automations: [
     "list",
     "get",

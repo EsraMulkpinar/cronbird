@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { InboxEntryView, InboxView } from "../../../shared/api.js";
+import { waitingCount } from "../../../shared/inbox.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
 import { cx, dateTime, relativeTime } from "../format.js";
 import { useT } from "../locale.js";
@@ -30,13 +31,19 @@ export function InboxScreen() {
   const unseen = view ? view.entries.filter((e) => !e.seen) : [];
   const seenCount = view ? view.entries.length - unseen.length : 0;
   const visible = view ? (showSeen ? view.entries : unseen) : [];
+  const waiting = view ? waitingCount(view.entries, view.attention) : 0;
+  // An old draft sits right under the item that replaced it; the rest of what
+  // needs a look comes first.
+  const shownIds = new Set(visible.map((e) => e.item.id));
+  const underneath = (id: string) => (view?.attention ?? []).filter((a) => a.replacedBy === id);
+  const onTop = (view?.attention ?? []).filter((a) => !a.replacedBy || !shownIds.has(a.replacedBy));
 
   return (
     <Page
       title={t("tabs.inbox")}
       sub={
-        view && unseen.length > 0 ? (
-          <span aria-live="polite">{t.plural("inbox.count", unseen.length)}</span>
+        view && waiting > 0 ? (
+          <span aria-live="polite">{t.plural("inbox.count", waiting)}</span>
         ) : undefined
       }
       actions={
@@ -62,11 +69,16 @@ export function InboxScreen() {
           <ErrorText error={q.error} />
           {view.attention.length > 0 || visible.length > 0 ? (
             <ul className="list">
-              {view.attention.map((entry) => (
+              {onTop.map((entry) => (
                 <EntryRow key={entry.item.id} entry={entry} attention />
               ))}
               {visible.map((entry) => (
-                <EntryRow key={entry.item.id} entry={entry} />
+                <Fragment key={entry.item.id}>
+                  <EntryRow entry={entry} />
+                  {underneath(entry.item.id).map((old) => (
+                    <EntryRow key={old.item.id} entry={old} attention nested />
+                  ))}
+                </Fragment>
               ))}
             </ul>
           ) : (
@@ -161,9 +173,13 @@ export function openEntry(nav: Nav, entry: InboxEntryView) {
 function EntryRow({
   entry,
   attention = false,
+  nested = false,
 }: {
   readonly entry: InboxEntryView;
+  /** An action of an item that left the inbox still needs a look. */
   readonly attention?: boolean;
+  /** Shown under the newer item about the same subject. */
+  readonly nested?: boolean;
 }) {
   const t = useT();
   const nav = useNav();
@@ -172,14 +188,30 @@ function EntryRow({
   const { item, actions, seen } = entry;
   const proposed = actions.some((a) => a.state === "proposed");
   const failed = attention || item.tone === "fail";
-  const kind = failed ? "is-fail" : proposed ? "is-wait" : seen ? "is-read" : "is-new";
+  // An old draft is superseded, not broken: shown quietly under the new one.
+  const kind = nested
+    ? "is-read"
+    : failed
+      ? "is-fail"
+      : proposed
+        ? "is-wait"
+        : seen
+          ? "is-read"
+          : "is-new";
   const line = item.reason || item.body.split("\n")[0] || "";
 
   return (
-    <li className={cx("row", kind)}>
+    <li className={cx("row", kind, nested && "is-nested")}>
       <span className="mark" aria-hidden="true" />
       <button type="button" className="row-main" onClick={() => openEntry(nav, entry)}>
-        <span className="row-title">{item.title}</span>
+        <span className="row-title">
+          {attention ? (
+            <span className="row-label">
+              {t(entry.replacedBy ? "inbox.oldDraft" : "inbox.attention")}
+            </span>
+          ) : null}
+          {item.title}
+        </span>
         <span className="row-sub">
           <span className="row-source">{entry.automationName}</span>
           {line ? <span className="row-line">{line}</span> : null}

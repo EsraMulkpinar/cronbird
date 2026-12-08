@@ -259,7 +259,16 @@ function ApprovalBody({
     }
   };
 
+  const markChecked = async () => {
+    const ok = await mutation.run(async () => {
+      await api().actions.markChecked(action.id);
+      return true;
+    });
+    if (ok) nav.pop();
+  };
+
   const inFlight = mutation.busy || action.state === "approved" || action.state === "executing";
+  const replacedBy = entry?.replacedBy;
 
   const footer = canEdit ? (
     <>
@@ -271,8 +280,19 @@ function ApprovalBody({
       </Button>
     </>
   ) : action.state === "stale" ? (
-    <Button disabled={mutation.busy} onClick={dismiss}>
-      {t("approval.dismiss")}
+    <>
+      {replacedBy ? (
+        <Button onClick={() => nav.replace({ screen: "item", itemId: replacedBy })}>
+          {t("approval.openNew")}
+        </Button>
+      ) : null}
+      <Button variant="primary" disabled={mutation.busy} onClick={dismiss}>
+        {t("approval.dismiss")}
+      </Button>
+    </>
+  ) : action.state === "unknown" ? (
+    <Button variant="primary" icon="check" busy={mutation.busy} onClick={markChecked}>
+      {t("approval.checked")}
     </Button>
   ) : undefined;
 
@@ -443,6 +463,7 @@ function Outcome({
         <div className="outcome tone-fail" role="alert">
           <div className="outcome-title">{t("approval.unknown")}</div>
           {action.error ? <p className="pre">{t.message(action.error)}</p> : null}
+          <p className="hint">{t("approval.unknownHint")}</p>
         </div>
       );
     case "dismissed":
@@ -494,6 +515,7 @@ const LOG_EVENTS = [
   "dismiss",
   "dismissed",
   "reset",
+  "checked",
 ] as const;
 
 /** Store event names ("approve", "start"...) in words. Unknown ones are shown as they are. */

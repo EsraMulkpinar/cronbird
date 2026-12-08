@@ -102,7 +102,7 @@ describe("approval screen", () => {
 
   it.each([
     ["stale", "The source changed since the draft; nothing was sent."],
-    ["unknown", "Unclear if it went through, so it won't retry. Check the app."],
+    ["unknown", "Unclear if it went through, so it won't be sent again."],
     ["failed", "It didn't go through. Nothing was sent."],
   ] as const)("shows the %s outcome", async (outcome, text) => {
     await renderApp({}, (api) => api.outcomes.set("a1", outcome));

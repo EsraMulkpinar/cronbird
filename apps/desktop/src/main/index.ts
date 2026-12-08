@@ -23,6 +23,7 @@ import {
 } from "electron";
 import type { Topic } from "../shared/api.js";
 import { resolveLocale, type Translator, translator } from "../shared/i18n.js";
+import { waitingCount } from "../shared/inbox.js";
 import { CHANGE_CHANNEL, INVOKE_CHANNEL } from "../shared/ipc.js";
 import { AppCore } from "./app-core.js";
 import { AutomationRepo } from "./automation-repo.js";
@@ -309,7 +310,7 @@ async function main(): Promise<void> {
     nativeTheme.themeSource = appCore.settingsValue().theme;
   }
   function updateBadge(): void {
-    const unseen = store.inbox().filter((e) => !e.seen).length;
+    const unseen = waitingCount(store.inbox(), store.actionsNeedingAttention());
     if (process.platform === "darwin") tray.setTitle(unseen > 0 ? String(unseen) : "");
     tray.setToolTip(unseen > 0 ? `Cronbird: ${tr().plural("inbox.count", unseen)}` : "Cronbird");
     app.setBadgeCount(unseen);

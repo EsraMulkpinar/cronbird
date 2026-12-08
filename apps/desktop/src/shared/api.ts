@@ -63,6 +63,8 @@ export interface InboxEntryView {
   readonly automationName: string;
   readonly actions: readonly Action[];
   readonly seen: boolean;
+  /** On an entry needing attention: the current inbox item about the same subject. */
+  readonly replacedBy?: string;
 }
 
 export interface InboxView {
@@ -267,6 +269,11 @@ export interface CronbirdApi {
     dismiss(actionId: string): Promise<Action>;
     /** Only for `failed` actions: back to proposed. */
     retry(actionId: string): Promise<Action>;
+    /**
+     * Only for `unknown` actions: the user checked by hand whether it went
+     * through. It stays unknown and is never sent again; it only leaves the list.
+     */
+    markChecked(actionId: string): Promise<void>;
     log(actionId: string): Promise<readonly ActionLogEntry[]>;
   };
 

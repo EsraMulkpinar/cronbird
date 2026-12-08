@@ -69,4 +69,51 @@ describe("inbox", () => {
     expect(screen.getByText("1 change to undo is due")).toBeTruthy();
     expect(screen.getByText("Turn branch protection on main back on")).toBeTruthy();
   });
+
+  it("labels what needs a look and counts every row", async () => {
+    await renderApp();
+    const stale = await screen.findByText("Lee asked about rotating the staging keys");
+    const view = await window.cronbird.inbox.get();
+    const rows = document.querySelectorAll("ul.list > li.row").length;
+    // The header number matches the rows: unseen items plus what needs a look.
+    expect(screen.getByText(`${rows} waiting`)).toBeTruthy();
+    expect(view.attention.length).toBe(2);
+    expect(within(stale.closest("li") as HTMLElement).getByText("Needs a look")).toBeTruthy();
+  });
+
+  it("puts an old draft under the item that replaced it", async () => {
+    let currentTitle = "";
+    await renderApp({}, (api) => {
+      const get = api.inbox.get;
+      api.inbox.get = async () => {
+        const view = await get();
+        const [current] = view.entries;
+        if (!current) throw new Error("no entries");
+        currentTitle = current.item.title;
+        const attention = view.attention.map((a, k) =>
+          k === 0
+            ? { ...a, item: { ...a.item, title: currentTitle }, replacedBy: current.item.id }
+            : a,
+        );
+        return { ...view, attention };
+      };
+    });
+    const oldRow = (await screen.findByText("Old draft")).closest("li") as HTMLElement;
+    expect(oldRow.classList.contains("is-nested")).toBe(true);
+    // Right under the current item with the same title, not among the red rows.
+    const prev = oldRow.previousElementSibling as HTMLElement;
+    expect(prev.querySelector(".row-title")?.textContent).toBe(currentTitle);
+    expect(oldRow.classList.contains("is-fail")).toBe(false);
+  });
+
+  it("clears an unknown outcome only when the user says they checked it", async () => {
+    const { api } = await renderApp();
+    const markChecked = vi.spyOn(api.actions, "markChecked");
+    const row = (await screen.findByText("#468 Thank the reviewer")).closest("li") as HTMLElement;
+    await userEvent.click(within(row).getAllByRole("button")[0] as HTMLElement);
+    await userEvent.click(await screen.findByRole("button", { name: "I checked it" }));
+    expect(markChecked).toHaveBeenCalled();
+    await screen.findByRole("heading", { name: "Inbox" });
+    await vi.waitFor(() => expect(screen.queryByText("#468 Thank the reviewer")).toBeNull());
+  });
 });

@@ -463,6 +463,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     }),
   ];
   const seen = new Map<string, string>([["acme/docs#470", "sig-i3"]]);
+  /** Unknown actions the user checked by hand. */
+  const checked = new Set<string>();
 
   const actions: Mutable<Action>[] = [
     {
@@ -781,7 +783,21 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       get: () =>
         wait({
           entries: items.map(entry),
-          attention: attentionItems.map(entry),
+          attention: attentionItems
+            .filter((i) =>
+              actions.some(
+                (a) =>
+                  a.itemId === i.id &&
+                  (["approved", "executing", "failed", "stale"].includes(a.state) ||
+                    (a.state === "unknown" && !checked.has(a.id))),
+              ),
+            )
+            .map((i) => {
+              const current = items.find(
+                (c) => c.automationId === i.automationId && c.subject === i.subject,
+              );
+              return current ? { ...entry(i), replacedBy: current.id } : entry(i);
+            }),
           failing: automations
             .filter((a) => a.lastRun?.status === "failed")
             .map((a) => ({
@@ -855,6 +871,14 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         log(actionId, "reset");
         emit("inbox");
         return wait({ ...action });
+      },
+      async markChecked(actionId) {
+        const action = findAction(actionId);
+        if (action.state !== "unknown") throw new Error(`This action is already ${action.state}.`);
+        checked.add(actionId);
+        log(actionId, "checked");
+        emit("inbox");
+        await wait(undefined);
       },
       log: (actionId) => wait(logs.filter((l) => l.actionId === actionId)),
     },

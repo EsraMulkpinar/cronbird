@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { waitingCount } from "../../shared/inbox.js";
 import { api, DataProvider, useQuery } from "./data.js";
 import { cx } from "./format.js";
 import { pickLocale, translator } from "./i18n.js";
@@ -85,7 +86,7 @@ function Main() {
   const inbox = useQuery(["inbox"], () => api().inbox.get());
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const top = nav.stack[nav.stack.length - 1];
-  const waiting = inbox.data ? inbox.data.entries.filter((e) => !e.seen).length : 0;
+  const waiting = inbox.data ? waitingCount(inbox.data.entries, inbox.data.attention) : 0;
   const failing = inbox.data?.failing.length ?? 0;
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {

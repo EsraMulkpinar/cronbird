@@ -173,10 +173,12 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
         item: InboxEntryView["item"];
         actions: readonly Action[];
         seen: boolean;
+        replacedBy?: string;
       }) => ({
         item: e.item,
         actions: e.actions,
         seen: e.seen,
+        ...(e.replacedBy ? { replacedBy: e.replacedBy } : {}),
         automationName: names.get(e.item.automationId) ?? e.item.automationId,
       });
       const now = this.#now().toISOString();
@@ -224,6 +226,13 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
     },
     dismiss: async (actionId) => this.#transition(actionId, { type: "dismiss" }, "dismiss"),
     retry: async (actionId) => this.#transition(actionId, { type: "reset" }, "retry"),
+    markChecked: async (actionId) => {
+      const action = this.#requireAction(actionId);
+      if (action.state !== "unknown" || !this.#d.store.markUnknownChecked(action.id)) {
+        throw new Error(`This action is already ${action.state}.`);
+      }
+      this.#d.changed("inbox");
+    },
     log: async (actionId) => this.#d.store.actionLog(str(actionId, 100)),
   };
 

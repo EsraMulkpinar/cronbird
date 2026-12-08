@@ -1605,6 +1605,10 @@ button.row-main::before {
   text-overflow: ellipsis;
 }
 
+.row.is-nested {
+  padding-left: 48px;
+}
+
 .row.is-fail .row-title {
   color: var(--fail);
 }
@@ -2725,4 +2729,16 @@ button.row-main::before {
 
 .tool-more .segmented {
   margin-left: 0;
+}
+.row-label {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+  vertical-align: 1px;
+  color: var(--muted);
 }

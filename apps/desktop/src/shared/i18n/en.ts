@@ -63,7 +63,7 @@ export const en = {
   "approval.stale": "The source changed since the draft; nothing was sent.",
   "approval.failed": "It didn't go through. Nothing was sent.",
   "approval.retry": "Retry",
-  "approval.unknown": "Unclear if it went through, so it won't retry. Check the app.",
+  "approval.unknown": "Unclear if it went through, so it won't be sent again.",
   "approval.dismissed": "Dismissed. Nothing was sent.",
   "approval.gone": "This action is no longer in the inbox.",
   "approval.log": "History",
@@ -534,6 +534,11 @@ export const en = {
   "tools.mode.write": "Asks first",
   "tools.allOn": "Turn all on",
   "tools.allOff": "Turn all off",
+  "inbox.oldDraft": "Old draft",
+  "approval.checked": "I checked it",
+  "approval.unknownHint": "Look in the app it was sent to, then mark it checked.",
+  "log.event.checked": "You checked it",
+  "approval.openNew": "Open the new draft",
 } as const;
 
 export type MessageKey = keyof typeof en;
