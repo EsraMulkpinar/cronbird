@@ -94,13 +94,14 @@ export function automationStatus(
     return { text: t.plural("automations.toolProblems", view.toolProblems.length), fail: true };
   if (view.running) return { text: t("automations.running"), fail: false };
   if (lastRun?.status === "failed") {
-    return {
-      text: t("automations.lastFailed", {
-        when: relativeTime(lastRun.startedAt, t.locale, now),
-        error: lastRun.error ?? "",
-      }),
-      fail: true,
-    };
+    const at = Date.parse(lastRun.finishedAt ?? lastRun.startedAt);
+    // "Last run failed just now", not "failed now".
+    const when =
+      Math.abs(now - at) < 60_000
+        ? t("automations.justNow")
+        : relativeTime(lastRun.startedAt, t.locale, now);
+    const failed = t("automations.lastFailed", { when });
+    return { text: lastRun.error ? `${failed}: ${lastRun.error}` : failed, fail: true };
   }
   if (!automation.enabled) return { text: t("automations.off"), fail: false };
   if (paused) return { text: t("automations.pausedShort"), fail: false };

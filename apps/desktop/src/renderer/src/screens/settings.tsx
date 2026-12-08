@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { Language, ProviderInfo, Settings, Theme, UndoEntry } from "../../../shared/api.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
 import { cx, dateTime, providerLabel, relativeTime } from "../format.js";
@@ -346,6 +346,17 @@ function UndoSection() {
   const [note, setNote] = useState("");
   const [due, setDue] = useState("");
 
+  const formId = useId();
+  // Why Add is disabled, said next to it.
+  const missing =
+    !title.trim() && !due
+      ? "undo.needsBoth"
+      : !title.trim()
+        ? "undo.needsTitle"
+        : !due
+          ? "undo.needsDue"
+          : null;
+
   const open = (q.data ?? []).filter((u) => !u.doneAt);
   const done = (q.data ?? []).filter((u) => u.doneAt);
 
@@ -427,11 +438,17 @@ function UndoSection() {
           <button
             type="submit"
             className="btn btn-default"
-            disabled={add.busy || !title.trim() || !due}
+            disabled={add.busy || missing !== null}
+            aria-describedby={missing ? `${formId}-missing` : undefined}
           >
             <Icon name="plus" />
             {t("undo.add")}
           </button>
+          {missing ? (
+            <span id={`${formId}-missing`} className="hint">
+              {t(missing)}
+            </span>
+          ) : null}
         </div>
         <ErrorText error={add.error} />
       </form>

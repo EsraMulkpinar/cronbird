@@ -267,10 +267,96 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
 export function RunScreen({ runId }: { readonly runId: string }) {
   const t = useT();
   const nav = useNav();
+  const q = useQuery(
+    ["runs", "automations"],
+    async () => {
+      const run = await api().runs.get(runId);
+      const view = run ? await api().automations.get(run.automationId) : null;
+      return run
+        ? { name: view?.automation?.name ?? run.automationId, startedAt: run.startedAt }
+        : null;
+    },
+    runId,
+  );
   return (
-    <Page title={t("run.title")} onBack={nav.pop}>
+    <Page
+      title={q.data ? t("run.titleOf", { name: q.data.name }) : t("run.title")}
+      sub={
+        q.data ? (
+          <time dateTime={q.data.startedAt}>{dateTime(q.data.startedAt, t.locale)}</time>
+        ) : undefined
+      }
+      onBack={nav.pop}
+    >
       <RunDetail runId={runId} />
     </Page>
+  );
+}
+
+type WarningKind = "links" | "duplicates" | "other";
+
+/** Groups the run's warnings by kind, so 14 dropped links read as one line. */
+function groupWarnings(warnings: readonly string[]): { kind: WarningKind; list: string[] }[] {
+  const groups = new Map<WarningKind, string[]>();
+  for (const w of warnings) {
+    const kind: WarningKind = /link to a host that is not allowed was dropped/.test(w)
+      ? "links"
+      : /duplicate subject, dropped/.test(w)
+        ? "duplicates"
+        : "other";
+    groups.set(kind, [...(groups.get(kind) ?? []), w]);
+  }
+  const order: WarningKind[] = ["links", "duplicates", "other"];
+  return order.flatMap((kind) => {
+    const list = groups.get(kind);
+    return list ? [{ kind, list }] : [];
+  });
+}
+
+/** Things Cronbird left out of a run. Not failures, so not red. */
+function RunWarnings({ warnings }: { readonly warnings: readonly string[] }) {
+  const t = useT();
+  if (warnings.length === 0) return null;
+  const groups = groupWarnings(warnings);
+  // A few notes read fine one by one; many are summed up per kind.
+  const summarise = warnings.length > 3;
+  return (
+    <div className="notice-block" role="note" aria-label={t("run.warnings")}>
+      <ul>
+        {summarise
+          ? groups.map(({ kind, list }) => (
+              <li key={kind} className="notice-line">
+                <Icon name="warning" />
+                <span className="notice-text">
+                  {kind === "other" && list.length === 1 ? (
+                    <span className="pre">{list[0]}</span>
+                  ) : (
+                    <span>{t.plural(`run.warn.${kind}`, list.length)}</span>
+                  )}
+                  {list.length > 1 ? (
+                    <Disclosure summary={t("run.warn.details")}>
+                      <ul className="notice-details">
+                        {list.map((w, i) => (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: warnings can repeat
+                          <li key={i} className="pre">
+                            {w}
+                          </li>
+                        ))}
+                      </ul>
+                    </Disclosure>
+                  ) : null}
+                </span>
+              </li>
+            ))
+          : warnings.map((w, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: warnings can repeat
+              <li key={i} className="notice-line">
+                <Icon name="warning" />
+                <span className="pre">{w}</span>
+              </li>
+            ))}
+      </ul>
+    </div>
   );
 }
 
@@ -333,18 +419,7 @@ function RunBody({ run }: { readonly run: RunView }) {
           <p className="pre">{run.error}</p>
         </div>
       ) : null}
-      {run.warnings.length > 0 ? (
-        <div className="warning-block" role="note">
-          <ul>
-            {run.warnings.map((w) => (
-              <li key={w} className="warning-line">
-                <Icon name="warning" />
-                <span className="pre">{w}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
+      <RunWarnings warnings={run.warnings} />
       {run.note ? (
         <div className="note">
           <h3 className="section-title">{t("run.note")}</h3>
