@@ -17,7 +17,7 @@ test("connect, classify, run, approve: the tool is called once with the edited t
   const setup = await page.evaluate(
     async ({ nodePath, chatServer, sentFile }) => {
       const api = window.cronbird;
-      await api.settings.update({ onboardingDone: true });
+      await api.settings.update({ onboardingDone: true, language: "en" });
       const saved = await api.integrations.save({
         id: "chat",
         name: "Chat",
@@ -63,18 +63,22 @@ test("connect, classify, run, approve: the tool is called once with the edited t
     })
     .toBe("succeeded");
 
+  // The inbox shows the item; the approval happens through the UI.
+  await expect(page.getByText("Ada asked about the release notes")).toBeVisible();
+  await page.screenshot({ path: "e2e-results/inbox.png" });
   const inbox = await page.evaluate(() => window.cronbird.inbox.get());
-  expect(inbox.entries).toHaveLength(1);
-  const [entry] = inbox.entries;
-  expect(entry?.item.title).toBe("Ada asked about the release notes");
-  const action = entry?.actions[0];
+  const action = inbox.entries[0]?.actions[0];
   expect(action?.state).toBe("proposed");
 
-  const done = await page.evaluate(
-    (id) => window.cronbird.actions.approve(id, { text: "On it, give me 10 minutes." }),
-    action?.id ?? "",
-  );
-  expect(done.state).toBe("done");
+  await page.getByRole("button", { name: "Review" }).click();
+  const text = page.getByLabel("text", { exact: true });
+  await expect(text).toHaveValue("Looking now.");
+  await text.fill("On it, give me 10 minutes.");
+  await page.screenshot({ path: "e2e-results/approval.png" });
+  await page.getByRole("button", { name: "Approve & send" }).click();
+  await expect(page.getByText("Sent.", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await page.screenshot({ path: "e2e-results/approved.png" });
+
   const sent = readFileSync(h.sentFile, "utf8")
     .trim()
     .split("\n")
