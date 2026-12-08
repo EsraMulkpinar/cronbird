@@ -374,9 +374,21 @@ export class UpstreamPool {
     provider: StoredOAuthProvider,
     headers: Record<string, string> = {},
   ): StreamableHTTPClientTransport {
+    const origin = new URL(url).origin;
     return new StreamableHTTPClientTransport(new URL(url), {
       authProvider: provider,
-      ...(Object.keys(headers).length > 0 ? { requestInit: { headers } } : {}),
+      // Secret headers go only to the server itself, never to an OAuth or
+      // metadata host on another origin that the SDK may also fetch from.
+      ...(Object.keys(headers).length > 0
+        ? {
+            fetch: (input: string | URL, init?: RequestInit) => {
+              if (new URL(String(input)).origin !== origin) return fetch(input, init);
+              const merged = new Headers(init?.headers);
+              for (const [name, value] of Object.entries(headers)) merged.set(name, value);
+              return fetch(input, { ...init, headers: merged });
+            },
+          }
+        : {}),
       // Do not keep retrying a dropped stream in the background.
       reconnectionOptions: {
         maxReconnectionDelay: 30_000,
