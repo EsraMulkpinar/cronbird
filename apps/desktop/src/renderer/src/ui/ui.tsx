@@ -497,16 +497,21 @@ export function EmptyState({
   title,
   body,
   children,
+  aside,
 }: {
   readonly title: string;
   readonly body: string;
+  /** Buttons. */
   readonly children?: ReactNode;
+  /** More explanation below the buttons. */
+  readonly aside?: ReactNode;
 }) {
   return (
     <div className="empty-state">
       <h2>{title}</h2>
       <p>{body}</p>
       {children ? <div className="empty-actions">{children}</div> : null}
+      {aside}
     </div>
   );
 }

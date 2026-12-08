@@ -3,6 +3,7 @@ import type { TemplateView } from "../../../shared/api.js";
 import { api, useMutation, useQuery } from "../data.js";
 import type { MessageKey } from "../i18n.js";
 import { useT } from "../locale.js";
+import { HowItWorks } from "../ui/how-it-works.js";
 import { Icon } from "../ui/icons.js";
 import { Button, ErrorText, LoadError, Loading } from "../ui/ui.js";
 import { TemplatePicker } from "./automations.js";
@@ -85,6 +86,7 @@ export function Onboarding({ onClose }: { readonly onClose: () => void }) {
           {step === 0 ? (
             <div className="welcome">
               <p>{t("onboarding.welcome.body")}</p>
+              <HowItWorks />
               <ul className="promises">
                 <li>
                   <Icon name="check" />

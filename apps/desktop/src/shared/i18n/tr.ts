@@ -345,18 +345,18 @@ export const tr: Messages = {
   "onboarding.finish": "Bitir",
   "onboarding.progress": "Kurulum ilerlemesi",
   "onboarding.stepOf": "Adım {n} / {total}",
-  "onboarding.step.welcome": "Senin tıklamanı bekleyen kontroller",
+  "onboarding.step.welcome": "Araçlarını yapay zekâ takip etsin",
   "onboarding.step.provider": "Ajanın nasıl çalışacağını seç",
   "onboarding.step.integration": "Bir araç bağla",
   "onboarding.step.tools": "Her aracın ne yapabileceğine karar ver",
   "onboarding.step.template": "İlk otomasyonunu seç",
   "onboarding.step.dryRun": "Bir kez dene",
   "onboarding.welcome.body":
-    "Cronbird otomasyonlarını zamanında çalıştırır. Bir ajan araçlarını okur ve sana ihtiyaç duyan her şeyi, çoğu zaman hazır bir taslakla, tek bir listede toplar.",
+    "Cronbird araçlarını belirlediğin saatlerde kontrol eder ve sana yalnızca ilgilenmen gereken şeyleri getirir, çoğu zaman hazır bir taslakla. Sana sormadan hiçbir şeyi değiştirmez.",
   "onboarding.promise.click": "Sen Onayla'ya tıklamadan senin adına hiçbir şey gönderilmez.",
-  "onboarding.promise.noData": "Veri toplanmaz: hesap yok, sunucu yok, telemetri yok.",
+  "onboarding.promise.noData": "Veri toplanmaz: hesap yok, sunucu yok, izleme yok.",
   "onboarding.promise.byo":
-    "Kendi yapay zekânı kullan: zaten kullandığın claude ya da codex CLI, veya bir API anahtarı.",
+    "Kendi yapay zekânı kullan: bu bilgisayarda zaten kullandığın Claude Code ya da Codex, veya bir OpenAI API anahtarı.",
   "onboarding.provider.body":
     "En az bir sağlayıcı hazır olmalı. Bunu her otomasyon için ayrıca değiştirebilirsin.",
   "onboarding.integration.body":
@@ -489,4 +489,14 @@ export const tr: Messages = {
   "undo.needsBoth": "Neyin geri alınacağını ve ne zaman hatırlatılacağını gir.",
   "undo.needsTitle": "Neyin geri alınacağını gir.",
   "undo.needsDue": "Ne zaman hatırlatılacağını seç.",
+  "how.title": "Cronbird nasıl çalışır",
+  "how.connect.title": "Araçlarını bağla",
+  "how.connect.body":
+    "GitHub, ekip sohbetin, iş takip aracın. Cronbird bunlara yalnızca bakabilir.",
+  "how.schedule.title": "Bir kontrol planla",
+  "how.schedule.body":
+    "Neye, ne zaman bakılacağını söyle; ör. hafta içi her gün 9'da. Kontrolü kendi yapay zekân yapar.",
+  "how.approve.title": "Önerilerini onayla",
+  "how.approve.body":
+    "Bulduğu şeyler, çoğu zaman hazır bir taslakla, Bekleyenler'e düşer. Sen Onayla'ya basmadan hiçbir şey değişmez.",
 };

@@ -3,6 +3,7 @@ import { api, useMutation, useNow, useQuery } from "../data.js";
 import { cx, relativeTime, scheduleText } from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
+import { HowItWorks } from "../ui/how-it-works.js";
 import { Icon } from "../ui/icons.js";
 import {
   Button,
@@ -59,7 +60,11 @@ export function AutomationsScreen() {
           ) : null}
           <ErrorText error={q.error ?? folder.error} />
           {q.data.list.length === 0 ? (
-            <EmptyState title={t("automations.empty.title")} body={t("automations.empty.body")}>
+            <EmptyState
+              title={t("automations.empty.title")}
+              body={t("automations.empty.body")}
+              aside={<HowItWorks compact />}
+            >
               <Button variant="primary" onClick={() => nav.push({ screen: "templates" })}>
                 {t("automations.fromTemplate")}
               </Button>

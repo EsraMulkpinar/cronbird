@@ -341,18 +341,18 @@ export const en = {
   "onboarding.finish": "Finish",
   "onboarding.progress": "Setup progress",
   "onboarding.stepOf": "Step {n} of {total}",
-  "onboarding.step.welcome": "Checks that wait for your click",
+  "onboarding.step.welcome": "Let AI keep an eye on your tools",
   "onboarding.step.provider": "Choose how the agent runs",
   "onboarding.step.integration": "Connect a tool",
   "onboarding.step.tools": "Decide what each tool may do",
   "onboarding.step.template": "Pick a first automation",
   "onboarding.step.dryRun": "Try it once",
   "onboarding.welcome.body":
-    "Cronbird runs your automations on a schedule. An agent reads your tools and collects what needs you in one inbox, often with a draft ready.",
+    "Cronbird checks your tools on a schedule and brings you only what needs you, often with a draft ready. It never changes anything without asking you first.",
   "onboarding.promise.click": "Nothing is sent on your behalf until you click Approve.",
-  "onboarding.promise.noData": "No data collection: no account, no server, no telemetry.",
+  "onboarding.promise.noData": "No data collection: no account, no server, no tracking.",
   "onboarding.promise.byo":
-    "Bring your own AI: the claude or codex CLI you already use, or an API key.",
+    "Use your own AI: Claude Code or Codex that you already use on this computer, or an OpenAI API key.",
   "onboarding.provider.body":
     "At least one provider must be ready. You can change this per automation.",
   "onboarding.integration.body":
@@ -484,6 +484,15 @@ export const en = {
   "undo.needsBoth": "Enter what to undo and when to be reminded.",
   "undo.needsTitle": "Enter what to undo.",
   "undo.needsDue": "Choose when to be reminded.",
+  "how.title": "How Cronbird works",
+  "how.connect.title": "Connect your tools",
+  "how.connect.body": "GitHub, your team chat, your tracker. Cronbird can only look at them.",
+  "how.schedule.title": "Schedule a check",
+  "how.schedule.body":
+    "Say what to look for and when, e.g. every weekday at 9. Your own AI does the checking.",
+  "how.approve.title": "Approve what it suggests",
+  "how.approve.body":
+    "What it finds lands in your Inbox, often with a draft. Nothing changes until you click Approve.",
 } as const;
 
 export type MessageKey = keyof typeof en;
