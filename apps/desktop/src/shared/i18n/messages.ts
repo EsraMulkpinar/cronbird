@@ -110,6 +110,10 @@ const TR: readonly Rule[] = [
   ],
   // Runs
   [/^This automation is already running\.$/, () => "Bu otomasyon zaten çalışıyor."],
+  [
+    /^This automation changed after you saw this card\. Ask again\.$/,
+    () => "Bu otomasyon sen kartı gördükten sonra değişti. Yeniden sor.",
+  ],
   [/^The automation has no read tools\.$/, () => "Otomasyonun okuma aracı yok."],
   [
     /^Choose at least one read tool before turning this automation on\.$/,

@@ -672,6 +672,8 @@ function UpdateCard({
   const apply = useMutation();
   const [errors, setErrors] = useState<readonly string[]>([]);
   const [done, setDone] = useState(settled !== undefined);
+  // Changed since the card was made: Apply would be refused again.
+  const [stale, setStale] = useState(false);
   const rows = automationDiff(result.before, result.after, t);
   return (
     <div className="chat-card">
@@ -694,7 +696,7 @@ function UpdateCard({
         <p className="chat-done">
           <Icon name="check" /> {t("chat.applied")}
         </p>
-      ) : (
+      ) : stale ? null : (
         <div className="chat-card-actions">
           <Button
             variant="primary"
@@ -703,15 +705,19 @@ function UpdateCard({
             busy={apply.busy}
             onClick={async () => {
               setErrors([]);
-              // The editor's save, with the same checks.
+              // The editor's save, with the same checks, and only onto the
+              // automation as it was when this card was made.
               const saved = await apply.run(() =>
-                api().automations.save(result.after, result.automationId),
+                api().automations.save(result.after, result.automationId, result.version),
               );
               if (!saved) return;
               if (saved.ok) {
                 setDone(true);
                 onSettled(true);
-              } else setErrors(saved.errors);
+              } else {
+                setErrors(saved.errors);
+                if (saved.conflict) setStale(true);
+              }
             }}
           >
             {t("chat.apply")}

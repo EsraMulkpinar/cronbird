@@ -19,6 +19,7 @@ import type {
 } from "./chat-types.js";
 import { type Automation, type IntegrationTool, toolRefKey } from "./domain.js";
 import { isValidTimeZone, validateSchedule } from "./schedule.js";
+import { signatureOf } from "./signature.js";
 import { effectiveClass, onClass } from "./tools.js";
 
 /**
@@ -426,10 +427,21 @@ function updateReply(
       automationId: automation.id,
       before,
       after,
+      version: automationVersion(automation),
       summary: r.summary,
       dropped,
     },
   };
+}
+
+/**
+ * A short hash of everything saved for an automation (not its id). An update
+ * card carries it, so Apply can tell when the automation changed after the
+ * card was made, e.g. by an edit in the editor or in its file.
+ */
+export function automationVersion(automation: DraftAutomation | Automation): string {
+  const { id: _id, ...rest } = automation as Automation;
+  return signatureOf(rest);
 }
 
 /** How a reply is written back into the conversation for the next turn. */

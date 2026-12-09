@@ -6,6 +6,7 @@ import {
   type AssistantContext,
   type AssistantInboxEntry,
   type Automation,
+  automationVersion,
   buildAssistantPrompt,
   buildToolPickPrompt,
   type ChatMessage,
@@ -343,7 +344,18 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
         .map((f) => this.#automationView(f.id))
         .filter((v): v is AutomationView => v !== null),
     get: async (id) => this.#automationView(str(id, 100)),
-    save: async (input, id) => {
+    save: async (input, id, expectedVersion) => {
+      if (expectedVersion !== undefined) {
+        // An assistant card's Apply: only onto the automation the card was made from.
+        const current = id === undefined ? undefined : this.#d.repo.get(str(id, 100))?.automation;
+        if (!current || automationVersion(current) !== str(expectedVersion, 100)) {
+          return {
+            ok: false,
+            conflict: true,
+            errors: ["This automation changed after you saw this card. Ask again."],
+          };
+        }
+      }
       const automation = toAutomation(input);
       if ("errors" in automation) return { ok: false, errors: automation.errors };
       // An enabled automation without read tools would fail on every schedule.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ASSISTANT_LIMITS,
   type AssistantContext,
+  automationVersion,
   buildAssistantPrompt,
   buildToolPickPrompt,
   parseAssistantReply,
@@ -253,6 +254,25 @@ describe("parseAssistantReply", () => {
     expect(after.provider).toBe("claude-cli");
     expect(after.enabled).toBe(true);
     expect(after.readTools).toEqual(prChecks.readTools);
+  });
+
+  it("stamps an update with the automation's version", () => {
+    const result = parse({
+      kind: "update",
+      automationId: "pr-checks",
+      summary: "Only Mondays at 10",
+      cron: "0 10 * * 1",
+    });
+    if (!result.ok || result.reply.kind !== "update") throw new Error("expected an update");
+    expect(result.reply.version).toBe(automationVersion(prChecks));
+    expect(automationVersion(result.reply.before)).toBe(automationVersion(prChecks));
+    expect(automationVersion(result.reply.after)).not.toBe(automationVersion(prChecks));
+    // Key order does not matter; any saved field does.
+    const { name, ...rest } = prChecks;
+    expect(automationVersion({ ...rest, name })).toBe(automationVersion(prChecks));
+    expect(automationVersion({ ...prChecks, prompt: `${prChecks.prompt}!` })).not.toBe(
+      automationVersion(prChecks),
+    );
   });
 
   it("turns an update off when it would leave no read tool", () => {

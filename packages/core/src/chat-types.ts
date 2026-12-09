@@ -63,6 +63,11 @@ export type AssistantReply =
       /** The automation as it is now, and as it would be saved. */
       readonly before: DraftAutomation;
       readonly after: DraftAutomation;
+      /**
+       * `automationVersion` of the automation when the card was made. Apply
+       * refuses to save when the automation has changed since.
+       */
+      readonly version: string;
       readonly summary: string;
       readonly dropped: readonly string[];
     }

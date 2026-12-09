@@ -666,11 +666,42 @@ describe("assistant.ask", () => {
     expect(result.after.actionTools).toEqual(input.actionTools);
     // Nothing changed until the user applies it.
     expect((await core.automations.get(saved.id))?.automation?.schedule.cron).toBe("0 9 * * 1-5");
-    expect(await core.automations.save(result.after, result.automationId)).toEqual({
+    expect(await core.automations.save(result.after, result.automationId, result.version)).toEqual({
       ok: true,
       id: saved.id,
     });
     expect((await core.automations.get(saved.id))?.automation?.schedule.cron).toBe("0 10 * * 1");
+  });
+
+  it("refuses to apply an update after the automation changed since the card", async () => {
+    const saved = await core.automations.save(input);
+    if (!saved.ok) throw new Error("not saved");
+    answers.push(
+      reply({
+        kind: "update",
+        automationId: saved.id,
+        summary: "Mondays at 10",
+        cron: "0 10 * * 1",
+      }),
+    );
+    const result = await ask("only Mondays at 10");
+    if (result.kind !== "update") throw new Error("expected an update");
+    // A manual edit after the card appeared.
+    await core.automations.save({ ...input, prompt: "Edited by hand." }, saved.id);
+    expect(await core.automations.save(result.after, result.automationId, result.version)).toEqual({
+      ok: false,
+      conflict: true,
+      errors: ["This automation changed after you saw this card. Ask again."],
+    });
+    const now = (await core.automations.get(saved.id))?.automation;
+    expect(now?.prompt).toBe("Edited by hand.");
+    expect(now?.schedule.cron).toBe("0 9 * * 1-5");
+    // A deleted automation is refused the same way.
+    await core.automations.remove(saved.id);
+    expect(
+      await core.automations.save(result.after, result.automationId, result.version),
+    ).toMatchObject({ ok: false, conflict: true });
+    expect(await core.automations.get(saved.id)).toBeNull();
   });
 
   it("drops commands and links to unknown ids", async () => {

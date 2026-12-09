@@ -146,7 +146,12 @@ export type ToolPickResult =
 
 export type SaveResult =
   | { readonly ok: true; readonly id: string }
-  | { readonly ok: false; readonly errors: readonly string[] };
+  | {
+      readonly ok: false;
+      readonly errors: readonly string[];
+      /** The automation changed after `expectedVersion` was taken; nothing was saved. */
+      readonly conflict?: true;
+    };
 
 export interface SchedulePreview {
   readonly ok: boolean;
@@ -316,8 +321,12 @@ export interface CronbirdApi {
   automations: {
     list(): Promise<readonly AutomationView[]>;
     get(id: string): Promise<AutomationView | null>;
-    /** Creates (no id) or updates (id given; renaming keeps the id). */
-    save(input: AutomationInput, id?: string): Promise<SaveResult>;
+    /**
+     * Creates (no id) or updates (id given; renaming keeps the id). With
+     * `expectedVersion` (`automationVersion`), refuses with `conflict` when
+     * the saved automation is no longer that version.
+     */
+    save(input: AutomationInput, id?: string, expectedVersion?: string): Promise<SaveResult>;
     remove(id: string): Promise<void>;
     setEnabled(id: string, enabled: boolean): Promise<void>;
     runNow(id: string): Promise<{ readonly runId: string } | { readonly error: string }>;

@@ -817,6 +817,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         automationId: id,
         before,
         after,
+        version: mockVersion(before),
         summary: monday ? "Only on Mondays." : "A new time.",
         dropped: [],
       };
@@ -954,7 +955,18 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     automations: {
       list: () => wait(automations.map((a) => ({ ...a }))),
       get: (id) => wait(automations.find((a) => a.id === id) ?? null),
-      async save(input: AutomationInput, id?: string) {
+      async save(input: AutomationInput, id?: string, expectedVersion?: string) {
+        if (expectedVersion !== undefined) {
+          const current = automations.find((a) => a.id === id)?.automation;
+          const { id: _id, ...rest } = current ?? { id: "" };
+          if (!current || mockVersion(rest) !== expectedVersion) {
+            return wait({
+              ok: false,
+              conflict: true,
+              errors: ["This automation changed after you saw this card. Ask again."],
+            } as const);
+          }
+        }
         const errors: string[] = [];
         if (!input.name.trim()) errors.push("name: required");
         if (!input.prompt.trim()) errors.push("prompt: required");
@@ -1422,4 +1434,9 @@ function mockDraft(
     missing: linear ? [{ kind: "not-connected", name: "Linear" }] : [],
     dropped: [],
   };
+}
+
+/** Stands in for core's automationVersion (no node:crypto in the browser). */
+export function mockVersion(automation: object): string {
+  return JSON.stringify(automation);
 }

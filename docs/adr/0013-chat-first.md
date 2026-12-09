@@ -13,8 +13,9 @@ assistant must not get more power than the describe-it chat had.
 ## Decision
 
 - An **Assistant** item sits at the top of the sidebar. The chat box on the
-  Automations screen is the same component. The conversation lives in the screen
-  only; nothing is stored.
+  Automations screen is the same component. The conversation lives in memory
+  only (the Assistant tab keeps it while the window is open, so following a
+  link and coming back keeps it); nothing is stored.
 - `assistant.ask(messages)` asks the user's **default provider** with the same
   text-only, no-tools call as ADR 12 (`Runner.complete`). The reply is one JSON
   object of one kind:
@@ -68,7 +69,10 @@ assistant must not get more power than the describe-it chat had.
   on, adds an integration, picks write tools or changes approvals, actions,
   limits, provider or model: an `update` copies those from the saved automation.
 - **Apply** saves through `automations.save`, with the editor's checks. An
-  update that leaves no read tool turns the automation off.
+  update that leaves no read tool turns the automation off. The card carries
+  the automation's version (`automationVersion`, a hash of what is saved);
+  when the automation changed after the card was made (an edit in the editor
+  or its file), Apply saves nothing and says to ask again.
 - **Delete** asks in the app before it deletes.
 - Tested in `packages/core/src/assistant.test.ts`,
   `apps/desktop/src/main/app-core.test.ts` and the renderer's `assistant.test.tsx`

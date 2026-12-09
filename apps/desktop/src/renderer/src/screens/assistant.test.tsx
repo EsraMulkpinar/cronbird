@@ -3,7 +3,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { AssistantResult, AutomationInput } from "../../../shared/api.js";
-import type { MockApi } from "../dev/mock-api.js";
+import { type MockApi, mockVersion } from "../dev/mock-api.js";
 import { renderApp } from "../test/render.js";
 
 async function openAssistant() {
@@ -31,6 +31,7 @@ describe("assistant", () => {
       automationId: "my-pull-requests",
       before,
       after,
+      version: mockVersion(now),
       summary: "Only Mondays at 10.",
       dropped: [],
     });
@@ -48,9 +49,43 @@ describe("assistant", () => {
     expect(save).not.toHaveBeenCalled();
 
     await userEvent.click(within(card).getByRole("button", { name: "Apply" }));
-    expect(save).toHaveBeenCalledWith(after, "my-pull-requests");
+    expect(save).toHaveBeenCalledWith(after, "my-pull-requests", mockVersion(now));
     expect(await within(card).findByText("Applied.")).toBeTruthy();
     expect((await current(api, "my-pull-requests")).schedule.cron).toBe("0 10 * * 1");
+  });
+
+  it("does not apply over a change made after the card appeared", async () => {
+    const { api } = await renderApp();
+    const now = await current(api, "my-pull-requests");
+    const after = { ...now, schedule: { ...now.schedule, cron: "0 10 * * 1" } };
+    api.assistant.ask = async (): Promise<AssistantResult> => ({
+      kind: "update",
+      automationId: "my-pull-requests",
+      before: now,
+      after,
+      version: mockVersion(now),
+      summary: "Only Mondays at 10.",
+      dropped: [],
+    });
+    const box = await openAssistant();
+    await userEvent.type(box, "only check PRs on Mondays at 10{Enter}");
+    const card = (await screen.findByText("Change “My pull requests”")).closest(
+      ".chat-card",
+    ) as HTMLElement;
+    // Edited by hand (the editor, or the file) while the card is open.
+    await api.automations.save({ ...now, prompt: "Edited by hand." }, "my-pull-requests");
+
+    await userEvent.click(within(card).getByRole("button", { name: "Apply" }));
+    expect(
+      await within(card).findByText("This automation changed after you saw this card. Ask again."),
+    ).toBeTruthy();
+    expect(within(card).queryByText("Applied.")).toBeNull();
+    // The card is out of date: neither Apply nor Edit is offered again.
+    expect(within(card).queryByRole("button", { name: "Apply" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Edit" })).toBeNull();
+    const saved = await current(api, "my-pull-requests");
+    expect(saved.prompt).toBe("Edited by hand.");
+    expect(saved.schedule.cron).toBe(now.schedule.cron);
   });
 
   it("keeps the conversation after following a link and coming back", async () => {
