@@ -11,7 +11,29 @@ export interface Runner {
   /** Is the provider installed and usable? Must not start a model call. */
   detect(): Promise<ProviderStatus>;
   run(request: RunRequest): Promise<RunnerResult>;
+  /**
+   * One text answer with no tools at all: no MCP servers, no shell, file or
+   * web tools. Used to draft an automation from a chat message.
+   */
+  complete(request: CompleteRequest): Promise<CompleteResult>;
 }
+
+export interface CompleteRequest {
+  /** Fixed instructions; never holds user data. */
+  readonly system: string;
+  readonly prompt: string;
+  readonly model: string;
+  readonly timeoutMs: number;
+  readonly signal: AbortSignal;
+}
+
+export type CompleteResult =
+  | { readonly ok: true; readonly text: string; readonly usage?: RunUsage }
+  | {
+      readonly ok: false;
+      readonly error: string;
+      readonly reason: "timeout" | "cancelled" | "exit" | "auth" | "budget" | "error";
+    };
 
 export type ProviderStatus =
   | {
