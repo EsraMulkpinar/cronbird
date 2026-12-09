@@ -177,7 +177,7 @@ function initialForm(
   locale: string,
   draft?: AutomationInput,
 ): Form {
-  const a = data.view?.automation ?? draft;
+  const a = draft ?? data.view?.automation;
   if (a) {
     const { every, ...parts } = detectPreset(a.schedule.cron);
     return {

@@ -7,9 +7,9 @@
 import type { ActionLogEntry } from "@cronbird/core/types";
 import type {
   Action,
+  AssistantResult,
   AutomationInput,
   AutomationView,
-  ChatDraftResult,
   ChatMessage,
   CronbirdApi,
   InboxEntryView,
@@ -773,6 +773,70 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     return out;
   };
 
+  /**
+   * A stand-in for the AI behind the assistant: a few phrases map to an
+   * answer, a change or a command on the sample data; anything else drafts a
+   * new automation like describe-it did.
+   */
+  const mockAssistant = (messages: readonly ChatMessage[]): AssistantResult => {
+    const last = (messages.at(-1)?.text ?? "").toLowerCase();
+    const target =
+      automations.find(
+        (a) => a.automation && last.includes(a.automation.name.toLowerCase().split(" ")[1] ?? "-"),
+      ) ?? automations[0];
+    const automation = target?.automation;
+    if (/waiting|today|bugün|bekliyor|what happened|ne oldu/.test(last)) {
+      const first = items[0];
+      const tr = /bugün|bekliyor|ne oldu/.test(last);
+      return {
+        kind: "answer",
+        text: tr
+          ? `${items.length} öğe seni bekliyor. En önemlisi: ${first?.title ?? "-"}.`
+          : `${items.length} items are waiting for you. First: ${first?.title ?? "-"}.`,
+        links: [
+          ...(first ? [{ kind: "inbox" as const, id: first.id, label: first.title }] : []),
+          ...(automation
+            ? [{ kind: "automation" as const, id: automation.id, label: automation.name }]
+            : []),
+        ],
+      };
+    }
+    if (automation && /only|sadece|change|değiştir|instead/.test(last)) {
+      const { id, ...before } = automation;
+      const hour = /(\d{1,2})/.exec(last)?.[1] ?? "10";
+      const monday = /monday|pazartesi/.test(last);
+      const after = {
+        ...before,
+        schedule: {
+          ...before.schedule,
+          cron: `0 ${Number(hour) % 24} * * ${monday ? "1" : "*"}`,
+        },
+      };
+      return {
+        kind: "update",
+        automationId: id,
+        before,
+        after,
+        summary: monday ? "Only on Mondays." : "A new time.",
+        dropped: [],
+      };
+    }
+    const commands = [
+      ["delete", /delete|sil\b|kaldır/],
+      ["pause", /pause|duraklat|durdur/],
+      ["resume", /resume|devam/],
+      ["testRun", /test/],
+      ["runNow", /run now|şimdi çalıştır/],
+    ] as const;
+    for (const [kind, pattern] of commands) {
+      if (automation && pattern.test(last)) {
+        return { kind, automationId: automation.id, name: automation.name, summary: "" };
+      }
+    }
+    const draft = mockDraft(messages, settings.defaultTimeZone, settings.defaultProvider);
+    return draft.kind === "draft" ? { ...draft, kind: "create" } : draft;
+  };
+
   const api: MockApi = {
     outcomes: new Map(),
     opened: [],
@@ -958,15 +1022,29 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         return wait({ ok: true, next: nextRuns(cron, 3) });
       },
       openFolder: () => wait(undefined),
-      async draftFromChat(messages) {
+    },
+
+    assistant: {
+      async ask(messages) {
         const gen = ++draftSeq;
-        const result = mockDraft(messages, settings.defaultTimeZone, settings.defaultProvider);
+        const result = mockAssistant(messages);
         await wait(undefined, latency * 6);
         return gen === draftSeq ? result : { kind: "cancelled" };
       },
-      async cancelDraft() {
+      async cancel() {
         draftSeq++;
         await wait(undefined);
+      },
+      async pickReadTools(integrationId) {
+        const view = integrationView(integrationId);
+        // Like the main process: read-only, not destructive, not "asks first".
+        const candidates = view.integration.tools.filter(
+          (t) => onClass(t) === "read" && !(t.class === "write" && t.reviewedHash === t.hash),
+        );
+        const tools = candidates
+          .slice(0, candidates.length <= 3 ? 3 : 2)
+          .map((t) => ({ name: t.name, description: t.description }));
+        return wait({ kind: "tools" as const, tools }, latency * 3);
       },
     },
 
@@ -1124,6 +1202,21 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         emit("integrations", "automations");
         await wait(undefined);
       },
+      async enableReadTools(id, names) {
+        const view = integrationView(id);
+        const on: string[] = [];
+        view.integration = {
+          ...view.integration,
+          tools: view.integration.tools.map((t) => {
+            const asksFirst = t.class === "write" && t.reviewedHash === t.hash;
+            if (!names.includes(t.name) || onClass(t) !== "read" || asksFirst) return t;
+            on.push(t.name);
+            return { ...t, class: "read" as const, reviewedHash: t.hash };
+          }),
+        };
+        emit("integrations", "automations");
+        return wait(on);
+      },
       async setAllToolsOn(id, on) {
         const view = integrationView(id);
         view.integration = {
@@ -1265,7 +1358,9 @@ function mockDraft(
   messages: readonly ChatMessage[],
   timeZone: string,
   provider: Settings["defaultProvider"],
-): ChatDraftResult {
+):
+  | { readonly kind: "question"; readonly text: string }
+  | (Omit<Extract<AssistantResult, { kind: "create" }>, "kind"> & { readonly kind: "draft" }) {
   const text = messages
     .filter((m) => m.role === "user")
     .map((m) => m.text)

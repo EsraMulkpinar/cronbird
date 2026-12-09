@@ -2895,3 +2895,171 @@ textarea.input.chat-input {
   padding: 0;
   justify-content: center;
 }
+
+/* ---------- assistant ---------- */
+
+.chat.is-page {
+  margin: 4px 0 0;
+  gap: 12px;
+}
+
+.chat.is-page .chat-log {
+  max-height: none;
+  overflow: visible;
+}
+
+.chat-provider {
+  margin: -2px 0 0;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.chat-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+}
+
+.chat-example {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chat-example:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--accent-text);
+}
+
+.chat-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  white-space: normal;
+}
+
+.chat-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.chat-link > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-link:hover {
+  background: var(--hover);
+}
+
+.chat-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.chat-diff-label {
+  color: var(--muted);
+}
+
+.chat-diff strong {
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+.chat-done {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-text);
+}
+
+.chat-card.is-danger {
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--border));
+}
+
+.chat-missing-row.is-busy {
+  color: var(--muted);
+}
+
+.chat-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.chat-tools ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding-left: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.chat-connect {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+.first-run-links {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  -webkit-app-region: no-drag;
+}
+
+.first-run-body {
+  padding-top: 15vh;
+}
+
+.onboarding-body > .first-run-title,
+.first-run-body h2 {
+  margin: 0 0 16px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.first-run-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.first-run-choice .inline-form {
+  margin-top: 16px;
+}
+
+.first-run-try .run-detail,
+.first-run-try > div:not(.first-run-buttons) {
+  margin-bottom: 16px;
+}

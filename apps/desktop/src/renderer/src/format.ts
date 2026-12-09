@@ -1,4 +1,4 @@
-import type { ProviderKind } from "../../shared/api.js";
+import type { AutomationInput, ProviderKind } from "../../shared/api.js";
 import type { Locale, Translator } from "./i18n.js";
 
 const UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
@@ -406,4 +406,93 @@ export function errorFix(error: string): ErrorFix {
     return { kind: "integrations" };
   if (/no read tools|Choose at least one read tool/i.test(error)) return { kind: "edit" };
   return { kind: "retry" };
+}
+
+export interface DiffRow {
+  readonly label: string;
+  readonly from: string;
+  readonly to: string;
+}
+
+/** The time and the days of a simple schedule, or null when it is not simple. */
+function timeAndDays(cron: string, t: Translator): { time: string; days: string } | null {
+  const parts = detectPreset(cron);
+  const lower = (v: string) => (t.locale === "tr" ? v.toLocaleLowerCase("tr") : v);
+  switch (parts.preset) {
+    case "daily":
+      return { time: parts.time, days: lower(t("schedule.days.all")) };
+    case "weekdays":
+      return { time: parts.time, days: lower(t("schedule.days.weekdays")) };
+    case "days":
+      return {
+        time: parts.time,
+        days: lower(
+          [1, 2, 3, 4, 5, 6, 0]
+            .filter((d) => parts.weekdays.includes(d))
+            .map((d) => weekdayName(d, t.locale, "long"))
+            .join(", "),
+        ),
+      };
+    default:
+      return null;
+  }
+}
+
+/**
+ * A change to an automation in plain words, one row per thing that changes:
+ * "Time: 09:00 → 10:00", "Days: every day → Monday".
+ */
+export function automationDiff(
+  before: AutomationInput,
+  after: AutomationInput,
+  t: Translator,
+): DiffRow[] {
+  const rows: DiffRow[] = [];
+  const add = (label: string, from: string, to: string) => {
+    if (from !== to) rows.push({ label, from, to });
+  };
+  add(t("diff.name"), before.name, after.name);
+  if (before.schedule.cron !== after.schedule.cron) {
+    const a = timeAndDays(before.schedule.cron, t);
+    const b = timeAndDays(after.schedule.cron, t);
+    if (a && b) {
+      add(t("diff.time"), a.time, b.time);
+      add(t("diff.days"), a.days, b.days);
+    } else {
+      add(
+        t("diff.schedule"),
+        scheduleInWords(before.schedule.cron, t),
+        scheduleInWords(after.schedule.cron, t),
+      );
+    }
+  }
+  add(t("diff.timeZone"), before.schedule.timeZone, after.schedule.timeZone);
+  const tools = (a: AutomationInput) => a.readTools.map((r) => r.tool).join(", ") || "–";
+  add(t("diff.readTools"), tools(before), tools(after));
+  const short = (v: string) => {
+    const flat = v.replace(/\s+/g, " ").trim();
+    return flat.length > 80 ? `${flat.slice(0, 77)}…` : flat;
+  };
+  if (before.prompt.trim() !== after.prompt.trim())
+    rows.push({
+      label: t("diff.instructions"),
+      from: short(before.prompt),
+      to: short(after.prompt),
+    });
+  add(
+    t("diff.state"),
+    before.enabled ? t("diff.on") : t("diff.off"),
+    after.enabled ? t("diff.on") : t("diff.off"),
+  );
+  return rows;
+}
+
+/** "GitHub'a", "Sentry'ye", "Vercel'e": a name with the Turkish dative ending. */
+export function trDative(name: string): string {
+  const lower = name.toLocaleLowerCase("tr");
+  const vowels = [...lower].filter((c) => "aeıioöuü".includes(c));
+  const endsVowel = /[aeıioöuüy]$/.test(lower);
+  const lastVowel = endsVowel && lower.endsWith("y") ? "i" : (vowels.at(-1) ?? "e");
+  const front = "eiöü".includes(lastVowel);
+  return `${name}'${endsVowel ? "y" : ""}${front ? "e" : "a"}`;
 }

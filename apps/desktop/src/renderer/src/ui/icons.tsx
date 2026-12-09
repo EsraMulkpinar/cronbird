@@ -71,6 +71,7 @@ const PATHS = {
   ),
   handoff: <path d="M7 7h10v10M7 17 17 7" />,
   undo: <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
+  chat: <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />,
 } as const;
 
 export type IconName = keyof typeof PATHS;

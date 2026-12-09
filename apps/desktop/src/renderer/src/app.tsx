@@ -6,8 +6,10 @@ import { pickLocale, translator } from "./i18n.js";
 import { LocaleProvider, useT } from "./locale.js";
 import { NavProvider, type Route, type Tab, useNav } from "./nav.js";
 import { ApprovalScreen, ItemScreen } from "./screens/approval.js";
+import { AssistantScreen } from "./screens/assistant.js";
 import { AutomationsScreen, TemplatesScreen } from "./screens/automations.js";
 import { EditorScreen } from "./screens/editor.js";
+import { FirstRun } from "./screens/first-run.js";
 import { HandoffScreen } from "./screens/handoff.js";
 import { InboxScreen } from "./screens/inbox.js";
 import {
@@ -49,7 +51,12 @@ function Shell() {
   const settings = useQuery(["settings"], () => api().settings.get());
   // null: follow the setting; true/false: opened or closed during this session.
   const [onboarding, setOnboarding] = useState<boolean | null>(null);
-  const openOnboarding = useCallback(() => setOnboarding(true), []);
+  // The old step-by-step setup, one link away from the chat.
+  const [stepByStep, setStepByStep] = useState(false);
+  const openOnboarding = useCallback(() => {
+    setStepByStep(false);
+    setOnboarding(true);
+  }, []);
   const show = onboarding ?? (settings.data ? !settings.data.onboardingDone : false);
   const theme = settings.data?.theme ?? "system";
 
@@ -62,8 +69,10 @@ function Shell() {
       <NavProvider onOpenOnboarding={openOnboarding}>
         {!settings.data && !settings.error ? (
           <Loading />
-        ) : show ? (
+        ) : show && stepByStep ? (
           <Onboarding onClose={() => setOnboarding(false)} />
+        ) : show ? (
+          <FirstRun onClose={() => setOnboarding(false)} onStepByStep={() => setStepByStep(true)} />
         ) : (
           <Main />
         )}
@@ -73,6 +82,7 @@ function Shell() {
 }
 
 const TABS: readonly { id: Tab; icon: IconName }[] = [
+  { id: "assistant", icon: "chat" },
   { id: "inbox", icon: "inbox" },
   { id: "automations", icon: "clock" },
   { id: "runs", icon: "activity" },
@@ -182,6 +192,8 @@ function Main() {
 
 function TabView({ tab }: { readonly tab: Tab }) {
   switch (tab) {
+    case "assistant":
+      return <AssistantScreen />;
     case "inbox":
       return <InboxScreen />;
     case "automations":

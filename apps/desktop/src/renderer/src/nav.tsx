@@ -1,7 +1,7 @@
 import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from "react";
 import type { AutomationInput, TemplateView } from "../../shared/api.js";
 
-export type Tab = "inbox" | "automations" | "runs" | "integrations" | "settings";
+export type Tab = "assistant" | "inbox" | "automations" | "runs" | "integrations" | "settings";
 
 /** Sub-screens, stacked on top of a tab. */
 export type Route =
