@@ -38,8 +38,43 @@ GitHub release notes.
 - Hand-off of an inbox item to a coding agent (T3 Code, Claude Code, or copy).
 - Launch at login on macOS, Windows and Linux; the tray menu and notifications
   follow the language setting.
+- A tool catalog: pick Linear, Notion, Sentry, Atlassian, Stripe, Vercel,
+  Cloudflare, Intercom, Square, Zapier, Webflow or monday.com and sign in in the
+  browser, with no app registration or token to paste (OAuth with Dynamic Client
+  Registration, see ADR 9). Any other MCP server can still be added by hand.
+- GitHub sign-in with a one-time device code, or through your existing `gh` login
+  (ADR 10).
+- An on/off switch per tool, plus "Turn all on" and "Turn all off". A tool turned
+  on can only read when its server marks it read-only; otherwise it asks first.
+  MCP tool annotations are recorded and are part of the tool's fingerprint, so a
+  change turns the tool off again (ADR 11).
+- Schedule presets ("Weekdays", "A few times a day", days of the week, hour windows
+  past midnight), with cron under Advanced.
+- "Sign in again" in the inbox for an integration in use whose sign-in expired.
+- Templates say which ones are ready to use and list them first.
+- A failed run shows its fix on a button; saving an automation offers "Try it now".
+
+### Changed
+
+- Simpler screens and plain wording throughout: onboarding, empty states, tool
+  permissions ("Read", "Asks first", "Off") and the automation editor, with rarely
+  needed fields under More options or Advanced.
+- The inbox counts every row, labels old drafts, and marks rows that need a look.
+- Proposals from a test run are marked as never sent.
+- Only an AI that is set up can be chosen as the default.
+
+### Fixed
+
+- An approval shows and focuses the field it refuses, in plain words, and keeps
+  the original value's type.
+- An unknown outcome you checked can be marked "I checked it" and rests.
+- Leaving an edited form, integration or hand-off asks first.
 
 ### Security
+
+- Secret headers are sent only to the server's own origin, also across redirects.
+- No GitHub token is stored for an integration removed while its sign-in was in
+  progress.
 
 - Electron fuses: no run-as-node, no `NODE_OPTIONS` or inspect flags, asar
   integrity checked.
