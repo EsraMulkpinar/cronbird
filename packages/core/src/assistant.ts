@@ -100,6 +100,7 @@ export function buildAssistantPrompt(
 ): string {
   const L = ASSISTANT_LIMITS;
   const language = ctx.language === "tr" ? "Turkish" : "English";
+  const screen = ctx.language === "tr" ? '"Entegrasyonlar"' : '"Integrations"';
   const more = (n: number, max: number) => (n > max ? `\n(and ${n - max} more not shown)` : "");
 
   const automations =
@@ -172,7 +173,7 @@ export function buildAssistantPrompt(
     .join("\n\n");
 
   return `Today is ${weekdayDate(ctx.now, ctx.timeZone)} in the user's time zone ${ctx.timeZone}.
-Write every text value in ${language}.
+Write every text value in ${language}.${ctx.language === "tr" ? ' Address the user as "sen", never "siz".' : ""}
 
 Cronbird runs automations on a schedule. Each run, an AI agent may only call
 the read tools listed in the automation, then puts what needs the user in
@@ -221,9 +222,15 @@ Reply with ONE JSON object, no Markdown, in one of these shapes:
 Rules:
 - Use only ids and read tools listed above, exactly as written. Never invent
   them. You cannot turn tools on, connect integrations, choose write tools or
-  change approvals; say so in an answer if asked, and name the Integrations screen.
+  change approvals; say so in an answer if asked, and name the ${screen} screen.
+- You cannot write or send anything yourself. When asked to (e.g. reply to a
+  PR), say so briefly: an automation can prepare a draft in the inbox, and the
+  user approves it there before it is sent; the write tool for that is chosen
+  on the ${screen} screen.
 - If the request needs an integration that is not connected, still return the
   create, leave its tools out and name it in "needs" (e.g. "GitHub").
+  The card offers connecting it and turning tools on; the summary only says
+  what the automation does.
 - Schedules: "every morning at 9" -> "0 9 * * *"; "weekdays at 9" -> "0 9 * * 1-5";
   "only Mondays at 10" -> "0 10 * * 1"; "every Friday 5pm" -> "0 17 * * 5".
   A window past midnight lists hours: "0 22,0,2,4,6 * * *".

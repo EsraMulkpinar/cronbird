@@ -160,6 +160,12 @@ describe("buildAssistantPrompt", () => {
   it("asks for Turkish in Turkish", () => {
     const prompt = buildAssistantPrompt([{ role: "user", text: "x" }], context({ language: "tr" }));
     expect(prompt).toContain("Write every text value in Turkish.");
+    expect(prompt).toContain('Address the user as "sen"');
+    expect(prompt).toContain('name the "Entegrasyonlar" screen');
+    const en = buildAssistantPrompt([{ role: "user", text: "x" }], context());
+    expect(en).not.toContain('"sen"');
+    expect(en).toContain('name the "Integrations" screen');
+    expect(en).toContain("approves it there before it is sent");
   });
 });
 
