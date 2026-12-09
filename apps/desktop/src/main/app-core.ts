@@ -3,9 +3,14 @@ import {
   type Action,
   type ActionState,
   type Automation,
+  buildDraftPrompt,
+  type ChatMessage,
   checkAutomationTools,
   classifyTool,
   type DiscoveredTool,
+  DRAFT_SYSTEM_PROMPT,
+  type DraftContext,
+  draftIntegrations,
   effectiveClass,
   hostAllowed,
   type Integration,
@@ -15,6 +20,7 @@ import {
   isValidHostPattern,
   PROVIDER_KINDS,
   type ProviderKind,
+  parseDraftReply,
   type Runner,
   reconcileTools,
   switchTool,
@@ -30,6 +36,7 @@ import type {
   AppInfo,
   AutomationInput,
   AutomationView,
+  ChatDraftResult,
   ConnectionState,
   CronbirdApi,
   InboxEntryView,
@@ -43,6 +50,7 @@ import type {
   Topic,
   UpdateState,
 } from "../shared/api.js";
+import { type Locale, translator } from "../shared/i18n.js";
 import type { AutomationRepo } from "./automation-repo.js";
 import type { GhCli } from "./gh-cli.js";
 import { type FetchLike, pollForToken, requestDeviceCode } from "./github-device.js";
@@ -87,6 +95,8 @@ export interface AppCoreDeps {
   runnerFor(kind: ProviderKind): Runner;
   /** Templates in the UI language (from the language setting). */
   templates(language: Settings["language"]): readonly TemplateView[];
+  /** The UI locale for a language setting ("system" follows the OS). Default: English for "system". */
+  locale?(language: Settings["language"]): Locale;
   handoff: Handoff;
   chooseFolder(): Promise<string | null>;
   updater: UpdaterLike;
@@ -122,6 +132,8 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
   /** Sign-ins waiting for the user, by integration id. */
   readonly #signIns = new Map<string, AbortController>();
   readonly #devicePolls = new Map<string, Promise<void>>();
+  /** The chat draft being written, if any. */
+  #draft: AbortController | null = null;
 
   constructor(deps: AppCoreDeps) {
     this.#d = deps;
@@ -381,7 +393,73 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       };
     },
     openFolder: async () => this.#d.openPath(this.#d.repo.dir),
+    draftFromChat: async (messages) => this.#draftFromChat(messages),
+    cancelDraft: async () => {
+      this.#draft?.abort();
+    },
   };
+
+  #locale(): Locale {
+    const language = this.settingsValue().language;
+    return this.#d.locale?.(language) ?? (language === "tr" ? "tr" : "en");
+  }
+
+  /**
+   * "Describe it": one text-only answer from the default provider (no tools,
+   * no MCP), parsed as untrusted data. One retry with the parse error, then a
+   * plain "say it differently". Nothing is saved here.
+   */
+  async #draftFromChat(input: unknown): Promise<ChatDraftResult> {
+    const messages = checkMessages(input);
+    if ("error" in messages) throw new Error(messages.error);
+    const settings = this.settingsValue();
+    const runner = this.#d.runnerFor(settings.defaultProvider);
+    const status = await runner.detect().catch(() => null);
+    if (status?.state !== "ready") return { kind: "no-provider" };
+
+    this.#draft?.abort();
+    const controller = new AbortController();
+    this.#draft = controller;
+    const locale = this.#locale();
+    const ctx: DraftContext = {
+      now: this.#now(),
+      timeZone: settings.defaultTimeZone,
+      language: locale,
+      provider: settings.defaultProvider,
+      integrations: draftIntegrations(this.#d.store.listIntegrations()),
+      templates: this.#d.templates(settings.language).map((t) => ({
+        id: t.id,
+        name: t.name,
+        description: t.description,
+        cron: t.schedule.cron,
+        prompt: t.prompt,
+        readTools: t.suggestedReadTools,
+      })),
+    };
+    try {
+      let previousError: string | undefined;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const answer = await runner.complete({
+          system: DRAFT_SYSTEM_PROMPT,
+          prompt: buildDraftPrompt(messages.messages, ctx, previousError),
+          model: "",
+          timeoutMs: DRAFT_TIMEOUT_MS,
+          signal: controller.signal,
+        });
+        if (!answer.ok) {
+          return answer.reason === "cancelled"
+            ? { kind: "cancelled" }
+            : { kind: "error", error: answer.error };
+        }
+        const parsed = parseDraftReply(answer.text, ctx);
+        if (parsed.ok) return parsed.reply;
+        previousError = parsed.error;
+      }
+      return { kind: "question", text: translator(locale)("chat.unclear") };
+    } finally {
+      if (this.#draft === controller) this.#draft = null;
+    }
+  }
 
   async #start(id: string, trigger: "manual" | "dry-run") {
     const file = this.#d.repo.get(str(id, 100));
@@ -881,6 +959,27 @@ function sanitizeSettings(patch: unknown): Partial<Settings> {
     out.defaultTimeZone = tz;
   }
   return out;
+}
+
+const DRAFT_TIMEOUT_MS = 120_000;
+const MAX_CHAT_MESSAGES = 40;
+
+/** A conversation from the window: short user turns, the last one the user's. */
+function checkMessages(input: unknown): { messages: ChatMessage[] } | { error: string } {
+  if (!Array.isArray(input) || input.length === 0 || input.length > MAX_CHAT_MESSAGES)
+    return { error: "Invalid conversation." };
+  const messages: ChatMessage[] = [];
+  for (const m of input) {
+    const role = (m as { role?: unknown })?.role;
+    const text = (m as { text?: unknown })?.text;
+    if ((role !== "user" && role !== "assistant") || typeof text !== "string" || !text.trim())
+      return { error: "Invalid conversation." };
+    if (text.length > (role === "user" ? 4000 : 25_000))
+      return { error: "That message is too long." };
+    messages.push({ role, text });
+  }
+  if (messages.at(-1)?.role !== "user") return { error: "Invalid conversation." };
+  return { messages };
 }
 
 function toAutomation(input: AutomationInput): Omit<Automation, "id"> | { errors: string[] } {

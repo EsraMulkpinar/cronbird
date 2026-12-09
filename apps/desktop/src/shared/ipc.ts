@@ -28,6 +28,8 @@ export const METHODS = {
     "cancelRun",
     "previewSchedule",
     "openFolder",
+    "draftFromChat",
+    "cancelDraft",
   ],
   runs: ["list", "get"],
   integrations: [

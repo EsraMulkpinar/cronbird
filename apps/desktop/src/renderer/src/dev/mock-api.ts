@@ -9,6 +9,8 @@ import type {
   Action,
   AutomationInput,
   AutomationView,
+  ChatDraftResult,
+  ChatMessage,
   CronbirdApi,
   InboxEntryView,
   InboxItem,
@@ -112,6 +114,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     else queueMicrotask(fn);
   };
   let seq = 100;
+  /** Bumped by cancelDraft; a draft that sees a newer value was cancelled. */
+  let draftSeq = 0;
   const nextId = (prefix: string) => `${prefix}-${++seq}`;
 
   let settings: Settings = {
@@ -954,6 +958,16 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         return wait({ ok: true, next: nextRuns(cron, 3) });
       },
       openFolder: () => wait(undefined),
+      async draftFromChat(messages) {
+        const gen = ++draftSeq;
+        const result = mockDraft(messages, settings.defaultTimeZone, settings.defaultProvider);
+        await wait(undefined, latency * 6);
+        return gen === draftSeq ? result : { kind: "cancelled" };
+      },
+      async cancelDraft() {
+        draftSeq++;
+        await wait(undefined);
+      },
     },
 
     runs: {
@@ -1241,4 +1255,76 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 
   refreshLastRuns();
   return api;
+}
+
+/**
+ * A stand-in for the AI in "describe it": a time and a known topic make a
+ * draft, otherwise it asks when. Only uses the sample read tools that are on.
+ */
+function mockDraft(
+  messages: readonly ChatMessage[],
+  timeZone: string,
+  provider: Settings["defaultProvider"],
+): ChatDraftResult {
+  const text = messages
+    .filter((m) => m.role === "user")
+    .map((m) => m.text)
+    .join(" ")
+    .toLowerCase();
+  const tr = /[çğıöşü]|her |sabah|bak/.test(text);
+  const hours = [...text.matchAll(/\b(\d{1,2})(?::(\d{2}))?\s*(pm|am|'?d[ae])?/g)];
+  const last = hours.at(-1);
+  if (!last) {
+    return {
+      kind: "question",
+      text: tr
+        ? "Ne zaman çalışsın? Örn: her sabah 9'da."
+        : "When should it run? E.g. every morning at 9.",
+    };
+  }
+  let hour = Number(last[1]) % 24;
+  if (last[3] === "pm" && hour < 12) hour += 12;
+  const minute = Number(last[2] ?? 0);
+  const dow = /friday|cuma/.test(text) ? "5" : /weekday|hafta içi/.test(text) ? "1-5" : "*";
+  const linear = /linear/.test(text);
+  const chat = /mention|chat|bahset/.test(text);
+  const readTools = linear
+    ? []
+    : chat
+      ? [{ integrationId: "chat", tool: "search_mentions" }]
+      : [
+          { integrationId: "github", tool: "search_pull_requests" },
+          { integrationId: "github", tool: "list_review_comments" },
+        ];
+  const summary = linear
+    ? tr
+      ? "Yanıtlanmamış Linear bahsetmelerini özetler"
+      : "Summarizes unanswered Linear mentions"
+    : chat
+      ? tr
+        ? "Yanıtlanmamış bahsetmeleri kontrol eder"
+        : "Checks unanswered mentions"
+      : tr
+        ? "Açık PR'larıma gelen yeni yorumları kontrol eder"
+        : "Checks new comments on my open pull requests";
+  const draft: AutomationInput = {
+    name: linear ? "Linear mentions" : chat ? "Unanswered mentions" : "New PR comments",
+    description: summary,
+    enabled: readTools.length > 0,
+    provider,
+    model: "",
+    schedule: { cron: `${minute} ${hour} * * ${dow}`, timeZone, catchUpMinutes: 120 },
+    readTools,
+    actionTools: [],
+    limits: { timeoutSeconds: 600, maxBudgetUsd: 1, maxItems: 50, maxToolCalls: 60 },
+    language: tr ? "tr" : "en",
+    prompt: `${summary}.`,
+  };
+  return {
+    kind: "draft",
+    draft,
+    summary,
+    missing: linear ? [{ kind: "not-connected", name: "Linear" }] : [],
+    dropped: [],
+  };
 }

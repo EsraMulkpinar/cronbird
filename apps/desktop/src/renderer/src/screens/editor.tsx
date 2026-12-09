@@ -42,15 +42,19 @@ import {
 export function EditorScreen({
   id,
   template,
+  draft,
 }: {
   readonly id?: string | undefined;
   readonly template?: TemplateView | undefined;
+  /** An unsaved automation to start from (from "describe it"). */
+  readonly draft?: AutomationInput | undefined;
 }) {
   const nav = useNav();
   return (
     <AutomationEditor
       id={id}
       template={template}
+      draft={draft}
       // A new automation opens on its own page, where "Try it now" waits.
       onSaved={(saved) => (id ? nav.pop() : nav.replace({ screen: "runs", automationId: saved }))}
       onDeleted={nav.pop}
@@ -73,6 +77,7 @@ interface EditorData {
 export function AutomationEditor({
   id,
   template,
+  draft,
   onSaved,
   onDeleted,
   onBack,
@@ -80,6 +85,7 @@ export function AutomationEditor({
 }: {
   readonly id?: string | undefined;
   readonly template?: TemplateView | undefined;
+  readonly draft?: AutomationInput | undefined;
   readonly onSaved: (id: string) => void;
   readonly onDeleted?: () => void;
   readonly onBack?: () => void;
@@ -98,7 +104,7 @@ export function AutomationEditor({
       ]);
       return { settings, providers, integrations, view };
     },
-    id ?? template?.id ?? "",
+    id ?? template?.id ?? draft?.name ?? "",
   );
   const title = id ? t("editor.editTitle") : t("editor.newTitle");
   if (!q.data) {
@@ -116,6 +122,7 @@ export function AutomationEditor({
       data={q.data}
       id={id}
       template={template}
+      draft={draft}
       title={title}
       onSaved={onSaved}
       {...(onDeleted ? { onDeleted } : {})}
@@ -164,8 +171,13 @@ function usable(integrations: readonly IntegrationView[], cls: "read" | "write")
   return keys;
 }
 
-function initialForm(data: EditorData, template: TemplateView | undefined, locale: string): Form {
-  const a = data.view?.automation;
+function initialForm(
+  data: EditorData,
+  template: TemplateView | undefined,
+  locale: string,
+  draft?: AutomationInput,
+): Form {
+  const a = data.view?.automation ?? draft;
   if (a) {
     const { every, ...parts } = detectPreset(a.schedule.cron);
     return {
@@ -342,6 +354,7 @@ function EditorForm({
   data,
   id,
   template,
+  draft,
   title,
   onSaved,
   onDeleted,
@@ -351,6 +364,7 @@ function EditorForm({
   readonly data: EditorData;
   readonly id: string | undefined;
   readonly template: TemplateView | undefined;
+  readonly draft?: AutomationInput | undefined;
   readonly title: string;
   readonly onSaved: (id: string) => void;
   readonly onDeleted?: () => void;
@@ -361,7 +375,7 @@ function EditorForm({
   const nav = useNav();
   const ownFormId = useId();
   const formId = outerFormId ?? ownFormId;
-  const [form, setForm] = useState<Form>(() => initialForm(data, template, t.locale));
+  const [form, setForm] = useState<Form>(() => initialForm(data, template, t.locale, draft));
   const [errors, setErrors] = useState<FieldErrors>({});
   const save = useMutation();
   const remove = useMutation();

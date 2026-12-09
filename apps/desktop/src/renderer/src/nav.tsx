@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from "react";
-import type { TemplateView } from "../../shared/api.js";
+import type { AutomationInput, TemplateView } from "../../shared/api.js";
 
 export type Tab = "inbox" | "automations" | "runs" | "integrations" | "settings";
 
@@ -8,7 +8,13 @@ export type Route =
   | { readonly screen: "item"; readonly itemId: string }
   | { readonly screen: "approval"; readonly actionId: string }
   | { readonly screen: "handoff"; readonly itemId: string }
-  | { readonly screen: "editor"; readonly id?: string; readonly template?: TemplateView }
+  | {
+      readonly screen: "editor";
+      readonly id?: string;
+      readonly template?: TemplateView;
+      /** An unsaved draft from "describe it". */
+      readonly draft?: AutomationInput;
+    }
   | { readonly screen: "templates" }
   | { readonly screen: "runs"; readonly automationId: string }
   | { readonly screen: "run"; readonly runId: string }

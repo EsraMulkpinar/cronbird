@@ -11,6 +11,8 @@ import type {
   Action,
   ActionLogEntry,
   Automation,
+  ChatMessage,
+  DraftMissing,
   InboxItem,
   Integration,
   ProviderKind,
@@ -25,7 +27,17 @@ import type {
   UndoEntry,
 } from "@cronbird/core/types";
 
-export type { Action, Automation, InboxItem, Integration, ProviderKind, ToolClass, UndoEntry };
+export type {
+  Action,
+  Automation,
+  ChatMessage,
+  DraftMissing,
+  InboxItem,
+  Integration,
+  ProviderKind,
+  ToolClass,
+  UndoEntry,
+};
 
 export type Topic =
   | "inbox"
@@ -107,6 +119,24 @@ export interface AutomationInput {
   readonly language: string;
   readonly prompt: string;
 }
+
+/** The answer to "describe it": a question, a draft to confirm, or why there is none. */
+export type ChatDraftResult =
+  | { readonly kind: "question"; readonly text: string }
+  | {
+      readonly kind: "draft";
+      /** Not saved; the user saves it with automations.save. */
+      readonly draft: AutomationInput;
+      /** One sentence: what it does. */
+      readonly summary: string;
+      readonly missing: readonly DraftMissing[];
+      /** Tools the model named that are not On read tools; left out. */
+      readonly dropped: readonly string[];
+    }
+  /** The default AI provider is not set up. */
+  | { readonly kind: "no-provider" }
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "error"; readonly error: string };
 
 export type SaveResult =
   | { readonly ok: true; readonly id: string }
@@ -290,6 +320,13 @@ export interface CronbirdApi {
     cancelRun(runId: string): Promise<void>;
     previewSchedule(cron: string, timeZone: string): Promise<SchedulePreview>;
     openFolder(): Promise<void>;
+    /**
+     * Drafts an automation from a conversation with the default AI provider,
+     * called with no tools at all. Saves nothing. The last message is the user's.
+     */
+    draftFromChat(messages: readonly ChatMessage[]): Promise<ChatDraftResult>;
+    /** Stops the draft being written, if any. */
+    cancelDraft(): Promise<void>;
   };
 
   runs: {

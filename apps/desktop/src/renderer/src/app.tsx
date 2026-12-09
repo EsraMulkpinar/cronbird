@@ -204,7 +204,7 @@ function RouteView({ route }: { readonly route: Route }) {
     case "handoff":
       return <HandoffScreen itemId={route.itemId} />;
     case "editor":
-      return <EditorScreen id={route.id} template={route.template} />;
+      return <EditorScreen id={route.id} template={route.template} draft={route.draft} />;
     case "templates":
       return <TemplatesScreen />;
     case "runs":
