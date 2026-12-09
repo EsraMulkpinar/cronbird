@@ -28,9 +28,8 @@ export const METHODS = {
     "cancelRun",
     "previewSchedule",
     "openFolder",
-    "draftFromChat",
-    "cancelDraft",
   ],
+  assistant: ["ask", "cancel", "pickReadTools"],
   runs: ["list", "get"],
   integrations: [
     "list",
@@ -42,6 +41,7 @@ export const METHODS = {
     "classify",
     "setToolOn",
     "setAllToolsOn",
+    "enableReadTools",
     "githubOptions",
     "githubDeviceStart",
     "githubDeviceFinish",

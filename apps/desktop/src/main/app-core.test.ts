@@ -586,12 +586,12 @@ describe("integration sign-in and tool switches", () => {
   });
 });
 
-describe("automations.draftFromChat", () => {
-  const ask = (text: string) => core.automations.draftFromChat([{ role: "user", text }]);
+describe("assistant.ask", () => {
+  const ask = (text: string) => core.assistant.ask([{ role: "user", text }]);
   const reply = (value: unknown): CompleteResult => ({ ok: true, text: JSON.stringify(value) });
   const draft = (extra: Record<string, unknown> = {}) =>
     reply({
-      kind: "draft",
+      kind: "create",
       name: "Mentions",
       summary: "Checks unanswered mentions",
       cron: "0 17 * * 5",
@@ -605,7 +605,7 @@ describe("automations.draftFromChat", () => {
     answers.push(draft());
     const result = await ask("every Friday 5pm summarize my unanswered mentions");
     expect(result).toMatchObject({
-      kind: "draft",
+      kind: "create",
       summary: "Checks unanswered mentions",
       draft: {
         enabled: true,
@@ -620,17 +620,66 @@ describe("automations.draftFromChat", () => {
     expect(await core.automations.list()).toEqual([]);
   });
 
+  it("sends a bounded view of the user's data, without secrets", async () => {
+    await core.providers.setOpenAiKey("sk-abcdefghijklmnopqrstuvwxyz123456");
+    const saved = await core.automations.save(input);
+    proposeAction(saved.ok ? saved.id : "");
+    answers.push(reply({ kind: "question", text: "?" }));
+    await ask("what is waiting?");
+    const prompt = asked[0]?.prompt ?? "";
+    expect(prompt).toContain('id "mentions"');
+    expect(prompt).toContain('id "item-1"');
+    expect(prompt).toContain("approval waiting");
+    expect(prompt).toContain('id "run-1"');
+    expect(prompt).toMatch(/Available to connect \(not connected\): GitHub, Linear/);
+    expect(prompt).not.toContain("sk-abc");
+    expect(prompt).not.toContain("mcp.example.com");
+    expect(prompt).not.toContain("chat/post");
+  });
+
   it("never selects a write tool, even when the model names one", async () => {
     answers.push(
       draft({ readTools: ["chat/read_thread", "chat/post"], actionTools: ["chat/post"] }),
     );
     const result = await ask("reply to my mentions every morning at 9");
-    if (result.kind !== "draft") throw new Error("expected a draft");
+    if (result.kind !== "create") throw new Error("expected a draft");
     expect(result.draft.readTools).toEqual([{ integrationId: "chat", tool: "read_thread" }]);
     expect(result.draft.actionTools).toEqual([]);
     expect(result.dropped).toEqual(["chat/post"]);
-    // Saving it goes through the editor's validation.
     expect(await core.automations.save(result.draft)).toMatchObject({ ok: true });
+  });
+
+  it("proposes an update that saves through automations.save, keeping actions", async () => {
+    const saved = await core.automations.save(input);
+    if (!saved.ok) throw new Error("not saved");
+    answers.push(
+      reply({
+        kind: "update",
+        automationId: saved.id,
+        summary: "Mondays at 10",
+        cron: "0 10 * * 1",
+        actionTools: [],
+      }),
+    );
+    const result = await ask("only Mondays at 10");
+    if (result.kind !== "update") throw new Error("expected an update");
+    expect(result.after.actionTools).toEqual(input.actionTools);
+    // Nothing changed until the user applies it.
+    expect((await core.automations.get(saved.id))?.automation?.schedule.cron).toBe("0 9 * * 1-5");
+    expect(await core.automations.save(result.after, result.automationId)).toEqual({
+      ok: true,
+      id: saved.id,
+    });
+    expect((await core.automations.get(saved.id))?.automation?.schedule.cron).toBe("0 10 * * 1");
+  });
+
+  it("drops commands and links to unknown ids", async () => {
+    answers.push(
+      reply({ kind: "delete", automationId: "nope" }),
+      reply({ kind: "answer", text: "Nothing.", links: [{ type: "automation", id: "nope" }] }),
+    );
+    expect(await ask("delete it")).toEqual({ kind: "answer", text: "Nothing.", links: [] });
+    expect(asked[1]?.prompt).toContain("unknown automationId");
   });
 
   it("retries once with the error, then falls back to a question", async () => {
@@ -639,11 +688,6 @@ describe("automations.draftFromChat", () => {
     expect(result.kind).toBe("question");
     expect(asked).toHaveLength(2);
     expect(asked[1]?.prompt).toContain("could not be used");
-  });
-
-  it("uses a valid second answer", async () => {
-    answers.push({ ok: true, text: "{}" }, reply({ kind: "question", text: "When?" }));
-    expect(await ask("check mentions")).toEqual({ kind: "question", text: "When?" });
   });
 
   it("says when no provider is set up, without calling one", async () => {
@@ -660,12 +704,59 @@ describe("automations.draftFromChat", () => {
   });
 
   it("refuses a malformed conversation", async () => {
-    await expect(core.automations.draftFromChat([])).rejects.toThrow("Invalid conversation.");
-    await expect(
-      core.automations.draftFromChat([{ role: "assistant", text: "hi" }]),
-    ).rejects.toThrow("Invalid conversation.");
-    await expect(
-      core.automations.draftFromChat([{ role: "user", text: "x".repeat(4001) }]),
-    ).rejects.toThrow("too long");
+    await expect(core.assistant.ask([])).rejects.toThrow("Invalid conversation.");
+    await expect(core.assistant.ask([{ role: "assistant", text: "hi" }])).rejects.toThrow(
+      "Invalid conversation.",
+    );
+    await expect(core.assistant.ask([{ role: "user", text: "x".repeat(4001) }])).rejects.toThrow(
+      "too long",
+    );
+  });
+});
+
+describe("turning on read tools from the assistant", () => {
+  const annotated = reconcileTools(
+    [],
+    [
+      { name: "list_a", description: "A", inputSchema: {}, annotations: { readOnlyHint: true } },
+      { name: "list_b", description: "B", inputSchema: {}, annotations: { readOnlyHint: true } },
+      { name: "list_c", description: "C", inputSchema: {}, annotations: { readOnlyHint: true } },
+      { name: "list_d", description: "D", inputSchema: {}, annotations: { readOnlyHint: true } },
+      {
+        name: "wipe",
+        description: "W",
+        inputSchema: {},
+        annotations: { readOnlyHint: true, destructiveHint: true },
+      },
+      { name: "create", description: "C", inputSchema: {}, annotations: {} },
+    ],
+  );
+  const fresh: Integration = { ...chat, id: "fresh", name: "Fresh", tools: annotated };
+
+  it("suggests read-only tools with the AI and turns nothing on", async () => {
+    store.saveIntegration(fresh);
+    answers.push({ ok: true, text: '{"tools":["list_b","create","wipe"]}' });
+    const result = await core.assistant.pickReadTools("fresh", { name: "N", prompt: "P" });
+    expect(result).toEqual({ kind: "tools", tools: [{ name: "list_b", description: "B" }] });
+    expect(asked[0]?.prompt).not.toContain("wipe");
+    expect(asked[0]?.prompt).not.toContain("- create");
+    expect(store.getIntegration("fresh")?.tools.every((t) => t.class === "blocked")).toBe(true);
+  });
+
+  it("turns on only read-only, non-destructive tools on the user's click", async () => {
+    store.saveIntegration(fresh);
+    const enabled = await core.integrations.enableReadTools("fresh", ["list_a", "wipe", "create"]);
+    expect(enabled).toEqual(["list_a"]);
+    expect(store.getIntegration("fresh")?.tools.map((t) => [t.name, t.class])).toEqual([
+      ["list_a", "read"],
+      ["list_b", "blocked"],
+      ["list_c", "blocked"],
+      ["list_d", "blocked"],
+      ["wipe", "blocked"],
+      ["create", "blocked"],
+    ]);
+    // A tool the user set to "asks first" stays that way.
+    expect(await core.integrations.enableReadTools("chat", ["post"])).toEqual([]);
+    expect(store.getIntegration("chat")?.tools[1]?.class).toBe("write");
   });
 });

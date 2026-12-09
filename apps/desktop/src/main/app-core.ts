@@ -2,16 +2,19 @@ import { randomUUID } from "node:crypto";
 import {
   type Action,
   type ActionState,
+  ASSISTANT_SYSTEM_PROMPT,
+  type AssistantContext,
+  type AssistantInboxEntry,
   type Automation,
-  buildDraftPrompt,
+  buildAssistantPrompt,
+  buildToolPickPrompt,
   type ChatMessage,
   checkAutomationTools,
   classifyTool,
   type DiscoveredTool,
-  DRAFT_SYSTEM_PROMPT,
-  type DraftContext,
   draftIntegrations,
   effectiveClass,
+  enableReadTools,
   hostAllowed,
   type Integration,
   type IntegrationTransport,
@@ -20,10 +23,13 @@ import {
   isValidHostPattern,
   PROVIDER_KINDS,
   type ProviderKind,
-  parseDraftReply,
+  parseAssistantReply,
+  parseToolPick,
   type Runner,
+  readToolCandidates,
   reconcileTools,
   switchTool,
+  TOOL_PICK_SYSTEM_PROMPT,
   type ToolArgs,
   type ToolClass,
   toolRefKey,
@@ -34,9 +40,9 @@ import {
 import type { RunDetail, Store } from "@cronbird/store";
 import type {
   AppInfo,
+  AssistantResult,
   AutomationInput,
   AutomationView,
-  ChatDraftResult,
   ConnectionState,
   CronbirdApi,
   InboxEntryView,
@@ -50,6 +56,7 @@ import type {
   Topic,
   UpdateState,
 } from "../shared/api.js";
+import { CATALOG } from "../shared/catalog.js";
 import { type Locale, translator } from "../shared/i18n.js";
 import type { AutomationRepo } from "./automation-repo.js";
 import type { GhCli } from "./gh-cli.js";
@@ -132,8 +139,8 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
   /** Sign-ins waiting for the user, by integration id. */
   readonly #signIns = new Map<string, AbortController>();
   readonly #devicePolls = new Map<string, Promise<void>>();
-  /** The chat draft being written, if any. */
-  #draft: AbortController | null = null;
+  /** The assistant answer being written, if any. */
+  #asking: AbortController | null = null;
 
   constructor(deps: AppCoreDeps) {
     this.#d = deps;
@@ -393,10 +400,6 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       };
     },
     openFolder: async () => this.#d.openPath(this.#d.repo.dir),
-    draftFromChat: async (messages) => this.#draftFromChat(messages),
-    cancelDraft: async () => {
-      this.#draft?.abort();
-    },
   };
 
   #locale(): Locale {
@@ -404,29 +407,89 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
     return this.#d.locale?.(language) ?? (language === "tr" ? "tr" : "en");
   }
 
-  /**
-   * "Describe it": one text-only answer from the default provider (no tools,
-   * no MCP), parsed as untrusted data. One retry with the parse error, then a
-   * plain "say it differently". Nothing is saved here.
-   */
-  async #draftFromChat(input: unknown): Promise<ChatDraftResult> {
-    const messages = checkMessages(input);
-    if ("error" in messages) throw new Error(messages.error);
-    const settings = this.settingsValue();
-    const runner = this.#d.runnerFor(settings.defaultProvider);
-    const status = await runner.detect().catch(() => null);
-    if (status?.state !== "ready") return { kind: "no-provider" };
+  // Assistant ------------------------------------------------------------------
 
-    this.#draft?.abort();
+  readonly assistant: CronbirdApi["assistant"] = {
+    ask: async (messages) => this.#ask(messages),
+    cancel: async () => {
+      this.#asking?.abort();
+    },
+    pickReadTools: async (integrationId, automation) =>
+      this.#pickReadTools(integrationId, automation),
+  };
+
+  /** The default provider, if it is ready; null otherwise. */
+  async #readyRunner(): Promise<Runner | null> {
+    const runner = this.#d.runnerFor(this.settingsValue().defaultProvider);
+    const status = await runner.detect().catch(() => null);
+    return status?.state === "ready" ? runner : null;
+  }
+
+  #beginAsking(): AbortController {
+    this.#asking?.abort();
     const controller = new AbortController();
-    this.#draft = controller;
-    const locale = this.#locale();
-    const ctx: DraftContext = {
+    this.#asking = controller;
+    return controller;
+  }
+
+  /**
+   * What the assistant sees: bounded, and only what the user already sees in
+   * the app. No secrets, tokens, headers, URLs or tool schemas; only read
+   * tools that are On. It goes to the user's own AI provider.
+   */
+  #assistantContext(): AssistantContext {
+    const settings = this.settingsValue();
+    const integrations = this.#d.store.listIntegrations();
+    const names = this.#names();
+    const automations = this.#d.repo
+      .list()
+      .map((f) => f.automation)
+      .filter((a): a is Automation => a !== null && a !== undefined);
+    const connectedUrls = new Set(
+      integrations.map((i) => (i.transport.type === "http" ? i.transport.url : "")),
+    );
+    const notConnected = CATALOG.filter(
+      (e) => !connectedUrls.has(e.url) && !integrations.some((i) => i.id === e.id),
+    ).map((e) => e.name);
+    const entry = (e: ReturnType<Store["inbox"]>[number], state: string): AssistantInboxEntry => ({
+      id: e.item.id,
+      title: e.item.title,
+      automationId: e.item.automationId,
+      automationName: names.get(e.item.automationId) ?? e.item.automationId,
+      summary: [e.item.reason, e.item.body.slice(0, 200)].filter(Boolean).join(" "),
+      state,
+    });
+    const inbox = [
+      ...this.#d.store
+        .inbox()
+        .filter((e) => !e.seen)
+        .map((e) =>
+          entry(e, e.actions.some((a) => a.state === "proposed") ? "approval waiting" : "new"),
+        ),
+      ...this.#d.store
+        .actionsNeedingAttention()
+        .map((e) =>
+          entry(
+            e,
+            `action ${e.actions.find((a) => a.state !== "done" && a.state !== "dismissed")?.state ?? "needs a look"}`,
+          ),
+        ),
+    ];
+    const runs = this.#d.store.listRuns({ limit: 20 }).map((r) => ({
+      id: r.id,
+      automationId: r.automationId,
+      automationName: names.get(r.automationId) ?? r.automationId,
+      status: r.status,
+      trigger: r.trigger,
+      startedAt: r.startedAt,
+      ...(r.error ? { error: r.error } : {}),
+    }));
+    return {
       now: this.#now(),
       timeZone: settings.defaultTimeZone,
-      language: locale,
+      language: this.#locale(),
       provider: settings.defaultProvider,
-      integrations: draftIntegrations(this.#d.store.listIntegrations()),
+      integrations: draftIntegrations(integrations),
       templates: this.#d.templates(settings.language).map((t) => ({
         id: t.id,
         name: t.name,
@@ -435,13 +498,31 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
         prompt: t.prompt,
         readTools: t.suggestedReadTools,
       })),
+      automations,
+      notConnected,
+      inbox,
+      runs,
     };
+  }
+
+  /**
+   * One text-only answer from the default provider (no tools, no MCP), parsed
+   * as untrusted data. One retry with the parse error, then a plain "say it
+   * differently". Nothing is saved or changed here.
+   */
+  async #ask(input: unknown): Promise<AssistantResult> {
+    const messages = checkMessages(input);
+    if ("error" in messages) throw new Error(messages.error);
+    const runner = await this.#readyRunner();
+    if (!runner) return { kind: "no-provider" };
+    const controller = this.#beginAsking();
+    const ctx = this.#assistantContext();
     try {
       let previousError: string | undefined;
       for (let attempt = 0; attempt < 2; attempt++) {
         const answer = await runner.complete({
-          system: DRAFT_SYSTEM_PROMPT,
-          prompt: buildDraftPrompt(messages.messages, ctx, previousError),
+          system: ASSISTANT_SYSTEM_PROMPT,
+          prompt: buildAssistantPrompt(messages.messages, ctx, previousError),
           model: "",
           timeoutMs: DRAFT_TIMEOUT_MS,
           signal: controller.signal,
@@ -451,13 +532,52 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
             ? { kind: "cancelled" }
             : { kind: "error", error: answer.error };
         }
-        const parsed = parseDraftReply(answer.text, ctx);
+        const parsed = parseAssistantReply(answer.text, ctx);
         if (parsed.ok) return parsed.reply;
         previousError = parsed.error;
       }
-      return { kind: "question", text: translator(locale)("chat.unclear") };
+      return { kind: "question", text: translator(ctx.language)("chat.unclear") };
     } finally {
-      if (this.#draft === controller) this.#draft = null;
+      if (this.#asking === controller) this.#asking = null;
+    }
+  }
+
+  async #pickReadTools(id: unknown, automation: unknown) {
+    const integration = this.#requireIntegration(str(id, 100));
+    const a = automation as { name?: unknown; prompt?: unknown } | null;
+    const request = { name: str(a?.name ?? "", 200), prompt: str(a?.prompt ?? "", 4000) };
+    const candidates = readToolCandidates(integration.tools);
+    const described = (names: readonly string[]) =>
+      candidates
+        .filter((t) => names.includes(t.name))
+        .map((t) => ({ name: t.name, description: t.description.slice(0, 200) }));
+    if (candidates.length === 0) return { kind: "tools" as const, tools: [] };
+    // A small server: offer all of its read-only tools without asking the AI.
+    if (candidates.length <= 3)
+      return { kind: "tools" as const, tools: described(candidates.map((t) => t.name)) };
+    const runner = await this.#readyRunner();
+    if (!runner) return { kind: "no-provider" as const };
+    const controller = this.#beginAsking();
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const answer = await runner.complete({
+          system: TOOL_PICK_SYSTEM_PROMPT,
+          prompt: buildToolPickPrompt(request, integration.name, candidates),
+          model: "",
+          timeoutMs: DRAFT_TIMEOUT_MS,
+          signal: controller.signal,
+        });
+        if (!answer.ok) {
+          return answer.reason === "cancelled"
+            ? { kind: "cancelled" as const }
+            : { kind: "error" as const, error: answer.error };
+        }
+        const picked = parseToolPick(answer.text, candidates);
+        if (picked.ok) return { kind: "tools" as const, tools: described(picked.tools) };
+      }
+      return { kind: "tools" as const, tools: [] };
+    } finally {
+      if (this.#asking === controller) this.#asking = null;
     }
   }
 
@@ -725,6 +845,16 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
     },
     setAllToolsOn: async (id, on) => {
       this.#switchTools(str(id, 100), () => true, on);
+    },
+    enableReadTools: async (id, tools) => {
+      const integration = this.#requireIntegration(id);
+      if (!Array.isArray(tools) || tools.length > 50) throw new Error("Invalid tools.");
+      const names = tools.filter((t): t is string => typeof t === "string");
+      const result = enableReadTools(integration, names);
+      this.#d.store.saveIntegration(result.integration);
+      this.#d.changed("integrations");
+      this.#d.changed("automations");
+      return result.enabled;
     },
     classify: async (id, toolName, cls) => {
       if (!["read", "write", "blocked"].includes(cls)) throw new Error("Unknown class.");

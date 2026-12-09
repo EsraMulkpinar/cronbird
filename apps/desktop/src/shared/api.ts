@@ -10,6 +10,9 @@
 import type {
   Action,
   ActionLogEntry,
+  AssistantCommand,
+  AssistantLink,
+  AssistantReply,
   Automation,
   ChatMessage,
   DraftMissing,
@@ -29,6 +32,9 @@ import type {
 
 export type {
   Action,
+  AssistantCommand,
+  AssistantLink,
+  AssistantReply,
   Automation,
   ChatMessage,
   DraftMissing,
@@ -120,20 +126,20 @@ export interface AutomationInput {
   readonly prompt: string;
 }
 
-/** The answer to "describe it": a question, a draft to confirm, or why there is none. */
-export type ChatDraftResult =
-  | { readonly kind: "question"; readonly text: string }
-  | {
-      readonly kind: "draft";
-      /** Not saved; the user saves it with automations.save. */
-      readonly draft: AutomationInput;
-      /** One sentence: what it does. */
-      readonly summary: string;
-      readonly missing: readonly DraftMissing[];
-      /** Tools the model named that are not On read tools; left out. */
-      readonly dropped: readonly string[];
-    }
+/** The assistant's answer: a reply to confirm with a click, or why there is none. */
+export type AssistantResult =
+  | AssistantReply
   /** The default AI provider is not set up. */
+  | { readonly kind: "no-provider" }
+  | { readonly kind: "cancelled" }
+  | { readonly kind: "error"; readonly error: string };
+
+/** Read tools the assistant suggests turning on for a draft; nothing is turned on yet. */
+export type ToolPickResult =
+  | {
+      readonly kind: "tools";
+      readonly tools: readonly { readonly name: string; readonly description: string }[];
+    }
   | { readonly kind: "no-provider" }
   | { readonly kind: "cancelled" }
   | { readonly kind: "error"; readonly error: string };
@@ -320,13 +326,25 @@ export interface CronbirdApi {
     cancelRun(runId: string): Promise<void>;
     previewSchedule(cron: string, timeZone: string): Promise<SchedulePreview>;
     openFolder(): Promise<void>;
+  };
+
+  /**
+   * The assistant: a chat with the default AI provider, called with no tools at
+   * all. Its replies are proposals; nothing changes until the user clicks.
+   */
+  assistant: {
+    /** The last message is the user's. Saves and changes nothing. */
+    ask(messages: readonly ChatMessage[]): Promise<AssistantResult>;
+    /** Stops the answer being written, if any. */
+    cancel(): Promise<void>;
     /**
-     * Drafts an automation from a conversation with the default AI provider,
-     * called with no tools at all. Saves nothing. The last message is the user's.
+     * Suggests which of an integration's read-only tools an automation needs.
+     * Turns nothing on; the user does that with enableReadTools.
      */
-    draftFromChat(messages: readonly ChatMessage[]): Promise<ChatDraftResult>;
-    /** Stops the draft being written, if any. */
-    cancelDraft(): Promise<void>;
+    pickReadTools(
+      integrationId: string,
+      automation: { readonly name: string; readonly prompt: string },
+    ): Promise<ToolPickResult>;
   };
 
   runs: {
@@ -354,6 +372,12 @@ export interface CronbirdApi {
     /** Turns a tool on (read if the server marks it read-only, else asks first) or off. */
     setToolOn(id: string, tool: string, on: boolean): Promise<void>;
     setAllToolsOn(id: string, on: boolean): Promise<void>;
+    /**
+     * The user's click on "turn on these read tools": turns on only the named
+     * tools the server marks read-only and not destructive, as read. Never a
+     * write or asks-first tool. Resolves with the names that are now read tools.
+     */
+    enableReadTools(id: string, tools: readonly string[]): Promise<readonly string[]>;
     githubOptions(): Promise<GithubSignInOptions>;
     /** Starts a GitHub device sign-in for an integration made with auth "github-device". */
     githubDeviceStart(id: string): Promise<DeviceCodeView>;
