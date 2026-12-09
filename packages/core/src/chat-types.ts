@@ -28,3 +28,48 @@ export type DraftReply =
       /** Tools the model named that are not On read tools; they were removed. */
       readonly dropped: readonly string[];
     };
+
+/** What an assistant link points to; the id is checked against real ids. */
+export type AssistantLinkKind = "inbox" | "automation" | "run";
+
+export interface AssistantLink {
+  readonly kind: AssistantLinkKind;
+  readonly id: string;
+  /** Taken from Cronbird's own data, never from the model. */
+  readonly label: string;
+}
+
+/** One-click changes the assistant can offer for an existing automation. */
+export type AssistantCommand = "pause" | "resume" | "runNow" | "testRun" | "delete";
+
+/**
+ * The assistant's reply (assistant.ts). Every kind is a proposal the user
+ * confirms with a click; nothing here has happened yet.
+ */
+export type AssistantReply =
+  | { readonly kind: "question"; readonly text: string }
+  /** About the user's own automations, inbox and runs. */
+  | { readonly kind: "answer"; readonly text: string; readonly links: readonly AssistantLink[] }
+  | {
+      readonly kind: "create";
+      readonly draft: DraftAutomation;
+      readonly summary: string;
+      readonly missing: readonly DraftMissing[];
+      readonly dropped: readonly string[];
+    }
+  | {
+      readonly kind: "update";
+      readonly automationId: string;
+      /** The automation as it is now, and as it would be saved. */
+      readonly before: DraftAutomation;
+      readonly after: DraftAutomation;
+      readonly summary: string;
+      readonly dropped: readonly string[];
+    }
+  | {
+      readonly kind: AssistantCommand;
+      readonly automationId: string;
+      /** The automation's own name. */
+      readonly name: string;
+      readonly summary: string;
+    };

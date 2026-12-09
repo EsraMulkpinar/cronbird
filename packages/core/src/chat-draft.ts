@@ -187,7 +187,28 @@ export function parseDraftReply(text: string, ctx: DraftContext): ParsedDraftRep
   }
   const r = parsed.data;
   if (r.kind === "question") return { ok: true, reply: { kind: "question", text: r.text } };
+  return draftFromFields(r, ctx);
+}
 
+/** The fields of a "create" answer, after the JSON schema. */
+export interface DraftFields {
+  readonly name: string;
+  readonly summary: string;
+  readonly cron: string;
+  readonly timeZone?: string | undefined;
+  readonly instructions: string;
+  readonly readTools: readonly string[];
+  readonly needs: readonly string[];
+}
+
+/**
+ * Keeps only the tools that are On read tools in `ctx`, written exactly as
+ * listed; everything else (write, Off, changed, unknown) goes to `dropped`.
+ */
+export function filterReadTools(
+  raw: readonly string[],
+  ctx: Pick<DraftContext, "integrations">,
+): { readTools: ToolRef[]; dropped: string[] } {
   const allowed = new Map<string, ToolRef>();
   for (const i of ctx.integrations) {
     for (const t of i.readTools) {
@@ -197,14 +218,19 @@ export function parseDraftReply(text: string, ctx: DraftContext): ParsedDraftRep
   }
   const readTools: ToolRef[] = [];
   const dropped: string[] = [];
-  for (const raw of r.readTools) {
-    const key = raw.trim();
+  for (const value of raw) {
+    const key = value.trim();
     const ref = allowed.get(key);
     if (!ref) {
       if (!dropped.includes(key)) dropped.push(key);
     } else if (!readTools.some((t) => toolRefKey(t) === key)) readTools.push(ref);
   }
+  return { readTools, dropped };
+}
 
+/** A new-automation draft from checked fields, validated like a saved file. */
+export function draftFromFields(r: DraftFields, ctx: DraftContext): ParsedDraftReply {
+  const { readTools, dropped } = filterReadTools(r.readTools, ctx);
   const cron = normalizeCron(r.cron);
   const timeZone = r.timeZone && isValidTimeZone(r.timeZone) ? r.timeZone : ctx.timeZone;
   const scheduleError = validateSchedule({ cron, timeZone });
@@ -226,8 +252,8 @@ export function parseDraftReply(text: string, ctx: DraftContext): ParsedDraftRep
     prompt: r.instructions,
   };
   // The same check a saved file gets.
-  const file = parseAutomationFile("draft", serializeAutomation({ ...draft, id: "draft" }));
-  if (!file.ok) return { ok: false, error: file.errors.join("; ") };
+  const error = automationError(draft);
+  if (error) return { ok: false, error };
 
   return {
     ok: true,
@@ -239,6 +265,12 @@ export function parseDraftReply(text: string, ctx: DraftContext): ParsedDraftRep
       dropped,
     },
   };
+}
+
+/** The errors the file schema finds in an automation, or null. */
+export function automationError(draft: DraftAutomation): string | null {
+  const file = parseAutomationFile("draft", serializeAutomation({ ...draft, id: "draft" }));
+  return file.ok ? null : file.errors.join("; ");
 }
 
 function missingFor(
@@ -331,7 +363,7 @@ export function draftAsMessage(draft: DraftAutomation, summary: string): string 
   });
 }
 
-function weekdayDate(now: Date, timeZone: string): string {
+export function weekdayDate(now: Date, timeZone: string): string {
   try {
     return new Intl.DateTimeFormat("en-GB", {
       timeZone,
@@ -347,7 +379,7 @@ function weekdayDate(now: Date, timeZone: string): string {
   }
 }
 
-function oneLine(text: string, max: number): string {
+export function oneLine(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max - 3)}...` : flat;
 }

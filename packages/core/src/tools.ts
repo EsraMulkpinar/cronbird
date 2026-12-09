@@ -126,3 +126,23 @@ export function gatewayToolName(ref: ToolRef, taken: ReadonlySet<string>): strin
 
 /** Name of the gateway tool the agent uses to report its findings. */
 export const SUBMIT_TOOL = "submit_items";
+
+/**
+ * Turns on the named tools as read tools, but only those the server marks
+ * read-only and not destructive (`onClass` is read) and the user has not set
+ * to "asks first". Anything else is left as it is. The user's click on the
+ * assistant's "turn on these read tools" button; never the model's choice.
+ */
+export function enableReadTools(
+  integration: Integration,
+  names: readonly string[],
+): { integration: Integration; enabled: string[] } {
+  const wanted = new Set(names);
+  const enabled: string[] = [];
+  const tools = integration.tools.map((t) => {
+    if (!wanted.has(t.name) || onClass(t) !== "read" || effectiveClass(t) === "write") return t;
+    enabled.push(t.name);
+    return effectiveClass(t) === "read" ? t : classifyTool(t, "read");
+  });
+  return { integration: { ...integration, tools }, enabled };
+}

@@ -1,4 +1,5 @@
 export * from "./approval.js";
+export * from "./assistant.js";
 export * from "./automation-file.js";
 export * from "./chat-draft.js";
 export * from "./domain.js";
