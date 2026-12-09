@@ -37,6 +37,10 @@ electronFuses:
   enableNodeCliInspectArguments: false
   enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true
+  # Flipping fuses edits the binary; without a fresh ad-hoc signature an
+  # unsigned Apple silicon build is killed by macOS at launch. Real signing
+  # (CSC_LINK) runs afterwards and replaces it.
+  resetAdHocDarwinSignature: true
 # Nothing native to rebuild: storage uses node:sqlite (ADR 0006).
 npmRebuild: false
 nodeGypRebuild: false
