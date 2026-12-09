@@ -54,6 +54,14 @@ GitHub release notes.
   answers with a question or a draft to confirm, in a text-only call with no tools;
   it only picks read tools you turned on, and nothing is saved until you click
   Create (ADR 12).
+- The Assistant, at the top of the sidebar: ask about your day ("what is waiting
+  for me today?") with links to the items, or change, pause, resume, run, test or
+  delete an automation in a sentence. Every change is a card you confirm; delete
+  asks first. It uses your AI provider with no tools (ADR 13).
+- First launch is one chat box: pick a CLI found on your computer or an OpenAI
+  key if none is ready, then say what you want. A draft that needs a tool offers
+  to connect it in place and to turn on the read tools it will use. The
+  step-by-step setup is still a link away.
 - "Sign in again" in the inbox for an integration in use whose sign-in expired.
 - Templates say which ones are ready to use and list them first.
 - A failed run shows its fix on a button; saving an automation offers "Try it now".

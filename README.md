@@ -29,6 +29,13 @@ cd apps/desktop && pnpm dev
 
 ## How to use it
 
+Mostly by typing. On first launch Cronbird asks which AI to use (only if none is
+ready), then "What should I do?". Say it in a sentence; it shows a card and does
+nothing until you click. Later, the **Assistant** at the top of the sidebar
+answers "what is waiting for me today?" and changes, pauses or deletes an
+automation the same way. The steps below are what it does for you, and how to do
+them by hand:
+
 1. **Connect an AI.** Use the `claude` or `codex` CLI you already signed in to, or an
    OpenAI API key, which is kept in your OS keychain.
 2. **Connect your tools.** Pick one from the catalog and sign in in your browser:
@@ -100,7 +107,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 - [Threat model](docs/threat-model.md): what Cronbird protects against, and what it does not
 - [Decision records](docs/adr/), for example the [tool catalog](docs/adr/0009-tool-catalog.md),
   [GitHub sign-in](docs/adr/0010-github-sign-in.md), [tool switches](docs/adr/0011-tool-switches.md)
-  and [describing an automation](docs/adr/0012-chat-to-automation.md)
+  [describing an automation](docs/adr/0012-chat-to-automation.md) and [chat first](docs/adr/0013-chat-first.md)
 - [Changelog](CHANGELOG.md)
 
 ## License
