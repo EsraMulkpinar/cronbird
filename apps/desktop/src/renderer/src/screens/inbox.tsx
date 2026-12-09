@@ -318,7 +318,13 @@ export function ItemContent({ entry }: { readonly entry: InboxEntryView }) {
 }
 
 /** A run's item, read-only, with everything inline. */
-export function ItemSummary({ entry }: { readonly entry: InboxEntryView }) {
+export function ItemSummary({
+  entry,
+  trial = false,
+}: {
+  readonly entry: InboxEntryView;
+  readonly trial?: boolean;
+}) {
   return (
     <li className="item-summary">
       <ItemContent entry={entry} />
@@ -327,7 +333,7 @@ export function ItemSummary({ entry }: { readonly entry: InboxEntryView }) {
           {entry.actions.map((action) => (
             <li key={action.id}>
               <span>{action.label}</span>
-              <ActionStateChip state={action.state} />
+              <ActionStateChip state={action.state} trial={trial} />
             </li>
           ))}
         </ul>

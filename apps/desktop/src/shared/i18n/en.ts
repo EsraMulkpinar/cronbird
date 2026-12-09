@@ -41,6 +41,7 @@ export const en = {
   "inbox.unsee": "Show again",
 
   "action.state.proposed": "Waiting for approval",
+  "action.state.trial": "Test only, not sent",
   "action.state.approved": "Sending…",
   "action.state.executing": "Sending…",
   "action.state.done": "Sent",

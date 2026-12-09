@@ -590,7 +590,7 @@ function RunBody({ run }: { readonly run: RunView }) {
         {run.items.length > 0 ? (
           <ul className="item-summaries">
             {run.items.map((entry) => (
-              <ItemSummary key={entry.item.id} entry={entry} />
+              <ItemSummary key={entry.item.id} entry={entry} trial={run.trigger === "dry-run"} />
             ))}
           </ul>
         ) : null}

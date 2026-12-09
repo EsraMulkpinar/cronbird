@@ -43,6 +43,7 @@ export const tr: Messages = {
   "inbox.unsee": "Yeniden göster",
 
   "action.state.proposed": "Onay bekliyor",
+  "action.state.trial": "Deneme, gönderilmez",
   "action.state.approved": "Gönderiliyor…",
   "action.state.executing": "Gönderiliyor…",
   "action.state.done": "Gönderildi",
@@ -534,7 +535,7 @@ export const tr: Messages = {
   "signIn.expired": "Oturumun süresi doldu.",
   "tools.switchFor": "{tool} izni",
   "tools.mode.read": "Okur",
-  "tools.mode.write": "Onayla",
+  "tools.mode.write": "Önce sorar",
   "tools.allOn": "Tümünü aç",
   "tools.allOff": "Tümünü kapat",
   "inbox.oldDraft": "Eski taslak",
