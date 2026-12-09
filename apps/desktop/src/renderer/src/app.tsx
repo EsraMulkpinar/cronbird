@@ -6,7 +6,7 @@ import { pickLocale, translator } from "./i18n.js";
 import { LocaleProvider, useT } from "./locale.js";
 import { NavProvider, type Route, type Tab, useNav } from "./nav.js";
 import { ApprovalScreen, ItemScreen } from "./screens/approval.js";
-import { AssistantScreen } from "./screens/assistant.js";
+import { AssistantScreen, AssistantSessionProvider } from "./screens/assistant.js";
 import { AutomationsScreen, TemplatesScreen } from "./screens/automations.js";
 import { EditorScreen } from "./screens/editor.js";
 import { FirstRun } from "./screens/first-run.js";
@@ -74,7 +74,9 @@ function Shell() {
         ) : show ? (
           <FirstRun onClose={() => setOnboarding(false)} onStepByStep={() => setStepByStep(true)} />
         ) : (
-          <Main />
+          <AssistantSessionProvider>
+            <Main />
+          </AssistantSessionProvider>
         )}
       </NavProvider>
     </LocaleProvider>

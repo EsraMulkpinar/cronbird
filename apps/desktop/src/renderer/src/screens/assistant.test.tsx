@@ -53,6 +53,23 @@ describe("assistant", () => {
     expect((await current(api, "my-pull-requests")).schedule.cron).toBe("0 10 * * 1");
   });
 
+  it("keeps the conversation after following a link and coming back", async () => {
+    await renderApp();
+    await openAssistant();
+    await userEvent.click(
+      await screen.findByRole("button", { name: "What's waiting for me today?" }),
+    );
+    expect(await screen.findByText(/items are waiting for you/)).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: "#482 Add retry with backoff to webhook delivery" }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Back" }));
+    expect(await screen.findByText(/items are waiting for you/)).toBeTruthy();
+    await userEvent.click(screen.getAllByRole("tab")[1] as HTMLElement);
+    await userEvent.click(screen.getAllByRole("tab")[0] as HTMLElement);
+    expect(await screen.findByText(/items are waiting for you/)).toBeTruthy();
+  });
+
   it("opens the editor prefilled with the change, unsaved", async () => {
     const { api } = await renderApp();
     const save = vi.spyOn(api.automations, "save");

@@ -1,4 +1,14 @@
-import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  createContext,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type {
   AssistantCommand,
   AssistantLink,
@@ -77,12 +87,57 @@ function toMessages(entries: readonly Entry[]): ChatMessage[] {
   });
 }
 
+interface ChatState {
+  readonly entries: readonly Entry[];
+  readonly busy: boolean;
+  readonly error: string | null;
+  /** What a card's click did, by entry id, so the card shows it again after a remount. */
+  readonly settled: Readonly<Record<number, unknown>>;
+}
+
+/**
+ * One conversation, kept in memory only (never saved). The Assistant tab keeps
+ * its session for as long as the window is open, so following a link and
+ * coming back does not lose the chat.
+ */
+export class ChatSession {
+  #state: ChatState = { entries: [], busy: false, error: null, settled: {} };
+  #seq = 0;
+  readonly #listeners = new Set<() => void>();
+  readonly get = (): ChatState => this.#state;
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  };
+  update(patch: (state: ChatState) => Partial<ChatState>): void {
+    this.#state = { ...this.#state, ...patch(this.#state) };
+    for (const listener of this.#listeners) listener();
+  }
+  nextId(): number {
+    this.#seq += 1;
+    return this.#seq;
+  }
+}
+
+const AssistantSessionContext = createContext<ChatSession | null>(null);
+
+/** Holds the Assistant tab's conversation while the main window is open. */
+export function AssistantSessionProvider({ children }: { readonly children: ReactNode }) {
+  const [session] = useState(() => new ChatSession());
+  return (
+    <AssistantSessionContext.Provider value={session}>{children}</AssistantSessionContext.Provider>
+  );
+}
+
 /** The assistant's tab: the chat as the main way to use the app. */
 export function AssistantScreen() {
   const t = useT();
+  const session = useContext(AssistantSessionContext) ?? undefined;
   return (
     <Page title={t("tabs.assistant")}>
-      <AssistantChat page label={t("assistant.label")} askExamples />
+      <AssistantChat page label={t("assistant.label")} askExamples session={session} />
     </Page>
   );
 }
@@ -97,6 +152,7 @@ export function AssistantChat({
   page = false,
   askExamples = false,
   onCreated,
+  session,
 }: {
   readonly label?: string;
   /** Full height, with example chips while empty. */
@@ -105,23 +161,17 @@ export function AssistantChat({
   readonly askExamples?: boolean;
   /** After a create; by default the new automation's page opens. */
   readonly onCreated?: (id: string) => void;
+  /** Where the conversation is kept; by default, only while this chat is shown. */
+  readonly session?: ChatSession | undefined;
 }) {
   const t = useT();
-  const [entries, setEntries] = useState<readonly Entry[]>([]);
+  const [own] = useState(() => new ChatSession());
+  const store = session ?? own;
+  const { entries, busy, error, settled } = useSyncExternalStore(store.subscribe, store.get);
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const seq = useRef(0);
   const logRef = useRef<HTMLOListElement>(null);
-  const alive = useRef(true);
   const templates = useQuery([], () =>
     page ? api().templates.list() : Promise.resolve([] as const),
-  );
-  useEffect(
-    () => () => {
-      alive.current = false;
-    },
-    [],
   );
   useEffect(() => {
     const last = logRef.current?.lastElementChild as HTMLElement | null | undefined;
@@ -130,22 +180,27 @@ export function AssistantChat({
 
   const send = async (raw: string) => {
     const message = raw.trim();
-    if (!message || busy) return;
-    const next: Entry[] = [...entries, { id: ++seq.current, role: "user", text: message }];
-    setEntries(next);
+    if (!message || store.get().busy) return;
+    const next: Entry[] = [
+      ...store.get().entries,
+      { id: store.nextId(), role: "user", text: message },
+    ];
+    store.update(() => ({ entries: next, busy: true, error: null }));
     setText("");
-    setError(null);
-    setBusy(true);
+    // The answer lands in the session even if the screen was left meanwhile.
     try {
       const result = await api().assistant.ask(toMessages(next));
-      if (!alive.current) return;
-      setEntries((list) => [...list, { id: ++seq.current, role: "assistant", result }]);
+      store.update((s) => ({
+        entries: [...s.entries, { id: store.nextId(), role: "assistant", result }],
+      }));
     } catch (e) {
-      if (alive.current) setError(errorMessage(e));
+      store.update(() => ({ error: errorMessage(e) }));
     } finally {
-      if (alive.current) setBusy(false);
+      store.update(() => ({ busy: false }));
     }
   };
+  const settle = (id: number) => (value: unknown) =>
+    store.update((s) => ({ settled: { ...s.settled, [id]: value } }));
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -174,7 +229,12 @@ export function AssistantChat({
               </li>
             ) : (
               <li key={entry.id} className="chat-msg is-assistant">
-                <Reply result={entry.result} onCreated={onCreated} />
+                <Reply
+                  result={entry.result}
+                  onCreated={onCreated}
+                  settled={settled[entry.id]}
+                  onSettled={settle(entry.id)}
+                />
               </li>
             ),
           )}
@@ -231,13 +291,21 @@ export function AssistantChat({
   );
 }
 
+/** What a card's click did, kept by the session; undefined until then. */
+interface Settled {
+  readonly settled: unknown;
+  readonly onSettled: (value: unknown) => void;
+}
+
 function Reply({
   result,
   onCreated,
+  settled,
+  onSettled,
 }: {
   readonly result: AssistantResult;
   readonly onCreated: ((id: string) => void) | undefined;
-}) {
+} & Settled) {
   const t = useT();
   const nav = useNav();
   switch (result.kind) {
@@ -246,15 +314,17 @@ function Reply({
     case "answer":
       return <AnswerBubble text={result.text} links={result.links} />;
     case "create":
-      return <CreateCard result={result} onCreated={onCreated} />;
+      return (
+        <CreateCard result={result} onCreated={onCreated} settled={settled} onSettled={onSettled} />
+      );
     case "update":
-      return <UpdateCard result={result} />;
+      return <UpdateCard result={result} settled={settled} onSettled={onSettled} />;
     case "pause":
     case "resume":
     case "runNow":
     case "testRun":
     case "delete":
-      return <CommandCard result={result} />;
+      return <CommandCard result={result} settled={settled} onSettled={onSettled} />;
     case "no-provider":
       return (
         <div className="chat-bubble chat-note">
@@ -328,15 +398,17 @@ function catalogEntry(name: string): CatalogEntry | undefined {
 function CreateCard({
   result,
   onCreated,
+  settled,
+  onSettled,
 }: {
   readonly result: Extract<AssistantResult, { kind: "create" }>;
   readonly onCreated: ((id: string) => void) | undefined;
-}) {
+} & Settled) {
   const t = useT();
   const nav = useNav();
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<readonly string[]>([]);
-  const [created, setCreated] = useState(false);
+  const [created, setCreated] = useState(settled !== undefined);
   /** Missing row → the integration it is now about (connected, or already there). */
   const [resolved, setResolved] = useState<Readonly<Record<string, string>>>({});
   const [picks, setPicks] = useState<Readonly<Record<string, Pick>>>({});
@@ -385,6 +457,7 @@ function CreateCard({
       return;
     }
     setCreated(true);
+    onSettled(saved.id);
     if (onCreated) onCreated(saved.id);
     else nav.push({ screen: "runs", automationId: saved.id });
   };
@@ -431,7 +504,7 @@ function CreateCard({
   const entry =
     connectEntry?.kind === "not-connected" ? catalogEntry(connectEntry.name) : undefined;
 
-  if (created && onCreated) {
+  if (created) {
     return (
       <div className="chat-card">
         <div className="chat-card-title">{draft.name}</div>
@@ -589,12 +662,16 @@ function MissingRow({
 
 // Update --------------------------------------------------------------------------
 
-function UpdateCard({ result }: { readonly result: Extract<AssistantResult, { kind: "update" }> }) {
+function UpdateCard({
+  result,
+  settled,
+  onSettled,
+}: { readonly result: Extract<AssistantResult, { kind: "update" }> } & Settled) {
   const t = useT();
   const nav = useNav();
   const apply = useMutation();
   const [errors, setErrors] = useState<readonly string[]>([]);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(settled !== undefined);
   const rows = automationDiff(result.before, result.after, t);
   return (
     <div className="chat-card">
@@ -631,8 +708,10 @@ function UpdateCard({ result }: { readonly result: Extract<AssistantResult, { ki
                 api().automations.save(result.after, result.automationId),
               );
               if (!saved) return;
-              if (saved.ok) setDone(true);
-              else setErrors(saved.errors);
+              if (saved.ok) {
+                setDone(true);
+                onSettled(true);
+              } else setErrors(saved.errors);
             }}
           >
             {t("chat.apply")}
@@ -664,13 +743,17 @@ const COMMAND_ICONS: Record<AssistantCommand, IconName> = {
 
 function CommandCard({
   result,
+  settled,
+  onSettled,
 }: {
   readonly result: Extract<AssistantResult, { kind: AssistantCommand }>;
-}) {
+} & Settled) {
   const t = useT();
   const nav = useNav();
   const op = useMutation();
-  const [done, setDone] = useState<{ runId?: string } | null>(null);
+  const [done, setDone] = useState<{ runId?: string } | null>(
+    (settled as { runId?: string } | undefined) ?? null,
+  );
   const { kind, automationId } = result;
 
   const act = async () => {
@@ -694,7 +777,10 @@ function CommandCard({
           return {};
       }
     });
-    if (outcome) setDone(outcome);
+    if (outcome) {
+      setDone(outcome);
+      onSettled(outcome);
+    }
   };
 
   const doneText =
