@@ -16,7 +16,11 @@ const server = new McpServer({ name: "e2e-chat", version: "1.0.0" });
 
 server.registerTool(
   "read_thread",
-  { description: "Read a chat thread.", inputSchema: { thread: z.string() } },
+  {
+    description: "Read a chat thread.",
+    inputSchema: { thread: z.string() },
+    annotations: { readOnlyHint: true },
+  },
   async ({ thread: id }) => ({
     content: [{ type: "text", text: JSON.stringify(id === thread.id ? thread : null) }],
   }),
@@ -27,6 +31,7 @@ server.registerTool(
   {
     description: "Post a reply in a thread.",
     inputSchema: { thread: z.string(), text: z.string() },
+    annotations: { readOnlyHint: false },
   },
   async ({ thread: id, text }) => {
     if (sentFile) appendFileSync(sentFile, `${JSON.stringify({ id, text })}\n`);

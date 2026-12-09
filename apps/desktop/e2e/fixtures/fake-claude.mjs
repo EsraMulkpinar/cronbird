@@ -16,8 +16,25 @@ if (argv[0] === "auth") {
   process.exit(0);
 }
 const flag = (name) => argv[argv.indexOf(name) + 1];
-for await (const _ of process.stdin) {
-  // The prompt; not needed.
+let prompt = "";
+for await (const chunk of process.stdin) prompt += chunk;
+const out = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
+
+// A text-only call (the assistant, or picking read tools): no MCP config.
+if (!argv.includes("--mcp-config")) {
+  const reply = prompt.includes("Pick the few tools")
+    ? { tools: ["read_thread"] }
+    : {
+        kind: "create",
+        name: "Chat mentions",
+        summary: "Finds questions nobody answered.",
+        cron: "0 9 * * 1-5",
+        instructions: "Find unanswered questions in my chat threads.",
+        readTools: [],
+        needs: ["Chat"],
+      };
+  out({ type: "result", subtype: "success", is_error: false, result: JSON.stringify(reply) });
+  process.exit(0);
 }
 const config = JSON.parse(readFileSync(flag("--mcp-config"), "utf8"));
 const [, server] = Object.entries(config.mcpServers)[0];
@@ -54,7 +71,6 @@ const result = await client.callTool({
     ],
   },
 });
-const out = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
 out({ type: "system", subtype: "init", tools: [] });
 out({
   type: "result",
