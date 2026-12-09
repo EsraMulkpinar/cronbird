@@ -2781,6 +2781,8 @@ button.row-main::before {
   gap: 8px;
   max-height: 360px;
   overflow: auto;
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
@@ -2846,6 +2848,8 @@ button.row-main::before {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
@@ -2918,6 +2922,8 @@ textarea.input.chat-input {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
@@ -2947,6 +2953,8 @@ textarea.input.chat-input {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  margin: 0;
+  padding: 0;
   list-style: none;
   white-space: normal;
 }
@@ -2980,6 +2988,8 @@ textarea.input.chat-input {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  margin: 0;
+  padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
 }

@@ -289,11 +289,14 @@ export function CatalogConnect({
   entry,
   onConnected,
   onBack,
+  backLabel,
   tokenForm,
 }: {
   readonly entry: CatalogEntry;
   readonly onConnected: (id: string) => void;
   readonly onBack: () => void;
+  /** The back link's text; "All tools" by default. */
+  readonly backLabel?: string;
   /** GitHub's token form, under Advanced (and the only way when no sign-in exists). */
   readonly tokenForm?: ReactNode;
 }) {
@@ -379,7 +382,7 @@ export function CatalogConnect({
     <div className="connect">
       <button type="button" className="link-btn connect-back" onClick={onBack}>
         <Icon name="back" size={12} />
-        {t("connect.all")}
+        {backLabel ?? t("connect.all")}
       </button>
       <div className="connect-head">
         <Monogram name={entry.name} large />

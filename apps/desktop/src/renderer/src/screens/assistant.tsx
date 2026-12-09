@@ -525,6 +525,7 @@ function CreateCard({
         <div className="chat-connect">
           <CatalogConnect
             entry={entry}
+            backLabel={t("common.cancel")}
             onBack={() => setConnecting(null)}
             onConnected={(id) => {
               setConnecting(null);
