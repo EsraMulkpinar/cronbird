@@ -217,7 +217,11 @@ export class ClaudeStreamParser {
       case "system":
         if (event.subtype === "init") {
           const tools = Array.isArray(event.tools) ? event.tools.join(", ") : "";
-          return `claude ${String(event.claude_code_version ?? "")} started, model ${String(event.model ?? "?")}, tools: ${tools || "(none)"}`;
+          const version =
+            typeof event.claude_code_version === "string" ? ` ${event.claude_code_version}` : "";
+          const model =
+            typeof event.model === "string" && event.model ? `, model ${event.model}` : "";
+          return `claude${version} started${model}${tools ? `, tools: ${tools}` : ""}`;
         }
         return null;
       case "assistant": {
