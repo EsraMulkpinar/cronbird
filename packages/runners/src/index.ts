@@ -6,12 +6,14 @@ import { OpenAiApiRunner } from "./openai-api.js";
 
 export {
   buildClaudeArgs,
+  buildClaudeCompleteArgs,
   CLAUDE_MCP_CONFIG_FILE,
   ClaudeCliRunner,
   claudeToolName,
 } from "./claude-cli.js";
 export {
   buildCodexArgs,
+  buildCodexCompleteArgs,
   CODEX_DISABLED_FEATURES,
   CODEX_TOKEN_ENV,
   CodexCliRunner,
@@ -20,6 +22,7 @@ export type { RunnerDeps } from "./deps.js";
 export { findExecutable, searchDirs } from "./find-executable.js";
 export { LOG_TAIL_BYTES, redact } from "./log.js";
 export {
+  completeBody,
   OPENAI_DEFAULT_MODEL,
   OPENAI_MAX_TURNS,
   OpenAiApiRunner,

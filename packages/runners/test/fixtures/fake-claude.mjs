@@ -37,6 +37,23 @@ if (process.env.FAKE_RECORD_FILE) {
   );
 }
 
+// Text-only answer (`-p --output-format json`): one result object.
+if (argv[argv.indexOf("--output-format") + 1] === "json") {
+  const reply = process.env.FAKE_REPLY ?? '{"kind":"question","text":"When should it run?"}';
+  const failed = mode === "auth";
+  process.stdout.write(
+    `${JSON.stringify({
+      type: "result",
+      subtype: "success",
+      is_error: failed,
+      result: failed ? "Invalid API key · Please run /login" : reply,
+      total_cost_usd: 0.002,
+      usage: { input_tokens: 10, output_tokens: 5 },
+    })}\n`,
+  );
+  process.exit(failed ? 1 : 0);
+}
+
 const session = "00000000-0000-4000-8000-000000000000";
 const emit = (event) =>
   process.stdout.write(`${JSON.stringify({ ...event, session_id: session })}\n`);

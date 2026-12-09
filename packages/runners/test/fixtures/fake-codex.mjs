@@ -62,6 +62,20 @@ if (mode === "budget") {
   process.exit(1);
 }
 
+// Text-only answer: no MCP server configured.
+if (!argv.some((a) => a.startsWith("mcp_servers."))) {
+  emit({
+    type: "item.completed",
+    item: {
+      id: "item_0",
+      type: "agent_message",
+      text: process.env.FAKE_REPLY ?? '{"kind":"question","text":"When should it run?"}',
+    },
+  });
+  emit({ type: "turn.completed", usage: { input_tokens: 10, output_tokens: 5 } });
+  process.exit(0);
+}
+
 // -c mcp_servers.<name>={url="...",bearer_token_env_var="...",enabled_tools=[...],...}
 const override = argv.find((a) => a.startsWith("mcp_servers."));
 const name = /^mcp_servers\.([^=]+)=/.exec(override)[1];

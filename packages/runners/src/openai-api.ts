@@ -1,8 +1,16 @@
-import type { ProviderStatus, Runner, RunnerResult, RunRequest, RunUsage } from "@cronbird/core";
+import type {
+  CompleteRequest,
+  CompleteResult,
+  ProviderStatus,
+  Runner,
+  RunnerResult,
+  RunRequest,
+  RunUsage,
+} from "@cronbird/core";
 import { SUBMIT_TOOL } from "@cronbird/core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { invalidRequest, validateRequest } from "./cli-common.js";
+import { invalidRequest, validateModel, validateRequest } from "./cli-common.js";
 import type { RunnerDeps } from "./deps.js";
 import { clip } from "./format.js";
 import { LogTail, redact } from "./log.js";
@@ -249,6 +257,71 @@ export class OpenAiApiRunner implements Runner {
     }
   }
 
+  /**
+   * One Chat Completions request with no `tools` field, so the model can only
+   * answer in text; JSON mode asks for a single object.
+   */
+  async complete(request: CompleteRequest): Promise<CompleteResult> {
+    const invalid = validateModel(request.model);
+    if (invalid) return { ok: false, reason: "error", error: invalid };
+    const key = await this.deps.getOpenAiKey();
+    if (!key) {
+      return {
+        ok: false,
+        reason: "auth",
+        error: "No OpenAI API key is stored. Add one in Settings.",
+      };
+    }
+    const controller = new AbortController();
+    let stopped: "timeout" | "cancelled" | null = null;
+    const timer = setTimeout(() => {
+      stopped ??= "timeout";
+      controller.abort();
+    }, request.timeoutMs);
+    const onAbort = () => {
+      stopped ??= "cancelled";
+      controller.abort();
+    };
+    if (request.signal.aborted) onAbort();
+    request.signal.addEventListener("abort", onAbort, { once: true });
+    const model = request.model || OPENAI_DEFAULT_MODEL;
+    try {
+      const baseUrl = (this.deps.openAiBaseUrl ?? OPENAI_DEFAULT_BASE_URL).replace(/\/+$/, "");
+      const response = await chatCompletion(
+        baseUrl,
+        key,
+        completeBody(model, request),
+        controller.signal,
+      );
+      const text = response.choices?.[0]?.message?.content ?? "";
+      const usage = {
+        input: response.usage?.prompt_tokens ?? 0,
+        cachedInput: 0,
+        output: response.usage?.completion_tokens ?? 0,
+      };
+      const cost = costOf(model, usage);
+      return {
+        ok: true,
+        text,
+        usage: {
+          inputTokens: usage.input,
+          outputTokens: usage.output,
+          ...(cost !== undefined ? { costUsd: cost } : {}),
+        },
+      };
+    } catch (error) {
+      if (stopped === "timeout")
+        return { ok: false, reason: "timeout", error: "The answer took too long." };
+      if (stopped === "cancelled") return { ok: false, reason: "cancelled", error: "Cancelled." };
+      const reason = error instanceof RunStop ? error.reason : "error";
+      const message = redact(error instanceof Error ? error.message : String(error), [key]);
+      return { ok: false, reason, error: message };
+    } finally {
+      clearTimeout(timer);
+      request.signal.removeEventListener("abort", onAbort);
+    }
+  }
+
   private async callTool(
     client: Client,
     call: ChatToolCall,
@@ -288,6 +361,18 @@ export class OpenAiApiRunner implements Runner {
       isError,
     };
   }
+}
+
+/** The request body of a text-only answer: no tools, JSON object output. */
+export function completeBody(model: string, request: CompleteRequest): Record<string, unknown> {
+  return {
+    model,
+    messages: [
+      { role: "system", content: request.system },
+      { role: "user", content: request.prompt },
+    ],
+    response_format: { type: "json_object" },
+  };
 }
 
 async function chatCompletion(

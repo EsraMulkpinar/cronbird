@@ -88,6 +88,7 @@ const runner: Runner = {
   kind: "claude-cli",
   detect: async () => ({ state: "ready", version: "2.1.0" }),
   run: async (request) => behaviour(lastSpec as Spec, request),
+  complete: async () => ({ ok: false, reason: "error", error: "not used" }),
 };
 
 function service() {

@@ -1,13 +1,24 @@
 import { tmpdir } from "node:os";
-import type { ProviderStatus, Runner, RunnerResult, RunRequest, RunUsage } from "@cronbird/core";
+import type {
+  CompleteRequest,
+  CompleteResult,
+  ProviderStatus,
+  Runner,
+  RunnerResult,
+  RunRequest,
+  RunUsage,
+} from "@cronbird/core";
 import {
   type CliInfo,
+  completeFailure,
   detectCli,
   exitDescription,
   invalidRequest,
   locate,
   processFailure,
+  validateModel,
   validateRequest,
+  withEmptyDir,
 } from "./cli-common.js";
 import type { RunnerDeps } from "./deps.js";
 import { buildChildEnv } from "./env.js";
@@ -90,7 +101,15 @@ export function buildCodexArgs(request: RunRequest): string[] {
     // the gateway's tools are all safe to call (they only read or submit).
     `default_tools_approval_mode="approve"`,
   ].join(",");
-  const args = [
+  const args = [...hardenedArgs(request.workDir), "-c", `mcp_servers.${g.serverName}={${server}}`];
+  if (request.model) args.push("--model", request.model);
+  args.push("-");
+  return args;
+}
+
+/** Flags every Codex call shares: no user config, read-only sandbox, no extras. */
+function hardenedArgs(workDir: string): string[] {
+  return [
     "exec",
     "--json",
     "--ephemeral",
@@ -100,7 +119,7 @@ export function buildCodexArgs(request: RunRequest): string[] {
     "--sandbox",
     "read-only",
     "--cd",
-    request.workDir,
+    workDir,
     "-c",
     `approval_policy="never"`,
     "-c",
@@ -113,9 +132,16 @@ export function buildCodexArgs(request: RunRequest): string[] {
     "-c",
     "skills.bundled.enabled=false",
     ...CODEX_DISABLED_FEATURES.flatMap((f) => ["--disable", f]),
-    "-c",
-    `mcp_servers.${g.serverName}={${server}}`,
   ];
+}
+
+/**
+ * A text-only answer: the same hardening as a run, and no MCP server at all
+ * (`--ignore-user-config` drops the user's, and none is added). Codex has no
+ * separate system prompt in `exec`, so it is put in front of the prompt.
+ */
+export function buildCodexCompleteArgs(request: CompleteRequest, workDir: string): string[] {
+  const args = hardenedArgs(workDir);
   if (request.model) args.push("--model", request.model);
   args.push("-");
   return args;
@@ -167,6 +193,37 @@ export class CodexCliRunner implements Runner {
     if (failure) return failure;
     return codexOutcome(parser, proc.exitCode, exitDescription(proc), proc.stderr, proc.logTail);
   }
+
+  async complete(request: CompleteRequest): Promise<CompleteResult> {
+    const invalid = validateModel(request.model);
+    if (invalid) return { ok: false, reason: "error", error: invalid };
+    const executable = await locate(this.deps, INFO.name);
+    if (!executable) return { ok: false, reason: "error", error: INFO.installHint };
+    return withEmptyDir(async (dir) => {
+      const parser = new CodexEventParser();
+      const proc = await runProcess({
+        command: executable,
+        args: buildCodexCompleteArgs(request, dir),
+        cwd: dir,
+        env: this.env(executable),
+        stdin: `${request.system}\n\n${request.prompt}`,
+        timeoutMs: request.timeoutMs,
+        signal: request.signal,
+        secrets: [],
+        onStdoutLine: (line) => parser.push(line),
+        formatStdoutLine: () => null,
+      });
+      const failure = processFailure(proc, "codex", undefined);
+      if (failure) return completeFailure(failure);
+      const outcome = codexOutcome(parser, proc.exitCode, exitDescription(proc), proc.stderr, "");
+      if (!outcome.ok) return completeFailure(outcome);
+      if (parser.sawToolUse) {
+        return { ok: false, reason: "error", error: "Codex used a tool in a text-only answer." };
+      }
+      const usage = parser.usage();
+      return { ok: true, text: parser.lastMessage ?? "", ...(usage ? { usage } : {}) };
+    });
+  }
 }
 
 const AUTH_TEXT =
@@ -178,6 +235,10 @@ export class CodexEventParser {
   turnCompleted = false;
   turnFailed: string | null = null;
   lastError: string | null = null;
+  /** Text of the last agent message. */
+  lastMessage: string | null = null;
+  /** Any tool or command item at all (a text-only answer must have none). */
+  sawToolUse = false;
   private input = 0;
   private output = 0;
   private sawUsage = false;
@@ -202,6 +263,18 @@ export class CodexEventParser {
       case "error":
         if (typeof event.message === "string") this.lastError = event.message;
         break;
+      case "item.completed": {
+        const item = (event.item ?? {}) as Record<string, unknown>;
+        if (item.type === "agent_message" && typeof item.text === "string")
+          this.lastMessage = item.text;
+        else if (
+          ["mcp_tool_call", "command_execution", "file_change", "web_search"].includes(
+            String(item.type),
+          )
+        )
+          this.sawToolUse = true;
+        break;
+      }
     }
   }
 

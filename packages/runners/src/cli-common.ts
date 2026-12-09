@@ -1,4 +1,13 @@
-import type { ProviderStatus, RunnerResult, RunRequest, RunUsage } from "@cronbird/core";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type {
+  CompleteResult,
+  ProviderStatus,
+  RunnerResult,
+  RunRequest,
+  RunUsage,
+} from "@cronbird/core";
 import type { RunnerDeps } from "./deps.js";
 import { findExecutable } from "./find-executable.js";
 import { type ProcessResult, runProcess } from "./process.js";
@@ -134,9 +143,8 @@ export function validateRequest(request: RunRequest): string | null {
   if (!/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\//.test(request.gateway.url)) {
     return "The gateway must listen on loopback.";
   }
-  if (request.model && !/^[A-Za-z0-9._:/@[\]-]{1,128}$/.test(request.model)) {
-    return `Invalid model name: ${request.model}`;
-  }
+  const model = validateModel(request.model);
+  if (model) return model;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(request.gateway.serverName)) {
     return `Invalid gateway server name: ${request.gateway.serverName}`;
   }
@@ -148,4 +156,26 @@ export function validateRequest(request: RunRequest): string | null {
 
 export function invalidRequest(error: string): RunnerResult {
   return { ok: false, reason: "error", error, logTail: "" };
+}
+
+export function validateModel(model: string): string | null {
+  if (model && !/^[A-Za-z0-9._:/@[\]-]{1,128}$/.test(model)) return `Invalid model name: ${model}`;
+  return null;
+}
+
+/** A failed run result as a failed answer. */
+export function completeFailure(result: RunnerResult): CompleteResult {
+  return result.ok
+    ? { ok: false, reason: "error", error: "No answer." }
+    : { ok: false, reason: result.reason, error: result.error };
+}
+
+/** Runs `fn` in a new empty private directory, removed afterwards. */
+export async function withEmptyDir<T>(fn: (dir: string) => Promise<T>): Promise<T> {
+  const dir = await mkdtemp(path.join(tmpdir(), "cronbird-chat-"));
+  try {
+    return await fn(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
+  }
 }

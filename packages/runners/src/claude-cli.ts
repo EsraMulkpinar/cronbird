@@ -1,13 +1,24 @@
 import { tmpdir } from "node:os";
-import type { ProviderStatus, Runner, RunnerResult, RunRequest, RunUsage } from "@cronbird/core";
+import type {
+  CompleteRequest,
+  CompleteResult,
+  ProviderStatus,
+  Runner,
+  RunnerResult,
+  RunRequest,
+  RunUsage,
+} from "@cronbird/core";
 import {
   type CliInfo,
+  completeFailure,
   detectCli,
   exitDescription,
   invalidRequest,
   locate,
   processFailure,
+  validateModel,
   validateRequest,
+  withEmptyDir,
 } from "./cli-common.js";
 import type { RunnerDeps } from "./deps.js";
 import { buildChildEnv } from "./env.js";
@@ -107,6 +118,40 @@ export function buildClaudeArgs(request: RunRequest, mcpConfigPath: string): str
   return args;
 }
 
+/** Spending cap of one chat-draft answer. */
+export const COMPLETE_BUDGET_USD = 0.5;
+
+/**
+ * The command line of a text-only answer: no MCP server at all
+ * (`--strict-mcp-config` without `--mcp-config`), no built-in tools, no
+ * settings, skills or session file. One JSON result on stdout.
+ */
+export function buildClaudeCompleteArgs(request: CompleteRequest): string[] {
+  const args = [
+    "-p",
+    "--output-format",
+    "json",
+    "--strict-mcp-config",
+    "--tools",
+    "",
+    "--permission-mode",
+    "dontAsk",
+    "--permission-prompts",
+    "none",
+    "--setting-sources",
+    "",
+    "--restricted",
+    "--disable-slash-commands",
+    "--no-session-persistence",
+    "--system-prompt",
+    request.system,
+    "--max-budget-usd",
+    formatBudget(COMPLETE_BUDGET_USD),
+  ];
+  if (request.model) args.push("--model", request.model);
+  return args;
+}
+
 function formatBudget(usd: number): string {
   const value = Number.isFinite(usd) && usd > 0 ? usd : 0.01;
   return String(Math.round(value * 10_000) / 10_000);
@@ -166,6 +211,34 @@ export class ClaudeCliRunner implements Runner {
     const failure = processFailure(proc, "claude", usage);
     if (failure) return failure;
     return claudeOutcome(parser, proc.exitCode, exitDescription(proc), proc.stderr, proc.logTail);
+  }
+
+  async complete(request: CompleteRequest): Promise<CompleteResult> {
+    const invalid = validateModel(request.model);
+    if (invalid) return { ok: false, reason: "error", error: invalid };
+    const executable = await locate(this.deps, INFO.name);
+    if (!executable) return { ok: false, reason: "error", error: INFO.installHint };
+    return withEmptyDir(async (dir) => {
+      const parser = new ClaudeStreamParser();
+      const proc = await runProcess({
+        command: executable,
+        args: buildClaudeCompleteArgs(request),
+        cwd: dir,
+        env: this.env(executable),
+        stdin: request.prompt,
+        timeoutMs: request.timeoutMs,
+        signal: request.signal,
+        secrets: [],
+        onStdoutLine: (line) => parser.push(line),
+        formatStdoutLine: () => null,
+      });
+      const failure = processFailure(proc, "claude", undefined);
+      if (failure) return completeFailure(failure);
+      const outcome = claudeOutcome(parser, proc.exitCode, exitDescription(proc), proc.stderr, "");
+      if (!outcome.ok) return completeFailure(outcome);
+      const usage = parser.usage();
+      return { ok: true, text: parser.result?.result ?? "", ...(usage ? { usage } : {}) };
+    });
   }
 }
 
