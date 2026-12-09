@@ -1,6 +1,6 @@
 # Cronbird: Durum
 
-Son güncelleme: 9 Aralık 2026 · `main` @ `6fce33f`
+Son güncelleme: 9 Aralık 2026
 
 > Bu dosya proje sahibi için bir durum notudur. Repo herkese açılmadan önce
 > silinebilir (bkz. [launch checklist](docs/launch-checklist.md)).
@@ -24,6 +24,7 @@ pnpm check                      # lint + tip kontrolü + testler
 ## Neler yapıldı
 
 ### Kullanım
+
 - **Asistan (sohbet):** Sol menünün en üstünde. Ne istediğini yazıyorsun, o da öneri
   kartı çıkarıyor:
   - otomasyon oluşturma,
@@ -34,6 +35,10 @@ pnpm check                      # lint + tip kontrolü + testler
 
   "Bugün beni ne bekliyor?" gibi sorulara gelen kutuna bakarak cevap veriyor. Hiçbir
   şey sen tıklamadan olmuyor.
+  - Değişiklik kartı, otomasyonun kart çıktığı andaki sürümünü taşıyor. Sonradan elle
+    düzenlediysen "Uygula" kaydetmiyor, "yeniden sor" diyor.
+  - Sohbet, bir bağlantıya gidip geri döndüğünde kaybolmuyor (yalnızca bellekte,
+    kaydedilmiyor).
 - **İlk açılış tek kutu:**
   1. Bilgisayardaki claude/codex'i bulup tek tıkla bağlıyor.
   2. Sonra "Ne yapmamı istersin?" diye soruyor.
@@ -59,6 +64,7 @@ pnpm check                      # lint + tip kontrolü + testler
 - **Türkçe ve İngilizce**, açık ve koyu tema. macOS, Windows ve Linux.
 
 ### Güvenlik ve gizlilik
+
 - Anahtarlar yalnızca işletim sisteminin anahtar zincirinde tutuluyor.
 - Gizli başlıklar yalnızca sunucunun kendi adresine gidiyor, başka bir adrese
   yönlendirmelerde gönderilmiyor.
@@ -73,7 +79,11 @@ pnpm check                      # lint + tip kontrolü + testler
   Ayarlardan kapatılabiliyor.
 
 ### Kalite
-- **Testler:** 449 test geçiyor, 2 tanesi atlanıyor. Uçtan uca (e2e) testler yeşil.
+
+- **Testler:** 454 test geçiyor, 2 tanesi atlanıyor. Uçtan uca (e2e) testler yeşil;
+  yeni ilk açılış için de bir e2e testi var (sahte `claude` ile).
+- **Gerçek uygulamada deneme:** Asistan ve ilk açılış gerçek `claude` CLI ile uçtan uca
+  denendi (TR ve EN, açık ve koyu tema). Bulunan hatalar düzeltildi.
 - **CI:** macOS, Windows ve Linux üzerinde lint, tip kontrolü, test, build, e2e, gizli
   anahtar taraması ve paket testi çalışıyor.
   - Son çalışmalarda Linux ve Windows yeşil.
@@ -84,6 +94,7 @@ pnpm check                      # lint + tip kontrolü + testler
   İmzasız Apple Silicon sürümünün açılır açılmaz kapanması hatası düzeltildi.
 
 ### Belgeler
+
 - [README](README.md)
 - [CHANGELOG](CHANGELOG.md)
 - [Mimari](docs/architecture.md)
@@ -94,18 +105,21 @@ pnpm check                      # lint + tip kontrolü + testler
 ## Eksik kalanlar
 
 ### Kodda yapılacaklar
-- [ ] **Asistan "Uygula" çakışması:** Değişiklik kartı çıktıktan sonra otomasyonu elle
-      düzenlersen, "Uygula" elle yaptığın değişikliğin üzerine yazıyor. Kart
-      oluşturulduğundaki sürümle karşılaştırılmalı.
+
 - [ ] **Henüz denenmeyenler:**
-  - Asistanın kart içindeki gerçek GitHub/OAuth giriş akışı (yalnızca sahte verilerle
-    test edildi).
+  - Kart içindeki gerçek OAuth girişi (Linear, Notion…). GitHub için `gh` girişi
+    gerçek uygulamada çalıştı; cihaz kodu girişi Client ID bekliyor.
   - Codex ve OpenAI API ile gerçek sohbet çağrısı.
-- [ ] **Yeni ilk açılış için uçtan uca (e2e) test yok.**
+- [ ] **Küçük pürüzler:**
+  - Araç bağlandıktan sonra eski kartlar hâlâ "bağlı değil" diyor; yeniden sormak gerekiyor.
+  - Asistan, yazma isteğinde taslağın gelen kutusuna düşeceğini söylüyor; bunun için
+    düzenleyicide bir yazma aracının eylem olarak seçilmesi gerekiyor.
 - [ ] **macOS'ta "girişte gizli başlat" desteği:** Bkz. launch checklist.
 
 ### Senin yapman gerekenler
+
 Ayrıntılar: [docs/launch-checklist.md](docs/launch-checklist.md)
+
 - [ ] **GitHub OAuth App** oluştur ve Client ID'yi
       `apps/desktop/src/main/github-oauth.ts` dosyasına ekle. O zamana kadar GitHub
       yalnızca `gh` girişiyle bağlanıyor.
@@ -123,10 +137,9 @@ Ayrıntılar: [docs/launch-checklist.md](docs/launch-checklist.md)
 - [ ] İsteğe bağlı: Homebrew tap, alan adı (`cronbird.app` / `cronbird.dev`), web sitesi.
 
 ## Önerilen sıradaki adımlar
-1. "Uygula" çakışmasını düzelt.
-2. Asistanı gerçek uygulamada dene ve göze batanları düzelt.
-3. İlk sürümü (v0.1.0) çıkar.
-4. Bildirimden onaylama: macOS bildiriminde "Gönder / Bak" düğmeleri.
-5. Gelen kutusunda "Bunu bana bir daha gösterme" geri bildirimi.
-6. Otomasyon başına maliyet ve süre gösterimi.
-7. Slack, Gmail ve Google Takvim entegrasyonları (önce resmi sunucuları kontrol edilecek).
+
+1. İlk sürümü (v0.1.0) çıkar.
+2. Bildirimden onaylama: macOS bildiriminde "Gönder / Bak" düğmeleri.
+3. Gelen kutusunda "Bunu bana bir daha gösterme" geri bildirimi.
+4. Otomasyon başına maliyet ve süre gösterimi.
+5. Slack, Gmail ve Google Takvim entegrasyonları (önce resmi sunucuları kontrol edilecek).
