@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type Action,
+  type CompleteRequest,
+  type CompleteResult,
   classifyTool,
   DEFAULT_LIMITS,
   type Integration,
@@ -61,17 +63,31 @@ let store: Store;
 let core: AppCore;
 let deps: AppCoreDeps;
 let executed: Action[];
+/** Answers the fake provider gives to text-only calls, in order. */
+let answers: CompleteResult[];
+let asked: CompleteRequest[];
+let providerReady: boolean;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "cronbird-core-"));
   store = new Store(":memory:");
   store.saveIntegration(chat);
   executed = [];
+  answers = [];
+  asked = [];
+  providerReady = true;
   const repo = new AutomationRepo(join(dir, "automations"));
   const runner: Runner = {
     kind: "claude-cli",
-    detect: async () => ({ state: "ready", version: "2.1.0" }),
+    detect: async () =>
+      providerReady
+        ? { state: "ready", version: "2.1.0" }
+        : { state: "needs-setup", hint: "Sign in." },
     run: async () => ({ ok: true, logTail: "" }),
+    complete: async (request) => {
+      asked.push(request);
+      return answers.shift() ?? { ok: false, reason: "error", error: "no answer" };
+    },
   };
   const scheduler = new Scheduler({
     automations: () => [],
@@ -567,5 +583,89 @@ describe("integration sign-in and tool switches", () => {
     expect(store.getIntegration("chat")?.tools.map((t) => t.class)).toEqual(["read", "write"]);
     await core.integrations.setAllToolsOn("chat", false);
     expect(store.getIntegration("chat")?.tools.map((t) => t.class)).toEqual(["blocked", "blocked"]);
+  });
+});
+
+describe("automations.draftFromChat", () => {
+  const ask = (text: string) => core.automations.draftFromChat([{ role: "user", text }]);
+  const reply = (value: unknown): CompleteResult => ({ ok: true, text: JSON.stringify(value) });
+  const draft = (extra: Record<string, unknown> = {}) =>
+    reply({
+      kind: "draft",
+      name: "Mentions",
+      summary: "Checks unanswered mentions",
+      cron: "0 17 * * 5",
+      timeZone: "UTC",
+      instructions: "Find mentions I have not answered.",
+      readTools: ["chat/read_thread"],
+      ...extra,
+    });
+
+  it("asks the default provider with no tools and returns a draft it does not save", async () => {
+    answers.push(draft());
+    const result = await ask("every Friday 5pm summarize my unanswered mentions");
+    expect(result).toMatchObject({
+      kind: "draft",
+      summary: "Checks unanswered mentions",
+      draft: {
+        enabled: true,
+        provider: "claude-cli",
+        readTools: [{ integrationId: "chat", tool: "read_thread" }],
+        actionTools: [],
+      },
+    });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.prompt).toContain("chat/read_thread");
+    expect(asked[0]?.prompt).not.toContain("chat/post");
+    expect(await core.automations.list()).toEqual([]);
+  });
+
+  it("never selects a write tool, even when the model names one", async () => {
+    answers.push(
+      draft({ readTools: ["chat/read_thread", "chat/post"], actionTools: ["chat/post"] }),
+    );
+    const result = await ask("reply to my mentions every morning at 9");
+    if (result.kind !== "draft") throw new Error("expected a draft");
+    expect(result.draft.readTools).toEqual([{ integrationId: "chat", tool: "read_thread" }]);
+    expect(result.draft.actionTools).toEqual([]);
+    expect(result.dropped).toEqual(["chat/post"]);
+    // Saving it goes through the editor's validation.
+    expect(await core.automations.save(result.draft)).toMatchObject({ ok: true });
+  });
+
+  it("retries once with the error, then falls back to a question", async () => {
+    answers.push({ ok: true, text: "Sure, here you go!" }, draft({ cron: "sometimes" }));
+    const result = await ask("check mentions");
+    expect(result.kind).toBe("question");
+    expect(asked).toHaveLength(2);
+    expect(asked[1]?.prompt).toContain("could not be used");
+  });
+
+  it("uses a valid second answer", async () => {
+    answers.push({ ok: true, text: "{}" }, reply({ kind: "question", text: "When?" }));
+    expect(await ask("check mentions")).toEqual({ kind: "question", text: "When?" });
+  });
+
+  it("says when no provider is set up, without calling one", async () => {
+    providerReady = false;
+    expect(await ask("check mentions")).toEqual({ kind: "no-provider" });
+    expect(asked).toHaveLength(0);
+  });
+
+  it("passes provider errors and cancellation through", async () => {
+    answers.push({ ok: false, reason: "auth", error: "Not signed in." });
+    expect(await ask("x")).toEqual({ kind: "error", error: "Not signed in." });
+    answers.push({ ok: false, reason: "cancelled", error: "Cancelled." });
+    expect(await ask("x")).toEqual({ kind: "cancelled" });
+  });
+
+  it("refuses a malformed conversation", async () => {
+    await expect(core.automations.draftFromChat([])).rejects.toThrow("Invalid conversation.");
+    await expect(
+      core.automations.draftFromChat([{ role: "assistant", text: "hi" }]),
+    ).rejects.toThrow("Invalid conversation.");
+    await expect(
+      core.automations.draftFromChat([{ role: "user", text: "x".repeat(4001) }]),
+    ).rejects.toThrow("too long");
   });
 });
