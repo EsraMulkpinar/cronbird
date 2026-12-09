@@ -39,8 +39,10 @@ cd apps/desktop && pnpm dev
 3. **Choose what the AI may do.** Each tool has an on/off switch. New and changed
    tools start Off. A tool you turn on can only read if its server marks it
    read-only; otherwise it asks first.
-4. **Pick a template**, or start from a blank automation. Schedules are presets like
-   "Weekdays" or "A few times a day"; a cron expression is under Advanced.
+4. **Describe it**, for example "every Friday at 5pm, summarize my unanswered Linear
+   mentions". Your AI asks if something is unclear, then shows a draft; nothing is
+   saved until you click Create. Or pick a template, or start blank. Schedules are
+   presets like "Weekdays" or "A few times a day"; a cron expression is under Advanced.
 5. **Try it.** A test run shows what the AI looked at and what it would report. It
    never sends anything.
 6. **Work through the inbox.** It counts what is waiting and marks what needs a
@@ -97,7 +99,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 - [AI providers](docs/providers.md): setting up `claude`, `codex` or an OpenAI key, and their terms
 - [Threat model](docs/threat-model.md): what Cronbird protects against, and what it does not
 - [Decision records](docs/adr/), for example the [tool catalog](docs/adr/0009-tool-catalog.md),
-  [GitHub sign-in](docs/adr/0010-github-sign-in.md) and [tool switches](docs/adr/0011-tool-switches.md)
+  [GitHub sign-in](docs/adr/0010-github-sign-in.md), [tool switches](docs/adr/0011-tool-switches.md)
+  and [describing an automation](docs/adr/0012-chat-to-automation.md)
 - [Changelog](CHANGELOG.md)
 
 ## License

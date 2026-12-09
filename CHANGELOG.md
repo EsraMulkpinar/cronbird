@@ -50,6 +50,10 @@ GitHub release notes.
   change turns the tool off again (ADR 11).
 - Schedule presets ("Weekdays", "A few times a day", days of the week, hour windows
   past midnight), with cron under Advanced.
+- Describe an automation in plain words on the Automations screen. Your default AI
+  answers with a question or a draft to confirm, in a text-only call with no tools;
+  it only picks read tools you turned on, and nothing is saved until you click
+  Create (ADR 12).
 - "Sign in again" in the inbox for an integration in use whose sign-in expired.
 - Templates say which ones are ready to use and list them first.
 - A failed run shows its fix on a button; saving an automation offers "Try it now".
