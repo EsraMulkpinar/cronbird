@@ -78,6 +78,29 @@ describe("first run", () => {
     expect(await screen.findByText("Nothing is sent without your approval.")).toBeTruthy();
   });
 
+  it("says why a CLI it found cannot be used, instead of 'not found'", async () => {
+    await renderApp({ onboardingDone: false }, (api) => {
+      void api.settings.update({ defaultProvider: "claude-cli" });
+      api.providers.status = async () => [
+        {
+          kind: "claude-cli",
+          status: {
+            state: "unsupported",
+            version: "2.0.1",
+            hint: "Claude Code 2.0.1 is too old; Cronbird needs 2.1.259 or newer. Update it and try again.",
+          },
+        },
+        { kind: "codex-cli", status: { state: "missing", hint: "Install Codex." } },
+        { kind: "openai-api", status: { state: "needs-setup", hint: "Add a key." } },
+      ];
+    });
+    expect(await screen.findByRole("heading", { name: "Choose your AI" })).toBeTruthy();
+    expect(screen.getByText(/Claude Code 2\.0\.1 is too old/)).toBeTruthy();
+    expect(screen.queryByText("Claude Code or Codex CLI was not found.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Use Claude" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Enter an OpenAI key" })).toBeTruthy();
+  });
+
   it("takes an OpenAI key in place of a CLI", async () => {
     const { api } = await renderApp({ onboardingDone: false }, (api) => {
       void api.settings.update({ defaultProvider: "openai-api" });

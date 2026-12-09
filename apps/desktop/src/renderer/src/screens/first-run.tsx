@@ -116,11 +116,25 @@ function ProviderChoice({
   const use = (kind: ProviderKind) =>
     choose.run(() => api().settings.update({ defaultProvider: kind }));
   const clis = (["claude-cli", "codex-cli"] as const).filter(found);
+  // Found but not usable yet (too old, or not signed in): say why, not "not found".
+  const hints = providers.flatMap((p) =>
+    p.kind !== "openai-api" &&
+    (p.status.state === "unsupported" || p.status.state === "needs-setup")
+      ? [p.status.hint]
+      : [],
+  );
 
   return (
     <div className="first-run-choice">
       <Heading text={t("firstRun.provider")} />
-      {clis.length === 0 ? <p className="muted">{t("firstRun.noCli")}</p> : null}
+      {clis.length === 0 && hints.length === 0 ? (
+        <p className="muted">{t("firstRun.noCli")}</p>
+      ) : null}
+      {hints.map((hint) => (
+        <p key={hint} className="muted">
+          {t.message(hint)}
+        </p>
+      ))}
       <div className="first-run-buttons">
         {clis.map((kind, i) => (
           <Button
