@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import type { AutomationInput } from "../../shared/api.js";
 import {
+  automationDiff,
   detectPreset,
   humanizeToolName,
   presetCron,
   scheduleText,
   slugFromName,
+  trDative,
 } from "./format.js";
 import { translator } from "./i18n.js";
 
@@ -131,5 +134,55 @@ describe("errorFix", () => {
     expect(errorFix("could not connect: ECONNREFUSED").kind).toBe("integrations");
     expect(errorFix("The automation has no read tools.").kind).toBe("edit");
     expect(errorFix("API Error: 529 overloaded_error").kind).toBe("retry");
+  });
+});
+
+describe("automationDiff", () => {
+  const base: AutomationInput = {
+    name: "PR checks",
+    description: "",
+    enabled: true,
+    provider: "claude-cli",
+    model: "",
+    schedule: { cron: "0 9 * * *", timeZone: "Europe/Istanbul", catchUpMinutes: 60 },
+    readTools: [{ integrationId: "github", tool: "search_pull_requests" }],
+    actionTools: [],
+    limits: { timeoutSeconds: 600, maxBudgetUsd: 1, maxItems: 50, maxToolCalls: 60 },
+    language: "tr",
+    prompt: "Check.",
+  };
+
+  it("says what changes in Turkish", () => {
+    const after = { ...base, schedule: { ...base.schedule, cron: "0 10 * * 1" } };
+    expect(automationDiff(base, after, translator("tr"))).toEqual([
+      { label: "Saat", from: "09:00", to: "10:00" },
+      { label: "Günler", from: "her gün", to: "pazartesi" },
+    ]);
+  });
+
+  it("falls back to the whole schedule and lists tool and state changes", () => {
+    const after = {
+      ...base,
+      enabled: false,
+      readTools: [],
+      schedule: { ...base.schedule, cron: "*/5 * * * *" },
+    };
+    expect(automationDiff(base, after, translator("en"))).toEqual([
+      { label: "Schedule", from: "Every day at 09:00", to: "Every 5 minutes" },
+      { label: "Read tools", from: "search_pull_requests", to: "–" },
+      { label: "State", from: "on", to: "off" },
+    ]);
+  });
+});
+
+describe("trDative", () => {
+  it("adds the Turkish dative ending", () => {
+    expect(["GitHub", "Linear", "Notion", "Sentry", "Vercel"].map(trDative)).toEqual([
+      "GitHub'a",
+      "Linear'a",
+      "Notion'a",
+      "Sentry'ye",
+      "Vercel'e",
+    ]);
   });
 });

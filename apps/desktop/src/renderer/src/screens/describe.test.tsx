@@ -12,22 +12,20 @@ async function openAutomations() {
 describe("describe it", () => {
   it("asks, then drafts, and saves only on Create", async () => {
     const { api } = await renderApp();
-    const draftFromChat = vi.spyOn(api.automations, "draftFromChat");
+    const ask = vi.spyOn(api.assistant, "ask");
     const save = vi.spyOn(api.automations, "save");
     const box = await openAutomations();
 
     await userEvent.type(box, "look at comments on my PRs{Enter}");
     expect(await screen.findByText(/When should it run\?/)).toBeTruthy();
-    expect(draftFromChat).toHaveBeenLastCalledWith([
-      { role: "user", text: "look at comments on my PRs" },
-    ]);
+    expect(ask).toHaveBeenLastCalledWith([{ role: "user", text: "look at comments on my PRs" }]);
 
     await userEvent.type(box, "weekdays at 9{Enter}");
     expect(await screen.findByText("New PR comments")).toBeTruthy();
     expect(screen.getByText(/Weekdays at 09:00/)).toBeTruthy();
     expect(screen.getByText(/GitHub/)).toBeTruthy();
     // The question went back as the assistant's turn.
-    expect(draftFromChat.mock.lastCall?.[0]).toMatchObject([
+    expect(ask.mock.lastCall?.[0]).toMatchObject([
       { role: "user" },
       { role: "assistant", text: expect.stringMatching(/When should it run/) },
       { role: "user", text: "weekdays at 9" },
@@ -45,14 +43,14 @@ describe("describe it", () => {
     expect(await screen.findByRole("heading", { name: "New PR comments" })).toBeTruthy();
   });
 
-  it("points to the catalog when an integration is missing", async () => {
+  it("offers to connect a missing integration from the catalog", async () => {
     await renderApp();
     const box = await openAutomations();
     await userEvent.type(box, "every Friday 5pm summarize my unanswered Linear mentions{Enter}");
     expect(await screen.findByText("Linear isn't connected.")).toBeTruthy();
     expect(screen.getByText(/saved off until it has a read tool/)).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
-    expect(screen.queryByRole("textbox", { name: "Describe an automation" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Connect Linear" }));
+    expect(screen.getByRole("button", { name: "Sign in with Linear" })).toBeTruthy();
   });
 
   it("opens the editor with the draft, unsaved", async () => {
@@ -69,7 +67,7 @@ describe("describe it", () => {
 
   it("offers provider setup when none is ready", async () => {
     await renderApp({}, (api) => {
-      api.automations.draftFromChat = async () => ({ kind: "no-provider" });
+      api.assistant.ask = async () => ({ kind: "no-provider" });
     });
     const box = await openAutomations();
     await userEvent.type(box, "check my PRs at 9{Enter}");

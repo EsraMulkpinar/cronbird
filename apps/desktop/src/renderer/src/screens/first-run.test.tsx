@@ -1,0 +1,92 @@
+// @vitest-environment happy-dom
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { renderApp } from "../test/render.js";
+
+describe("first run", () => {
+  it("chooses a provider, then creates from one sentence with an inline connect", async () => {
+    const { api } = await renderApp({ onboardingDone: false }, (api) => {
+      void api.settings.update({ defaultProvider: "openai-api" });
+    });
+    const update = vi.spyOn(api.settings, "update");
+    const enable = vi.spyOn(api.integrations, "enableReadTools");
+    const save = vi.spyOn(api.automations, "save");
+
+    // Step A: the default provider is not ready; one click picks a CLI.
+    expect(await screen.findByRole("heading", { name: "Choose your AI" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Use Codex" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Enter an OpenAI key" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Use Claude" }));
+    expect(update).toHaveBeenCalledWith({ defaultProvider: "claude-cli" });
+
+    // Step B: one box, with examples from the templates.
+    expect(await screen.findByRole("heading", { name: "What should I do?" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Morning summary" })).toBeTruthy();
+    const box = screen.getByRole("textbox", { name: "Ask the assistant" });
+    await userEvent.type(box, "every Friday 5pm summarize my unanswered Linear mentions{Enter}");
+
+    const card = (await screen.findByText("Linear mentions")).closest(".chat-card") as HTMLElement;
+    await userEvent.click(within(card).getByRole("button", { name: "Connect Linear" }));
+    await userEvent.click(within(card).getByRole("button", { name: "Sign in with Linear" }));
+
+    // Connected: the read tools it will use, by exact name; nothing on yet.
+    expect(await within(card).findByText("It will use these read tools:")).toBeTruthy();
+    expect(within(card).getByText("list_items")).toBeTruthy();
+    expect(within(card).getByText("get_item")).toBeTruthy();
+    expect(within(card).queryByText("add_comment")).toBeNull();
+    const linear = (await api.integrations.list()).find((v) => v.integration.id === "linear");
+    expect(linear?.integration.tools.every((t) => t.class === "blocked")).toBe(true);
+    expect(save).not.toHaveBeenCalled();
+
+    await userEvent.click(
+      within(card).getByRole("button", { name: "Turn on these read tools and create" }),
+    );
+    expect(enable).toHaveBeenCalledWith("linear", ["list_items", "get_item"]);
+    expect(save.mock.lastCall?.[0]).toMatchObject({
+      name: "Linear mentions",
+      enabled: true,
+      readTools: [
+        { integrationId: "linear", tool: "list_items" },
+        { integrationId: "linear", tool: "get_item" },
+      ],
+      actionTools: [],
+    });
+    const after = (await api.integrations.list()).find((v) => v.integration.id === "linear");
+    expect(after?.integration.tools.map((t) => [t.name, t.class])).toEqual([
+      ["list_items", "read"],
+      ["get_item", "read"],
+      ["add_comment", "blocked"],
+    ]);
+
+    // Then a test run, then the inbox.
+    expect(await screen.findByRole("heading", { name: "Created." })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Try now" }));
+    expect(await screen.findByText("Dry run: nothing was added to the inbox.")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Go to inbox" }));
+    expect(update).toHaveBeenCalledWith({ onboardingDone: true });
+    expect((await screen.findByRole("tab", { name: /^Inbox/ })).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+  });
+
+  it("goes straight to the chat when a provider is ready, and keeps the old setup a link away", async () => {
+    await renderApp({ onboardingDone: false });
+    expect(await screen.findByRole("heading", { name: "What should I do?" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Choose your AI" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Set up step by step" }));
+    expect(await screen.findByText("Nothing is sent without your approval.")).toBeTruthy();
+  });
+
+  it("takes an OpenAI key in place of a CLI", async () => {
+    const { api } = await renderApp({ onboardingDone: false }, (api) => {
+      void api.settings.update({ defaultProvider: "openai-api" });
+    });
+    const setKey = vi.spyOn(api.providers, "setOpenAiKey");
+    await userEvent.click(await screen.findByRole("button", { name: "Enter an OpenAI key" }));
+    await userEvent.type(screen.getByLabelText("OpenAI API key"), "sk-test-1234567890");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(setKey).toHaveBeenCalledWith("sk-test-1234567890");
+    expect(await screen.findByRole("heading", { name: "What should I do?" })).toBeTruthy();
+  });
+});

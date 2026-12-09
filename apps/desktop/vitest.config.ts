@@ -8,5 +8,7 @@ export default defineProject({
     // `// @vitest-environment happy-dom` comment at the top of the file.
     environment: "node",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+    // Whole-window flows (first run, onboarding) click through many screens.
+    testTimeout: 15_000,
   },
 });

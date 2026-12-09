@@ -563,8 +563,12 @@ describe("settings", () => {
 });
 
 describe("onboarding", () => {
+  const stepByStep = () =>
+    userEvent.click(screen.getByRole("button", { name: "Set up step by step" }));
+
   it("can be completed against the mock", async () => {
     const { api } = await renderApp({ onboardingDone: false });
+    await stepByStep();
     const update = vi.spyOn(api.settings, "update");
     const next = () =>
       userEvent.click(screen.getByRole("button", { name: /^(Next|Get started)$/ }));
@@ -605,6 +609,7 @@ describe("onboarding", () => {
 
   it("edits the integration it just added when going back", async () => {
     const { api } = await renderApp({ onboardingDone: false });
+    await stepByStep();
     const save = vi.spyOn(api.integrations, "save");
     const next = () =>
       userEvent.click(screen.getByRole("button", { name: /^(Next|Get started)$/ }));
