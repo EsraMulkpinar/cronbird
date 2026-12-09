@@ -2,68 +2,65 @@
 
 Scheduled AI automations that do the checking for you and wait for your approval.
 
-Cronbird runs your automations on a schedule: "which of my pull requests have new
-review comments", "which mentions haven't I answered", "what broke overnight". An
-agent reads your tools, and everything that needs you lands in one inbox, often with
+Cronbird runs automations on a schedule: "which of my pull requests have new review
+comments", "which mentions haven't I answered", "what broke overnight". An AI reads
+the tools you connected, and everything that needs you lands in one inbox, often with
 a draft ready. **Nothing leaves your computer on your behalf until you click.**
 
-> **Status:** early development. Nothing to install yet. See the [roadmap](#roadmap).
+<p>
+  <img src="docs/images/approve-draft.png" alt="Reviewing a drafted reply before sending it" width="49%">
+  <img src="docs/images/tool-catalog.png" alt="Picking a tool to connect from the catalog" width="49%">
+</p>
+<p>
+  <img src="docs/images/tool-switches.png" alt="Switching each tool on or off" width="49%">
+  <img src="docs/images/automation-editor.png" alt="Choosing a schedule for an automation" width="49%">
+</p>
 
 ## Install
 
 Installers for macOS, Windows and Linux will be on the
 [Releases](https://github.com/EsraMulkpinar/cronbird/releases) page. Until the
-first release, build from source (see [Development](#development)).
+first release, build from source:
 
-## Features
+```sh
+pnpm install
+cd apps/desktop && pnpm dev
+```
 
-- **Automations on a schedule**, with catch-up for runs missed while your
-  computer slept.
-- **One inbox** with a row per pull request, thread or issue. "Seen" hides a row
-  until something about it changes.
-- **Drafts you approve.** Replies and comments are proposed with the exact text;
-  you edit and approve, and Cronbird checks nothing changed before sending.
-- **Templates** to start from: review comments waiting on you, issues assigned to
-  you, unanswered mentions with a reply draft, broken CI or merge conflicts, a
-  morning summary.
-- **Automations are Markdown files** you can keep in git and share.
-- **Dry runs** that show every tool call and what would have been reported.
-- **macOS, Windows and Linux**, in English and Turkish.
+## How to use it
+
+1. **Connect an AI.** Use the `claude` or `codex` CLI you already signed in to, or an
+   OpenAI API key, which is kept in your OS keychain.
+2. **Connect your tools.** Pick one from the catalog and sign in in your browser:
+   Linear, Notion, Sentry, Atlassian, Stripe, Vercel, Cloudflare, Intercom, Square,
+   Zapier, Webflow or monday.com. GitHub signs in with a one-time code or uses your
+   existing `gh` login. Any other [MCP](https://modelcontextprotocol.io) server can be
+   added by hand.
+3. **Choose what the AI may do.** Each tool has an on/off switch. New and changed
+   tools start Off. A tool you turn on can only read if its server marks it
+   read-only; otherwise it asks first.
+4. **Pick a template**, or start from a blank automation. Schedules are presets like
+   "Weekdays" or "A few times a day"; a cron expression is under Advanced.
+5. **Try it.** A test run shows what the AI looked at and what it would report. It
+   never sends anything.
+6. **Work through the inbox.** It counts what is waiting and marks what needs a
+   look. Drafts are shown with the exact text; edit and approve, or dismiss.
+
+Cronbird is available in English and Turkish, with light and dark mode.
 
 ## Principles
 
-- **You approve every outside effect.** The agent can only read. Sending a message,
-  posting a comment or changing a ticket is proposed as an action, and Cronbird
-  performs it itself after your click, with exactly the arguments you saw. If the
-  thing changed in the meantime, the action is refused, not sent.
+- **You approve every outside effect.** The AI can only read. Sending a message,
+  posting a comment or changing a ticket is proposed as a draft, and Cronbird
+  performs it itself after your click, with exactly the details you saw. It checks
+  the source again first; if something changed in the meantime, nothing is sent.
+  When it cannot tell whether a send went through, it never retries on its own.
 - **No data collection.** No account, no server, no telemetry, no analytics, no crash
   reporting. Your automations, inbox and history stay on your machine; keys stay in
   your OS keychain. The only request Cronbird makes on its own is the update check
   against GitHub Releases, and you can turn it off.
-- **Bring your own AI.** Use the `claude` or `codex` CLI you already signed in to, or
-  an API key. Cronbird never reads or stores your subscription login.
-- **Bring your own tools.** Integrations are [MCP](https://modelcontextprotocol.io)
-  servers you connect. Every tool starts blocked until you mark it read or write.
-
-## How it works
-
-1. **Automation**: a prompt, the tools it may read, a schedule and an AI provider.
-2. **Run**: on schedule (or when you press Run), the agent reads what it was allowed
-   to and reports items. A run missed while your computer slept is caught up once.
-3. **Inbox**: one row per subject. "Seen" hides a row until something about it changes.
-4. **Action**: a proposed outside effect. You can edit the allowed fields, then approve.
-   Cronbird re-checks the source, calls the tool once, and records the outcome. When it
-   cannot tell whether a call went through, it never retries on its own.
-
-## Roadmap
-
-| Phase | Scope                                                                              |
-| ----- | ---------------------------------------------------------------------------------- |
-| 0     | Repository, CI, domain model, decisions                                            |
-| 1     | Storage, automation file format, scheduler with catch-up, MCP gateway, CLI runners |
-| 2     | Inbox and automations UI, approvals, snooze, undo list, keychain, onboarding       |
-| 3     | Templates, deterministic sources, hand-off to coding agents                        |
-| 4     | Signed releases for macOS, Windows and Linux, auto-update, public beta             |
+- **Your AI subscription stays yours.** Cronbird runs the `claude` or `codex` CLI you
+  installed. It never embeds, reads or stores your subscription login or its tokens.
 
 ## Development
 
@@ -96,10 +93,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 ## Documentation
 
 - [Architecture](docs/architecture.md): packages, the run and approval lifecycles, data locations
-- [Writing automations](docs/automations.md): the file format, prompts, dry runs, sharing
+- [Writing automations](docs/automations.md): the file format, prompts, test runs, sharing
 - [AI providers](docs/providers.md): setting up `claude`, `codex` or an OpenAI key, and their terms
 - [Threat model](docs/threat-model.md): what Cronbird protects against, and what it does not
-- [Decision records](docs/adr/)
+- [Decision records](docs/adr/), for example the [tool catalog](docs/adr/0009-tool-catalog.md),
+  [GitHub sign-in](docs/adr/0010-github-sign-in.md) and [tool switches](docs/adr/0011-tool-switches.md)
 - [Changelog](CHANGELOG.md)
 
 ## License
