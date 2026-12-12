@@ -11,6 +11,7 @@ import {
   IconButton,
   LoadError,
   Loading,
+  Menu,
   Page,
   Toggle,
 } from "../ui/ui.js";
@@ -31,18 +32,21 @@ export function AutomationsScreen() {
       wide
       actions={
         <>
-          <Button
-            variant="ghost"
-            icon="folder"
-            onClick={() => folder.run(() => api().automations.openFolder())}
-          >
-            {t("automations.openFolder")}
-          </Button>
           {q.data && q.data.list.length === 0 ? null : (
             <Button variant="primary" icon="plus" onClick={() => nav.push({ screen: "templates" })}>
               {t("automations.new")}
             </Button>
           )}
+          <Menu
+            label={t("item.more")}
+            items={[
+              {
+                label: t("automations.openFolder"),
+                icon: "folder",
+                onSelect: () => void folder.run(() => api().automations.openFolder()),
+              },
+            ]}
+          />
         </>
       }
     >
@@ -110,7 +114,8 @@ export function automationStatus(
         ? t("automations.justNow")
         : relativeTime(lastRun.startedAt, t.locale, now);
     const failed = t("automations.lastFailed", { when });
-    return { text: lastRun.error ? `${failed}: ${t.message(lastRun.error)}` : failed, fail: true };
+    // The error itself is on the automation's screen, with its fix.
+    return { text: failed, fail: true };
   }
   if (!automation.enabled) return { text: t("automations.off"), fail: false };
   if (paused) return { text: t("automations.pausedShort"), fail: false };

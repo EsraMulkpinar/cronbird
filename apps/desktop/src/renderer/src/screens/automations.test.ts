@@ -33,7 +33,7 @@ describe("automationStatus", () => {
     expect(
       automationStatus(failedView("2026-12-09T09:59:40Z", "usage limit"), false, en, now),
     ).toEqual({
-      text: "Last run failed just now: usage limit",
+      text: "Last run failed just now",
       fail: true,
     });
     expect(automationStatus(failedView("2026-12-09T07:00:00Z"), false, en, now).text).toBe(
@@ -41,7 +41,7 @@ describe("automationStatus", () => {
     );
     const tr = translator("tr");
     expect(automationStatus(failedView("2026-12-09T09:59:40Z", "x"), false, tr, now).text).toBe(
-      "Son çalışma az önce başarısız oldu: x",
+      "Son çalışma az önce başarısız oldu",
     );
   });
 });
