@@ -43,11 +43,38 @@ export function RunStatusChip({ status }: { readonly status: RunSummary["status"
   );
 }
 
-export function ConnectionChip({ connection }: { readonly connection: ConnectionState }) {
+/**
+ * Whether an integration is connected. `plain` (the Apps list) says only
+ * that; the detail screen also counts the tools.
+ */
+export function ConnectionChip({
+  connection,
+  checking = false,
+  plain = false,
+}: {
+  readonly connection: ConnectionState;
+  /** A check is running: says so instead of an old or unknown state. */
+  readonly checking?: boolean;
+  readonly plain?: boolean;
+}) {
   const t = useT();
+  if (checking && connection.state !== "connected") {
+    return (
+      <Chip>
+        <Spinner />
+        {t("integration.checking")}
+      </Chip>
+    );
+  }
   switch (connection.state) {
     case "connected":
-      return <Chip tone="ok">{t.plural("integration.connected", connection.toolCount)}</Chip>;
+      return (
+        <Chip tone="ok">
+          {plain
+            ? t("integration.connectedPlain")
+            : t.plural("integration.connected", connection.toolCount)}
+        </Chip>
+      );
     case "needs-auth":
       return <Chip tone="wait">{t("integration.needsAuth")}</Chip>;
     case "error":

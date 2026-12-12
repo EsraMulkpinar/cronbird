@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { IntegrationInput, IntegrationView, ToolClass } from "../../../shared/api.js";
-import type { CatalogEntry } from "../../../shared/catalog.js";
+import { type CatalogEntry, catalogEntryFor } from "../../../shared/catalog.js";
 import { api, useMutation, useQuery } from "../data.js";
 import { cx, humanizeToolName, isHostPattern, isSlug, slugFromName } from "../format.js";
 import type { MessageKey } from "../i18n.js";
@@ -11,7 +11,6 @@ import { Icon } from "../ui/icons.js";
 import { ConnectionChip } from "../ui/status.js";
 import {
   Button,
-  Chip,
   Disclosure,
   EmptyState,
   ErrorText,
@@ -24,17 +23,66 @@ import {
   Toggle,
   ToneDot,
 } from "../ui/ui.js";
-import { CatalogConnect, ConnectPicker, SignInAgain, SignInAgainLink } from "./connect.js";
+import {
+  CatalogConnect,
+  ConnectPicker,
+  Monogram,
+  SignInAgain,
+  SignInAgainLink,
+} from "./connect.js";
 
 type Integration = IntegrationView["integration"];
 type Tool = Integration["tools"][number];
 
 const needsReview = (tool: Tool) => tool.reviewedHash !== tool.hash;
 
+/** Integrations checked once this session, so opening a screen again does not reconnect. */
+const autoChecked = new Set<string>();
+
+/**
+ * Connects, once per session, the integrations whose state is not known yet,
+ * so a screen shows "Connected" or what is wrong instead of "not checked".
+ * The same read-only refresh as the Refresh button: new tools still start Off.
+ * Returns the ids being checked.
+ */
+function useAutoCheck(views: readonly IntegrationView[] | undefined): ReadonlySet<string> {
+  const [checking, setChecking] = useState<ReadonlySet<string>>(new Set());
+  const ids = (views ?? [])
+    .filter((v) => v.connection.state === "unknown" && !autoChecked.has(v.integration.id))
+    .map((v) => v.integration.id);
+  const key = ids.join("\n");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` stands for `ids`
+  useEffect(() => {
+    if (ids.length === 0) return;
+    for (const id of ids) autoChecked.add(id);
+    setChecking((s) => new Set([...s, ...ids]));
+    for (const id of ids) {
+      void api()
+        .integrations.refresh(id)
+        .catch(() => undefined)
+        .finally(() =>
+          setChecking((s) => {
+            const next = new Set(s);
+            next.delete(id);
+            return next;
+          }),
+        );
+    }
+  }, [key]);
+  return checking;
+}
+
+/** The catalog id of an integration made from the catalog, for its brand mark. */
+const catalogIdOf = (integration: Integration): string | undefined =>
+  integration.transport.type === "http"
+    ? catalogEntryFor(integration.transport.url)?.id
+    : undefined;
+
 export function IntegrationsScreen() {
   const t = useT();
   const nav = useNav();
   const q = useQuery(["integrations", "automations"], () => api().integrations.list());
+  const checking = useAutoCheck(q.data);
   return (
     <Page
       title={t("integrations.title")}
@@ -74,34 +122,50 @@ export function IntegrationsScreen() {
       ) : (
         <ul className="list">
           {q.data.map((view) => {
-            const review = view.integration.tools.filter(needsReview).length;
+            const { integration } = view;
+            const off = integration.tools.filter(needsReview).length;
+            // Two with the same name: the short id tells them apart.
+            const twin = q.data?.some(
+              (v) => v !== view && v.integration.name.trim() === integration.name.trim(),
+            );
+            const sub = [
+              view.usedBy.length > 0 ? usedBy(view.usedBy, t) : null,
+              off > 0 ? t.plural("integrations.toolsOff", off) : null,
+            ].filter((x) => x !== null);
+            const signIn =
+              view.connection.state === "needs-auth" && integration.transport.type === "http";
             return (
-              <li key={view.integration.id} className="row is-plain">
+              <li key={integration.id} className="row is-plain">
+                <Monogram name={integration.name} id={catalogIdOf(integration)} small />
                 <button
                   type="button"
                   className="row-main"
-                  onClick={() => nav.push({ screen: "integration", id: view.integration.id })}
+                  onClick={() => nav.push({ screen: "integration", id: integration.id })}
                 >
-                  <span className="row-title">{view.integration.name}</span>
-                  {view.usedBy.length > 0 ? (
+                  <span className="row-title">
+                    {integration.name}
+                    {twin ? <span className="row-id">{integration.id}</span> : null}
+                  </span>
+                  {sub.length > 0 ? (
                     <span className="row-sub">
-                      <span className="row-line">{usedBy(view.usedBy, t)}</span>
+                      <span className="row-line">{sub.join(" · ")}</span>
                     </span>
                   ) : null}
                 </button>
                 <div className="row-end">
-                  {view.connection.state === "needs-auth" &&
-                  view.integration.transport.type === "http" ? (
+                  {signIn ? (
                     <SignInAgainLink
                       onClick={() =>
-                        nav.push({ screen: "integration", id: view.integration.id, signIn: true })
+                        nav.push({ screen: "integration", id: integration.id, signIn: true })
                       }
                     />
-                  ) : null}
-                  {review > 0 ? (
-                    <Chip tone="wait">{t.plural("integrations.toReview", review)}</Chip>
-                  ) : null}
-                  <ConnectionChip connection={view.connection} />
+                  ) : (
+                    <ConnectionChip
+                      connection={view.connection}
+                      checking={checking.has(integration.id)}
+                      plain
+                    />
+                  )}
                   <Icon name="next" />
                 </div>
               </li>
@@ -137,6 +201,7 @@ export function IntegrationScreen({
   const ops = useMutation();
   const remove = useMutation();
   const view = q.data?.find((v) => v.integration.id === id);
+  const checking = useAutoCheck(view ? [view] : undefined);
 
   return (
     <Page
@@ -174,7 +239,7 @@ export function IntegrationScreen({
       ) : (
         <>
           <div className="status-bar">
-            <ConnectionChip connection={view.connection} />
+            <ConnectionChip connection={view.connection} checking={checking.has(id) || ops.busy} />
             {view.usedBy.length > 0 ? <span className="hint">{usedBy(view.usedBy, t)}</span> : null}
           </div>
           {view.integration.transport.type === "http" &&
@@ -693,7 +758,13 @@ export function AddIntegration({
     setChoice(null);
   };
   if (choice === null) {
-    return <ConnectPicker onPick={setChoice} onManual={() => setChoice("manual")} />;
+    return (
+      <ConnectPicker
+        onPick={setChoice}
+        onManual={() => setChoice("manual")}
+        onOpen={(id) => onDone(id, true)}
+      />
+    );
   }
   if (choice === "manual") {
     return (

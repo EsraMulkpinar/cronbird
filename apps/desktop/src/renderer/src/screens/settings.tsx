@@ -343,13 +343,16 @@ function UpdatesSection({
   const unavailable = settings.updateChecks && state?.state === "disabled";
   return (
     <Section title={t("settings.updates")}>
-      <Toggle
-        label={t("settings.updateChecks")}
-        hint={unavailable ? t("update.unavailable") : t("settings.updateChecksHint")}
-        checked={settings.updateChecks && !unavailable}
-        disabled={unavailable}
-        onChange={(v) => onPatch({ updateChecks: v })}
-      />
+      {unavailable ? (
+        <p className="hint">{t("update.unavailable")}</p>
+      ) : (
+        <Toggle
+          label={t("settings.updateChecks")}
+          hint={t("settings.updateChecksHint")}
+          checked={settings.updateChecks}
+          onChange={(v) => onPatch({ updateChecks: v })}
+        />
+      )}
       <div className="box-row">
         <span className="hint" aria-live="polite">
           {state && !unavailable

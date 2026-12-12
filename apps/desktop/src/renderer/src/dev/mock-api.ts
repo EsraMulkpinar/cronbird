@@ -873,6 +873,20 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         },
         usedBy: ["New production errors"],
       },
+      // Connected twice from the catalog before it showed "Added"; not checked
+      // yet, so the Apps list checks it on open.
+      {
+        integration: {
+          id: "github-2",
+          name: "GitHub",
+          transport: { type: "http", url: "https://api.githubcopilot.com/mcp/" },
+          tools: ghTools.map((x) => ({ ...x, reviewedHash: null, class: "blocked" as const })),
+          allowedLinkHosts: ["github.com"],
+          createdAt: at(-60 * 24),
+        },
+        connection: { state: "unknown" },
+        usedBy: [],
+      },
     );
 
     const heavyAutomations: [string, string, string, string, string, string][] = [

@@ -460,6 +460,25 @@ describe("integration add", () => {
   });
 });
 
+describe("apps list and catalog", () => {
+  it("checks unknown apps on open, tells twins apart, and opens an app already added", async () => {
+    const { api } = await renderApp({ heavy: true });
+    const refresh = vi.spyOn(api.integrations, "refresh");
+    const save = vi.spyOn(api.integrations, "save");
+    await openTab("Apps");
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalledWith("github-2"));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("github-2")).toBeTruthy();
+    expect(screen.queryByText(/Not checked/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Connect an app" }));
+    const github = await screen.findByRole("button", { name: /^GitHub.*Added/ });
+    expect(github.querySelector("svg.brand-mark")).toBeTruthy();
+    await userEvent.click(github);
+    expect(await screen.findByRole("heading", { name: "GitHub" })).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
 describe("sign in again", () => {
   it("offers Sign in again in the list and signs in from the detail", async () => {
     const { api } = await renderApp();

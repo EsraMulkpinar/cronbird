@@ -4,26 +4,46 @@
  */
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { DeviceCodeView, IntegrationInput, IntegrationView } from "../../../shared/api.js";
-import { CATALOG, type CatalogEntry, monogram } from "../../../shared/catalog.js";
+import { CATALOG, type CatalogEntry, catalogEntryFor, monogram } from "../../../shared/catalog.js";
 import { api, useQuery } from "../data.js";
 import { errorMessage, slugFromName } from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
+import { BRAND_ICONS } from "../ui/brand-icons.js";
 import { Icon } from "../ui/icons.js";
 import { Button, Disclosure, Field, Spinner } from "../ui/ui.js";
 
 // Pick ------------------------------------------------------------------------
 
-/** The catalog as small tiles with a search box; "Something else" is last. */
+/** The id of the integration already made from each catalog entry, if any. */
+function addedIds(views: readonly IntegrationView[] | undefined): ReadonlyMap<string, string> {
+  const added = new Map<string, string>();
+  for (const view of views ?? []) {
+    const t = view.integration.transport;
+    const entry = t.type === "http" ? catalogEntryFor(t.url) : undefined;
+    if (entry && !added.has(entry.id)) added.set(entry.id, view.integration.id);
+  }
+  return added;
+}
+
+/**
+ * The catalog as small tiles with a search box; "Something else" is last. An
+ * app already added shows as such and opens the one there is (`onOpen`)
+ * instead of adding it twice; "Something else" still adds any by hand.
+ */
 export function ConnectPicker({
   onPick,
   onManual,
+  onOpen,
 }: {
   readonly onPick: (entry: CatalogEntry) => void;
   readonly onManual: () => void;
+  readonly onOpen?: (id: string) => void;
 }) {
   const t = useT();
   const [query, setQuery] = useState("");
+  const existing = useQuery(["integrations"], () => api().integrations.list());
+  const added = onOpen ? addedIds(existing.data) : new Map<string, string>();
   const q = query.trim().toLowerCase();
   const shown = q
     ? CATALOG.filter((e) =>
@@ -41,24 +61,34 @@ export function ConnectPicker({
         onChange={(e) => setQuery(e.target.value)}
       />
       <ul className="catalog-grid">
-        {shown.map((entry) => (
-          <li key={entry.id}>
-            <button
-              type="button"
-              className="catalog-tile"
-              data-catalog={entry.id}
-              onClick={() => onPick(entry)}
-            >
-              <Monogram name={entry.name} />
-              <span className="catalog-text">
-                <span className="catalog-name">{entry.name}</span>
-                <span className="catalog-desc" title={entry.description[t.locale]}>
-                  {entry.description[t.locale]}
+        {shown.map((entry) => {
+          const id = added.get(entry.id);
+          return (
+            <li key={entry.id}>
+              <button
+                type="button"
+                className={id ? "catalog-tile is-added" : "catalog-tile"}
+                data-catalog={entry.id}
+                onClick={() => (id && onOpen ? onOpen(id) : onPick(entry))}
+              >
+                <Monogram name={entry.name} id={entry.id} />
+                <span className="catalog-text">
+                  <span className="catalog-name">{entry.name}</span>
+                  {id ? (
+                    <span className="catalog-added">
+                      <Icon name="check" size={12} />
+                      {t("connect.added")}
+                    </span>
+                  ) : (
+                    <span className="catalog-desc" title={entry.description[t.locale]}>
+                      {entry.description[t.locale]}
+                    </span>
+                  )}
                 </span>
-              </span>
-            </button>
-          </li>
-        ))}
+              </button>
+            </li>
+          );
+        })}
         <li>
           <button
             type="button"
@@ -81,17 +111,39 @@ export function ConnectPicker({
   );
 }
 
-/** A neutral letter tile; no third-party logos. */
+/**
+ * An app's tile: its brand mark (Simple Icons, in the text color) for a
+ * catalog app that has one, otherwise a neutral letter.
+ */
 export function Monogram({
   name,
+  id,
   large = false,
+  small = false,
 }: {
   readonly name: string;
+  /** Catalog id, for the brand mark. */
+  readonly id?: string | undefined;
   readonly large?: boolean;
+  readonly small?: boolean;
 }) {
+  const path = id ? BRAND_ICONS[id] : undefined;
+  const size = large ? "is-large" : small ? "is-small" : "";
   return (
-    <span className={large ? "monogram is-large" : "monogram"} aria-hidden="true">
-      {monogram(name)}
+    <span className={`monogram ${size}`.trim()} aria-hidden="true">
+      {path ? (
+        <svg
+          className="brand-mark"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <path d={path} />
+        </svg>
+      ) : (
+        monogram(name)
+      )}
     </span>
   );
 }
@@ -385,7 +437,7 @@ export function CatalogConnect({
         {backLabel ?? t("connect.all")}
       </button>
       <div className="connect-head">
-        <Monogram name={entry.name} large />
+        <Monogram name={entry.name} id={entry.id} large />
         <div className="connect-title">
           <span className="connect-name">{entry.name}</span>
           <span className="hint">{entry.description[t.locale]}</span>
