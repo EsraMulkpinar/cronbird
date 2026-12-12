@@ -562,7 +562,8 @@ function CreateCard({
           </Button>
         ) : (
           <Button
-            variant="primary"
+            // While a tool is still to connect, Connect is the one primary step.
+            variant={result.missing.length > 0 ? "default" : "primary"}
             small
             icon="check"
             busy={saving}
