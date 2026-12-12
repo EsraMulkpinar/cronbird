@@ -242,7 +242,7 @@ function ProviderRow({ info }: { readonly info: ProviderInfo }) {
       {s.state === "ready" ? (
         <span className="hint">
           {t("provider.version", { version: s.version })}
-          {s.warning ? ` · ${s.warning}` : ""}
+          {s.warning ? ` · ${t.message(s.warning)}` : ""}
         </span>
       ) : info.kind === "openai-api" ? null : (
         <span className="hint pre">{t.message(s.hint)}</span>

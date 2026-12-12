@@ -1097,7 +1097,7 @@ function ProviderPicker({
             <span className="tile-title">{providerLabel(p.kind, t)}</span>
             <span className="tile-body">
               {p.status.state === "ready"
-                ? `${p.status.version}${p.status.warning ? ` · ${p.status.warning}` : ""}`
+                ? `${p.status.version}${p.status.warning ? ` · ${t.message(p.status.warning)}` : ""}`
                 : t(`providerState.${p.status.state}`)}
             </span>
           </label>

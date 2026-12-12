@@ -15,6 +15,14 @@ describe("localizeMessage", () => {
         "tr",
       ),
     ).toMatch(/^claude-cli: Claude Code'da oturum açılmamış/);
+    expect(
+      localizeMessage(
+        "Claude Code 2.1.340 is newer than the newest version Cronbird was tested with (2.1.339). It should work; report a bug if runs fail.",
+        "tr",
+      ),
+    ).toBe(
+      "Claude Code 2.1.340, Cronbird'ün denendiği en yeni sürümden (2.1.339) daha yeni. Çalışması beklenir; çalışmalar başarısız olursa hata bildir.",
+    );
   });
 
   it("translates the item prefix of run warnings", () => {

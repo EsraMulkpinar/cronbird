@@ -108,6 +108,11 @@ const TR: readonly Rule[] = [
     (m) =>
       `${m[1]} ${m[2]} çok eski; Cronbird ${m[3]} veya daha yenisini istiyor. Güncelleyip tekrar dene.`,
   ],
+  [
+    /^(.+) (\S+) is newer than the newest version Cronbird was tested with \((\S+)\)\. It should work; report a bug if runs fail\.$/,
+    (m) =>
+      `${m[1]} ${m[2]}, Cronbird'ün denendiği en yeni sürümden (${m[3]}) daha yeni. Çalışması beklenir; çalışmalar başarısız olursa hata bildir.`,
+  ],
   // Runs
   [/^This automation is already running\.$/, () => "Bu otomasyon zaten çalışıyor."],
   [
