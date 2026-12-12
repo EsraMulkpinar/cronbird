@@ -76,7 +76,7 @@ test("connect, classify, run, approve: the tool is called once with the edited t
   expect(action?.state).toBe("proposed");
 
   await page.getByRole("button", { name: "Review", exact: true }).click();
-  const text = page.getByLabel("text", { exact: true });
+  const text = page.getByLabel("Text", { exact: true });
   await expect(text).toHaveValue("Looking now.");
   await text.fill("On it, give me 10 minutes.");
   await snap("e2e-results/approval.png");

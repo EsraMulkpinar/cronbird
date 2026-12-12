@@ -17,6 +17,9 @@ describe("approval screen", () => {
   it("shows the exact arguments and the promise", async () => {
     await renderApp();
     await openReview("#482 Add retry with backoff to webhook delivery");
+    // Where it goes waits under Details, one click away.
+    expect(screen.queryByText("github/create_issue_comment")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(screen.getByText("github/create_issue_comment")).toBeTruthy();
     expect(
       screen.getByText("Approving checks once more, then sends this exactly once."),
@@ -30,7 +33,7 @@ describe("approval screen", () => {
     const { api } = await renderApp();
     const approve = vi.spyOn(api.actions, "approve");
     await openReview("#482 Add retry with backoff to webhook delivery");
-    const body = screen.getByRole("textbox", { name: "body" });
+    const body = screen.getByRole("textbox", { name: "Body" });
     await userEvent.clear(body);
     await userEvent.type(body, "Thanks, fixed.");
     await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
@@ -50,7 +53,7 @@ describe("approval screen", () => {
     const { api } = await renderApp();
     const approve = vi.spyOn(api.actions, "approve");
     await openReview("Dana asked when the 2.4 release goes out");
-    const field = screen.getByRole("textbox", { name: "unfurl_links" });
+    const field = screen.getByRole("textbox", { name: "Unfurl links" });
     await userEvent.clear(field);
     await userEvent.type(field, "nope");
     await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
@@ -126,7 +129,7 @@ describe("approval screen", () => {
   it("shows the action log", async () => {
     await renderApp();
     await openReview("#468 Thank the reviewer");
-    expect(await screen.findByRole("region", { name: "History" })).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: "History" }));
     expect(screen.getAllByText("The connection closed after the request was sent.").length).toBe(2);
   });
 });

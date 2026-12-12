@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Action, InboxEntryView } from "../../../shared/api.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
-import { cx, dateTime, relativeTime } from "../format.js";
+import { cx, dateTime, humanizeToolName, relativeTime } from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
@@ -111,6 +111,8 @@ export function ItemScreen({ itemId }: { readonly itemId: string }) {
   const entry = q.data
     ? [...q.data.entries, ...q.data.attention].find((e) => e.item.id === itemId)
     : undefined;
+  // One recommended next step: the first change waiting for approval.
+  const firstProposed = entry?.actions.find((a) => a.state === "proposed")?.id;
   return (
     <Page
       title={t("item.title")}
@@ -135,10 +137,11 @@ export function ItemScreen({ itemId }: { readonly itemId: string }) {
                 {entry.actions.map((action) => (
                   <li key={action.id} className="box-row">
                     <span className="box-row-text">{action.label}</span>
-                    <ActionStateChip state={action.state} />
+                    {/* Waiting is what this list is about; only other states get a chip. */}
+                    {action.state === "proposed" ? null : <ActionStateChip state={action.state} />}
                     <Button
                       small
-                      variant={action.state === "proposed" ? "primary" : "default"}
+                      variant={action.id === firstProposed ? "primary" : "default"}
                       onClick={() => nav.push({ screen: "approval", actionId: action.id })}
                     >
                       {t("inbox.review")}
@@ -303,15 +306,14 @@ function ApprovalBody({
       actions={entry ? <ItemMenu entry={entry} /> : undefined}
       footer={footer}
     >
-      {entry ? <ItemContent entry={entry} /> : null}
+      {entry ? <ItemContent entry={entry} compact /> : null}
 
       <section className="action-box" aria-label={action.label} ref={boxRef}>
         <div className="action-head">
           <div className="action-name">
             <span className="action-label">{action.label}</span>
-            <code className="action-tool">{toolName}</code>
           </div>
-          <ActionStateChip state={action.state} />
+          {canEdit ? null : <ActionStateChip state={action.state} />}
         </div>
 
         {editKeys.map((key) => (
@@ -328,35 +330,42 @@ function ApprovalBody({
             }}
           />
         ))}
-        {fixedKeys.length > 0 ? (
-          <dl className="args">
-            {fixedKeys.map((key) => (
-              <div key={key} className="arg">
-                <dt>{key}</dt>
-                <dd className={cx(typeof action.args[key] !== "string" && "mono")}>
-                  {typeof action.args[key] === "string" ? (
-                    <LongText text={action.args[key]} />
-                  ) : (
-                    <pre>{toText(action.args[key])}</pre>
-                  )}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        ) : null}
         {keys.length === 0 ? <p className="muted">{t("approval.noArgs")}</p> : null}
-        {action.precondition ? (
-          <div className="hint">
-            {t("approval.precondition", {
-              tool: `${action.precondition.tool.integrationId}/${action.precondition.tool.tool}`,
-            })}
-            {Object.keys(action.precondition.args).length > 0 ? (
-              <Disclosure summary={t("run.args")}>
+        {/* Where it goes and how it is re-checked: one click away, and open when
+            there is nothing to edit, so what is sent is always in view. */}
+        <Disclosure
+          className="action-details"
+          summary={t("common.details")}
+          defaultOpen={canEdit && editKeys.length === 0 && fixedKeys.length > 0}
+        >
+          <code className="action-tool">{toolName}</code>
+          {fixedKeys.length > 0 ? (
+            <dl className="args">
+              {fixedKeys.map((key) => (
+                <div key={key} className="arg">
+                  <dt>{key}</dt>
+                  <dd className={cx(typeof action.args[key] !== "string" && "mono")}>
+                    {typeof action.args[key] === "string" ? (
+                      <LongText text={action.args[key]} />
+                    ) : (
+                      <pre>{toText(action.args[key])}</pre>
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
+          {action.precondition ? (
+            <div className="hint">
+              {t("approval.precondition", {
+                tool: `${action.precondition.tool.integrationId}/${action.precondition.tool.tool}`,
+              })}
+              {Object.keys(action.precondition.args).length > 0 ? (
                 <pre className="code-box">{toText(action.precondition.args)}</pre>
-              </Disclosure>
-            ) : null}
-          </div>
-        ) : null}
+              ) : null}
+            </div>
+          ) : null}
+        </Disclosure>
       </section>
       {canEdit ? <p className="promise">{t("approval.promise")}</p> : null}
 
@@ -387,7 +396,7 @@ function EditableArg({
   const t = useT();
   return (
     <Field
-      label={name}
+      label={humanizeToolName(name)}
       className="arg-editable"
       hint={json ? t("approval.jsonHint") : t("approval.editableHint")}
       error={error}
@@ -481,8 +490,7 @@ function ActionLog({ actionId, version }: { readonly actionId: string; readonly 
   const q = useQuery(["inbox"], () => api().actions.log(actionId), `${actionId}:${version}`);
   if (!q.data || q.data.length === 0) return null;
   return (
-    <section className="section" aria-label={t("approval.log")}>
-      <h3 className="section-title">{t("approval.log")}</h3>
+    <Disclosure className="section" summary={t("approval.log")}>
       <ol className="log">
         {q.data.map((entry) => (
           <li key={entry.id}>
@@ -496,7 +504,7 @@ function ActionLog({ actionId, version }: { readonly actionId: string; readonly 
           </li>
         ))}
       </ol>
-    </section>
+    </Disclosure>
   );
 }
 
