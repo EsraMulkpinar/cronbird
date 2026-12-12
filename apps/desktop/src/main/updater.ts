@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { app } from "electron";
 import electronUpdater from "electron-updater";
 import type { UpdateState } from "../shared/api.js";
@@ -24,7 +26,9 @@ export function createUpdater(options: {
     options.changed();
   };
 
-  const supported = app.isPackaged;
+  // A build without an update feed (e.g. `electron-builder --dir` from source)
+  // has no app-update.yml: it cannot update, which is not an error.
+  const supported = app.isPackaged && existsSync(join(process.resourcesPath, "app-update.yml"));
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowPrerelease = false;
