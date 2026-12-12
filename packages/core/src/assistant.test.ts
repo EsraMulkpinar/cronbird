@@ -165,7 +165,7 @@ describe("buildAssistantPrompt", () => {
     const en = buildAssistantPrompt([{ role: "user", text: "x" }], context());
     expect(en).not.toContain('"sen"');
     expect(en).toContain('name the "Apps" screen');
-    expect(en).toContain("approves it there before it is sent");
+    expect(en).toContain("approves it in the inbox before anything is written");
   });
 });
 
