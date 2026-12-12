@@ -18,6 +18,7 @@ import {
   InlineConfirm,
   LoadError,
   Loading,
+  Menu,
   Page,
   Section,
   Toggle,
@@ -83,6 +84,9 @@ export function IntegrationsScreen() {
   const nav = useNav();
   const q = useQuery(["integrations", "automations"], () => api().integrations.list());
   const checking = useAutoCheck(q.data);
+  // The row whose "Remove?" question is open, straight from the list.
+  const [removing, setRemoving] = useState<string | null>(null);
+  const remove = useMutation();
   return (
     <Page
       title={t("integrations.title")}
@@ -153,7 +157,31 @@ export function IntegrationsScreen() {
                   ) : null}
                 </button>
                 <div className="row-end">
-                  {signIn ? (
+                  {removing === integration.id ? (
+                    <div className="confirm">
+                      <span>{t("integrations.removeConfirm", { name: integration.name })}</span>
+                      <Button
+                        small
+                        variant="danger"
+                        busy={remove.busy}
+                        onClick={async () => {
+                          const ok = await remove.run(async () => {
+                            await api().integrations.remove(integration.id);
+                            return true;
+                          });
+                          if (ok) {
+                            setRemoving(null);
+                            q.reload();
+                          }
+                        }}
+                      >
+                        {t("integrations.removeYes")}
+                      </Button>
+                      <Button small variant="ghost" onClick={() => setRemoving(null)}>
+                        {t("common.cancel")}
+                      </Button>
+                    </div>
+                  ) : signIn ? (
                     <SignInAgainLink
                       onClick={() =>
                         nav.push({ screen: "integration", id: integration.id, signIn: true })
@@ -166,13 +194,23 @@ export function IntegrationsScreen() {
                       plain
                     />
                   )}
-                  <Icon name="next" />
+                  <Menu
+                    label={t("item.more")}
+                    items={[
+                      {
+                        label: t("integrations.remove"),
+                        icon: "trash",
+                        onSelect: () => setRemoving(integration.id),
+                      },
+                    ]}
+                  />
                 </div>
               </li>
             );
           })}
         </ul>
       )}
+      <ErrorText error={remove.error} />
     </Page>
   );
 }
