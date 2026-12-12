@@ -26,6 +26,33 @@ import type {
   UndoEntry,
   UpdateState,
 } from "../../../shared/api.js";
+import { resolveLocale } from "../../../shared/i18n.js";
+
+/** Turkish names and descriptions of the sample templates. */
+const TEMPLATES_TR: Readonly<
+  Record<string, { name: string; description: string; needs?: readonly string[] }>
+> = {
+  "pr-reviews": {
+    name: "Pull request'lerimdeki inceleme yorumları",
+    description:
+      "Açtığın pull request'lerdeki yeni yorumlar ve başarısız kontroller, yanıt taslaklarıyla.",
+  },
+  mentions: {
+    name: "Yanıtlanmamış bahsetmeler",
+    description: "Senden bahseden ve yanıtlanmamış mesajlar, bir taslakla.",
+    needs: ["Sohbet"],
+  },
+  "assigned-issues": {
+    name: "Bana atanan issue'lar",
+    description: "Sana atanmış yeni ya da değişmiş issue'lar.",
+    needs: ["Issue takip aracı"],
+  },
+  "morning-summary": {
+    name: "Sabah özeti",
+    description: "Gece boyunca araçlarında değişenleri anlatan tek bir öğe.",
+    needs: ["GitHub", "Sohbet"],
+  },
+};
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 type Outcome = "done" | "stale" | "failed" | "unknown";
@@ -1712,7 +1739,15 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       },
     },
 
-    templates: { list: () => wait(templates) },
+    templates: {
+      // Like the app: names and descriptions follow the language setting.
+      list: () =>
+        wait(
+          resolveLocale(settings.language, navigator.languages) === "tr"
+            ? templates.map((tpl) => ({ ...tpl, ...TEMPLATES_TR[tpl.id] }))
+            : templates,
+        ),
+    },
 
     handoff: {
       async draft(itemId) {

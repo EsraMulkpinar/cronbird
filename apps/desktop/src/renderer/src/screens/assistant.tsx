@@ -177,8 +177,11 @@ export function AssistantChat({
   const { entries, busy, error, settled } = useSyncExternalStore(store.subscribe, store.get);
   const [text, setText] = useState("");
   const logRef = useRef<HTMLOListElement>(null);
-  const templates = useQuery([], () =>
-    page ? api().templates.list() : Promise.resolve([] as const),
+  // Template names come in the app's language, so fetch again when it changes.
+  const templates = useQuery(
+    [],
+    () => (page ? api().templates.list() : Promise.resolve([] as const)),
+    t.locale,
   );
   useEffect(() => {
     const last = logRef.current?.lastElementChild as HTMLElement | null | undefined;
