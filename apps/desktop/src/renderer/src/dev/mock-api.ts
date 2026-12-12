@@ -95,6 +95,37 @@ const onClass = (t: {
 }): "read" | "write" =>
   t.annotations?.readOnlyHint === true && t.annotations.destructiveHint !== true ? "read" : "write";
 
+/** Like core's isDestructiveTool. */
+const destructive = (t: {
+  readonly name: string;
+  readonly annotations?: { readonly destructiveHint?: boolean };
+}) =>
+  t.annotations?.destructiveHint === true ||
+  /delete|remove|destroy|purge|erase|trash|wipe/i.test(t.name);
+
+/** Like core's writeToolCandidates: change tools the assistant may offer as "asks first". */
+const writeCandidates = <
+  T extends {
+    readonly name: string;
+    readonly class: string;
+    readonly hash: string;
+    readonly reviewedHash: string | null;
+    readonly annotations?: { readonly readOnlyHint?: boolean; readonly destructiveHint?: boolean };
+  },
+>(
+  tools: readonly T[],
+): T[] =>
+  tools.filter((t) => {
+    const changed = t.reviewedHash !== null && t.reviewedHash !== t.hash;
+    const current = t.reviewedHash === t.hash ? t.class : "blocked";
+    return (
+      !changed &&
+      current !== "read" &&
+      (onClass(t) === "write" || current === "write") &&
+      !destructive(t)
+    );
+  });
+
 export function createMockApi(options: MockOptions = {}): MockApi {
   const latency = options.latencyMs ?? 120;
   const executeMs = options.executeMs ?? 900;
@@ -873,6 +904,33 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         },
         usedBy: ["New production errors"],
       },
+      // Notion: reads are on, the change tools are Off until a card allows them.
+      {
+        integration: {
+          id: "notion",
+          name: "Notion",
+          transport: { type: "http", url: "https://mcp.notion.com/mcp" },
+          tools: [
+            tool("notion-search", "Search the Notion workspace and connected sources.", "read"),
+            tool("notion-fetch", "Retrieve a Notion page or database by URL or ID.", "read"),
+            tool(
+              "notion-create-pages",
+              "Create one or more Notion pages with properties and content.",
+              "write",
+            ),
+            tool("notion-update-page", "Update a Notion page's properties or content.", "blocked"),
+            {
+              ...tool("notion-move-pages", "Move pages to a new parent.", "blocked"),
+              annotations: { readOnlyHint: false, destructiveHint: true },
+            },
+            tool("notion-delete-page", "Move a Notion page to the trash.", "blocked"),
+          ],
+          allowedLinkHosts: ["notion.so", "notion.site"],
+          createdAt: at(-60 * 24 * 4),
+        },
+        connection: { state: "connected", toolCount: 6 },
+        usedBy: ["Notion note: What is Claude Duet?"],
+      },
       // Connected twice from the catalog before it showed "Added"; not checked
       // yet, so the Apps list checks it on open.
       {
@@ -1108,6 +1166,79 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         });
       }
     }
+
+    // A one-off Notion note the assistant set up; its draft waits for approval.
+    const tomorrow = new Date(base + 24 * 3600_000);
+    automations.push({
+      id: "notion-note",
+      automation: {
+        id: "notion-note",
+        name: "Notion note: What is Claude Duet?",
+        description: "Drafts a short Notion note; it is created only after you approve it.",
+        enabled: true,
+        provider: "claude-cli",
+        model: "",
+        schedule: {
+          cron: `0 10 ${tomorrow.getDate()} ${tomorrow.getMonth() + 1} *`,
+          timeZone: localZone,
+          catchUpMinutes: 120,
+        },
+        readTools: [ref("notion", "notion-search")],
+        actionTools: [ref("notion", "notion-create-pages")],
+        limits,
+        language: "en",
+        prompt:
+          'Draft a short Notion page titled "What is Claude Duet?" that explains it in a few sentences. Propose it with notion-create-pages so I can approve it.',
+      },
+      fileErrors: [],
+      toolProblems: [],
+      lastRun: null,
+      running: false,
+      nextDueAt: `${tomorrow.toISOString().slice(0, 11)}10:00:00.000Z`,
+      filePath: "~/Cronbird/automations/notion-note.md",
+    });
+    const noteRun = addRun({
+      automationId: "notion-note",
+      trigger: "manual",
+      status: "succeeded",
+      startedAt: at(-12),
+      finishedAt: at(-11),
+      itemCount: 1,
+      toolCallCount: 2,
+      costUsd: 0.04,
+    });
+    items.unshift(
+      item({
+        id: "notion-item",
+        automationId: "notion-note",
+        runId: noteRun.id,
+        subject: "notion:new-page:claude-duet",
+        title: "New page: What is Claude Duet?",
+        reason: "A short note is drafted. It is created in Notion once you approve it.",
+        tone: "wait",
+        createdAt: at(-11),
+      }),
+    );
+    actions.unshift({
+      id: "notion-act",
+      itemId: "notion-item",
+      runId: noteRun.id,
+      label: "Create the page in Notion",
+      tool: ref("notion", "notion-create-pages"),
+      args: {
+        pages: [
+          {
+            properties: { title: "What is Claude Duet?" },
+            content:
+              "Claude Duet is a way of working where two Claude sessions pair on one task: one writes, the other reviews.\n\n- The writer proposes a change.\n- The reviewer checks it and asks questions.\n- You approve what is kept.",
+          },
+        ],
+        parent: { page_id: "1f2e3d4c5b6a" },
+      },
+      editable: ["pages"],
+      state: "proposed",
+      createdAt: at(-11),
+    });
   }
 
   const providers = (): ProviderInfo[] => [
@@ -1281,6 +1412,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         ],
       };
     }
+    const write = mockWriteRequest(last);
+    if (write) return write;
     if (automation && /only|sadece|change|değiştir|instead/.test(last)) {
       const { id, ...before } = automation;
       const hour = /(\d{1,2})/.exec(last)?.[1] ?? "10";
@@ -1300,6 +1433,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         version: mockVersion(before),
         summary: monday ? "Only on Mondays." : "A new time.",
         dropped: [],
+        writeTools: [],
       };
     }
     const commands = [
@@ -1316,6 +1450,79 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     }
     const draft = mockDraft(messages, settings.defaultTimeZone, settings.defaultProvider);
     return draft.kind === "draft" ? { ...draft, kind: "create" } : draft;
+  };
+
+  /**
+   * A request to write something (a Notion note, a review comment on a PR):
+   * a one-off draft whose change tool the card offers to allow, like the
+   * main process does with the tools the integration really has.
+   */
+  const mockWriteRequest = (text: string): AssistantResult | null => {
+    const tr = /[çğıöşü]|oluştur|hazırla|incele/.test(text);
+    const notion = /notion/.test(text) && /oluştur|create|not\b|note|sayfa|page/.test(text);
+    const review =
+      /\bpr\b|pull request|#\d+/.test(text) && /review|incele|yorum|comment/.test(text);
+    if (!notion && !review) return null;
+    const integrationId = notion ? "notion" : "github";
+    const view = integrations.find((v) => v.integration.id === integrationId);
+    const tools = view?.integration.tools ?? [];
+    const isOn = (name: string) =>
+      tools.some((t) => t.name === name && t.class === "read" && t.reviewedHash === t.hash);
+    const readTools = (
+      notion ? ["notion-search"] : ["pull_request_read", "get_pull_request", "list_review_comments"]
+    )
+      .filter(isOn)
+      .map((name) => ref(integrationId, name));
+    const wanted = notion
+      ? ["notion-create-pages"]
+      : ["add_issue_comment", "create_issue_comment", "pull_request_review_write"];
+    const allowed = new Set(writeCandidates(tools).map((t) => t.name));
+    const writeTools = wanted.filter((n) => allowed.has(n)).map((n) => ref(integrationId, n));
+    const title = /"([^"]{1,80})"|“([^”]{1,80})”/.exec(text);
+    const quoted = title?.[1] ?? title?.[2];
+    const pr = /#(\d+)/.exec(text)?.[1] ?? "512";
+    const tomorrow = new Date(Date.now() + 24 * 3600_000);
+    const name = notion
+      ? tr
+        ? `Notion notu: ${quoted ?? "Kısa not"}`
+        : `Notion note: ${quoted ?? "Short note"}`
+      : tr
+        ? `PR #${pr} incelemesi`
+        : `Review PR #${pr}`;
+    const summary = notion
+      ? tr
+        ? "Kısa bir Notion sayfası taslağı hazırlar; sen onaylayınca oluşturulur. “Şimdi çalıştır” ile hemen hazırlanır."
+        : "Drafts a short Notion page; it is created once you approve it. “Run now” prepares it right away."
+      : tr
+        ? "PR'ı okuyup bir inceleme yorumu taslağı hazırlar; sen onaylayınca gönderilir."
+        : "Reads the PR and drafts a review comment; it is posted once you approve it.";
+    const draft: AutomationInput = {
+      name,
+      description: summary,
+      enabled: readTools.length > 0,
+      provider: settings.defaultProvider,
+      model: "",
+      schedule: {
+        cron: `0 10 ${tomorrow.getDate()} ${tomorrow.getMonth() + 1} *`,
+        timeZone: settings.defaultTimeZone,
+        catchUpMinutes: 120,
+      },
+      readTools,
+      actionTools: [],
+      limits: { timeoutSeconds: 600, maxBudgetUsd: 1, maxItems: 50, maxToolCalls: 60 },
+      language: tr ? "tr" : "en",
+      prompt: notion
+        ? `Draft a short Notion page titled "${quoted ?? "Note"}" and propose it with notion-create-pages for approval.`
+        : `Read pull request #${pr}, then draft one review comment and propose it for approval.`,
+    };
+    return {
+      kind: "create",
+      draft,
+      summary,
+      missing: view ? [] : [{ kind: "not-connected", name: notion ? "Notion" : "GitHub" }],
+      dropped: [],
+      writeTools,
+    };
   };
 
   const api: MockApi = {
@@ -1389,7 +1596,20 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         action.finishedAt = new Date().toISOString();
         if (outcome === "done") {
           action.state = "done";
-          action.result = "Comment posted.";
+          // Like a real server: JSON with a link to what was made.
+          action.result =
+            action.tool.integrationId === "notion"
+              ? JSON.stringify({
+                  pages: [
+                    { id: "2c1b0a99", url: "https://www.notion.so/What-is-Claude-Duet-2c1b0a99" },
+                  ],
+                })
+              : action.tool.integrationId === "github"
+                ? JSON.stringify({
+                    id: 2_481_993_201,
+                    html_url: `https://github.com/acme/webhooks/pull/${String(action.args.issue_number ?? 512)}#issuecomment-2481993201`,
+                  })
+                : "Comment posted.";
         } else if (outcome === "stale") {
           action.state = "stale";
         } else if (outcome === "failed") {
@@ -1527,7 +1747,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         draftSeq++;
         await wait(undefined);
       },
-      async pickReadTools(integrationId) {
+      async pickReadTools(integrationId, automation) {
         const view = integrationView(integrationId);
         // Like the main process: read-only, not destructive, not "asks first".
         const candidates = view.integration.tools.filter(
@@ -1536,7 +1756,13 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         const tools = candidates
           .slice(0, candidates.length <= 3 ? 3 : 2)
           .map((t) => ({ name: t.name, description: t.description }));
-        return wait({ kind: "tools" as const, tools }, latency * 3);
+        // A draft that prepares a change also gets one change tool, never a destructive one.
+        const changes = /draft|propose|taslak/i.test(automation.prompt)
+          ? writeCandidates(view.integration.tools)
+              .slice(0, 1)
+              .map((t) => ({ name: t.name, description: t.description }))
+          : [];
+        return wait({ kind: "tools" as const, tools, writeTools: changes }, latency * 3);
       },
     },
 
@@ -1704,6 +1930,21 @@ export function createMockApi(options: MockOptions = {}): MockApi {
             if (!names.includes(t.name) || onClass(t) !== "read" || asksFirst) return t;
             on.push(t.name);
             return { ...t, class: "read" as const, reviewedHash: t.hash };
+          }),
+        };
+        emit("integrations", "automations");
+        return wait(on);
+      },
+      async enableWriteTools(id, names) {
+        const view = integrationView(id);
+        const allowed = new Set(writeCandidates(view.integration.tools).map((t) => t.name));
+        const on: string[] = [];
+        view.integration = {
+          ...view.integration,
+          tools: view.integration.tools.map((t) => {
+            if (!names.includes(t.name) || !allowed.has(t.name)) return t;
+            on.push(t.name);
+            return { ...t, class: "write" as const, reviewedHash: t.hash };
           }),
         };
         emit("integrations", "automations");
@@ -1921,6 +2162,7 @@ function mockDraft(
     summary,
     missing: linear ? [{ kind: "not-connected", name: "Linear" }] : [],
     dropped: [],
+    writeTools: [],
   };
 }
 

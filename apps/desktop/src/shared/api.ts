@@ -42,6 +42,7 @@ export type {
   Integration,
   ProviderKind,
   ToolClass,
+  ToolRef,
   UndoEntry,
 };
 
@@ -134,11 +135,16 @@ export type AssistantResult =
   | { readonly kind: "cancelled" }
   | { readonly kind: "error"; readonly error: string };
 
-/** Read tools the assistant suggests turning on for a draft; nothing is turned on yet. */
+/**
+ * Tools the assistant suggests turning on for a draft: read tools, and change
+ * tools ("asks first", never destructive) when the draft prepares a change.
+ * Nothing is turned on yet.
+ */
 export type ToolPickResult =
   | {
       readonly kind: "tools";
       readonly tools: readonly { readonly name: string; readonly description: string }[];
+      readonly writeTools: readonly { readonly name: string; readonly description: string }[];
     }
   | { readonly kind: "no-provider" }
   | { readonly kind: "cancelled" }
@@ -387,6 +393,12 @@ export interface CronbirdApi {
      * write or asks-first tool. Resolves with the names that are now read tools.
      */
     enableReadTools(id: string, tools: readonly string[]): Promise<readonly string[]>;
+    /**
+     * The user's click on an assistant card that needs changes: turns on the
+     * named tools as "asks first" (never read), skipping destructive tools and
+     * tools the server changed. Resolves with the names that are now "asks first".
+     */
+    enableWriteTools(id: string, tools: readonly string[]): Promise<readonly string[]>;
     githubOptions(): Promise<GithubSignInOptions>;
     /** Starts a GitHub device sign-in for an integration made with auth "github-device". */
     githubDeviceStart(id: string): Promise<DeviceCodeView>;

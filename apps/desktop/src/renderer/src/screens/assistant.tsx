@@ -17,6 +17,7 @@ import type {
   ChatMessage,
   DraftMissing,
   ToolPickResult,
+  ToolRef,
 } from "../../../shared/api.js";
 import { CATALOG, type CatalogEntry } from "../../../shared/catalog.js";
 import { api, useMutation, useQuery } from "../data.js";
@@ -57,6 +58,7 @@ function toMessages(entries: readonly Entry[]): ChatMessage[] {
           timeZone: d.schedule.timeZone,
           instructions: d.prompt,
           readTools: d.readTools.map((t) => `${t.integrationId}/${t.tool}`),
+          writeTools: r.writeTools.map((t) => `${t.integrationId}/${t.tool}`),
         });
         return [{ role: "assistant", text }];
       }
@@ -70,6 +72,9 @@ function toMessages(entries: readonly Entry[]): ChatMessage[] {
               summary: r.summary,
               name: r.after.name,
               cron: r.after.schedule.cron,
+              ...(r.writeTools.length > 0
+                ? { writeTools: r.writeTools.map((t) => `${t.integrationId}/${t.tool}`) }
+                : {}),
             }),
           },
         ];
@@ -416,6 +421,8 @@ type Pick =
       readonly tools: readonly string[];
       /** The same names made readable; never the server's own title for a tool. */
       readonly labels: readonly string[];
+      /** Change tools it needs, turned on as "asks first" by the same click. */
+      readonly writeTools: readonly string[];
     }
   | { readonly state: "failed"; readonly error: string };
 
@@ -474,6 +481,7 @@ function CreateCard({
               name,
               tools: answer.tools.map((x) => x.name),
               labels: answer.tools.map((x) => humanizeToolName(x.name)),
+              writeTools: answer.writeTools.map((x) => x.name),
             }
           : answer.kind === "error"
             ? { state: "failed", error: answer.error }
@@ -511,7 +519,20 @@ function CreateCard({
     }
   };
 
-  /** The user's click: turn on exactly the listed read tools, then create. */
+  /** Change tools the card lists: the reply's, then those picked after a connect. */
+  const writeRefs: ToolRef[] = [...result.writeTools];
+  for (const [integrationId, pick] of Object.entries(picks)) {
+    if (pick.state !== "ready") continue;
+    for (const tool of pick.writeTools)
+      if (!writeRefs.some((r) => r.integrationId === integrationId && r.tool === tool))
+        writeRefs.push({ integrationId, tool });
+  }
+
+  /**
+   * The user's click: turn on exactly the listed read tools, and the listed
+   * change tools as "asks first" (never as read), then create with those
+   * change tools as the automation's actions.
+   */
   const enableAndCreate = () =>
     run(async () => {
       const refs = [...draft.readTools];
@@ -523,7 +544,8 @@ function CreateCard({
             refs.push({ integrationId, tool });
         }
       }
-      await save({ ...draft, readTools: refs, enabled: refs.length > 0 });
+      const actionTools = await enableWrites(writeRefs);
+      await save({ ...draft, readTools: refs, actionTools, enabled: refs.length > 0 });
     });
 
   const picked = Object.values(picks);
@@ -534,7 +556,9 @@ function CreateCard({
       const pick = id ? picks[id] : undefined;
       return pick?.state === "ready";
     }) &&
-    picked.some((p) => p.state === "ready" && p.tools.length > 0);
+    picked.some((p) => p.state === "ready" && (p.tools.length > 0 || p.writeTools.length > 0));
+  // Nothing left to connect, and changes to allow: the one click allows them.
+  const allowNow = allPicked || (result.missing.length === 0 && writeRefs.length > 0);
   const connectEntry = connecting
     ? result.missing.find((m) => missingKey(m) === connecting)
     : undefined;
@@ -588,12 +612,13 @@ function CreateCard({
           })}
         </ul>
       ) : null}
+      {writeRefs.length > 0 ? <ChangesToAllow refs={writeRefs} /> : null}
       {!draft.enabled && !allPicked ? <p className="hint">{t("chat.savedOff")}</p> : null}
       {errors.map((e) => (
         <ErrorText key={e} error={t.message(e)} />
       ))}
       <div className="chat-card-actions">
-        {allPicked ? (
+        {allowNow ? (
           <Button variant="primary" small icon="check" busy={saving} onClick={enableAndCreate}>
             {t("chat.enableAndCreate")}
           </Button>
@@ -613,6 +638,40 @@ function CreateCard({
           {t("chat.edit")}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Turns on the given change tools as "asks first" (the main process skips
+ * destructive and changed tools and never makes them read) and returns the
+ * ones that are now on, for the automation's actions.
+ */
+async function enableWrites(refs: readonly ToolRef[]): Promise<ToolRef[]> {
+  const out: ToolRef[] = [];
+  const byIntegration = new Map<string, string[]>();
+  for (const r of refs)
+    byIntegration.set(r.integrationId, [...(byIntegration.get(r.integrationId) ?? []), r.tool]);
+  for (const [integrationId, tools] of byIntegration) {
+    const on = await api().integrations.enableWriteTools(integrationId, tools);
+    for (const tool of on) out.push({ integrationId, tool });
+  }
+  return out;
+}
+
+/** The change tools a card will allow, by readable name; each asks before it runs. */
+function ChangesToAllow({ refs }: { readonly refs: readonly ToolRef[] }) {
+  const t = useT();
+  return (
+    <div className="chat-tools is-changes">
+      <span>{t("chat.changesToAllow")}</span>
+      <ul>
+        {refs.map((r) => (
+          <li key={`${r.integrationId}/${r.tool}`} title={`${r.integrationId}/${r.tool}`}>
+            {humanizeToolName(r.tool)}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -714,6 +773,7 @@ function UpdateCard({
   // Changed since the card was made: Apply would be refused again.
   const [stale, setStale] = useState(false);
   const rows = automationDiff(result.before, result.after, t);
+  const { writeTools } = result;
   return (
     <div className="chat-card">
       <div className="chat-card-title">{t("chat.update.title", { name: result.before.name })}</div>
@@ -727,6 +787,7 @@ function UpdateCard({
           </li>
         ))}
       </ul>
+      {writeTools.length > 0 && !done ? <ChangesToAllow refs={writeTools} /> : null}
       {errors.map((e) => (
         <ErrorText key={e} error={t.message(e)} />
       ))}
@@ -746,9 +807,21 @@ function UpdateCard({
               setErrors([]);
               // The editor's save, with the same checks, and only onto the
               // automation as it was when this card was made.
-              const saved = await apply.run(() =>
-                api().automations.save(result.after, result.automationId, result.version),
-              );
+              const saved = await apply.run(async () => {
+                // The user's click allows the new change tools as "asks first";
+                // any that could not be turned on are left out of the actions.
+                const on = await enableWrites(writeTools);
+                const key = (r: ToolRef) => `${r.integrationId}/${r.tool}`;
+                const added = new Set(writeTools.map(key));
+                const allowed = new Set(on.map(key));
+                const after = {
+                  ...result.after,
+                  actionTools: result.after.actionTools.filter(
+                    (r) => !added.has(key(r)) || allowed.has(key(r)),
+                  ),
+                };
+                return api().automations.save(after, result.automationId, result.version);
+              });
               if (!saved) return;
               if (saved.ok) {
                 setDone(true);
@@ -759,7 +832,7 @@ function UpdateCard({
               }
             }}
           >
-            {t("chat.apply")}
+            {writeTools.length > 0 ? t("chat.enableAndApply") : t("chat.apply")}
           </Button>
           <Button
             small

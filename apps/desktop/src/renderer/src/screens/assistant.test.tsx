@@ -34,6 +34,7 @@ describe("assistant", () => {
       version: mockVersion(now),
       summary: "Only Mondays at 10.",
       dropped: [],
+      writeTools: [],
     });
     const save = vi.spyOn(api.automations, "save");
     const box = await openAssistant();
@@ -66,6 +67,7 @@ describe("assistant", () => {
       version: mockVersion(now),
       summary: "Only Mondays at 10.",
       dropped: [],
+      writeTools: [],
     });
     const box = await openAssistant();
     await userEvent.type(box, "only check PRs on Mondays at 10{Enter}");
@@ -86,6 +88,55 @@ describe("assistant", () => {
     const saved = await current(api, "my-pull-requests");
     expect(saved.prompt).toBe("Edited by hand.");
     expect(saved.schedule.cron).toBe(now.schedule.cron);
+  });
+
+  it("allows the change tools a write request needs with the one click, as asks first", async () => {
+    const { api } = await renderApp();
+    const enableWrite = vi.spyOn(api.integrations, "enableWriteTools");
+    const enableRead = vi.spyOn(api.integrations, "enableReadTools");
+    const save = vi.spyOn(api.automations, "save");
+    const box = await openAssistant();
+    await userEvent.type(box, "review PR #482 and prepare a review comment{Enter}");
+
+    const card = (await screen.findByText("Review PR #482")).closest(".chat-card") as HTMLElement;
+    expect(within(card).getByText("Changes you will allow (it asks you first):")).toBeTruthy();
+    expect(within(card).getByText("Create issue comment")).toBeTruthy();
+    expect(enableWrite).not.toHaveBeenCalled();
+
+    await userEvent.click(within(card).getByRole("button", { name: "Allow and create" }));
+    expect(enableWrite).toHaveBeenCalledWith("github", ["create_issue_comment"]);
+    expect(enableRead).not.toHaveBeenCalled();
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionTools: [{ integrationId: "github", tool: "create_issue_comment" }],
+      }),
+    );
+  });
+
+  it("turns an Off change tool on as asks first, never as read", async () => {
+    const { api } = await renderApp();
+    const save = vi.spyOn(api.automations, "save");
+    const now = await current(api, "my-pull-requests");
+    api.assistant.ask = async (): Promise<AssistantResult> => ({
+      kind: "create",
+      draft: { ...now, name: "Open an issue", actionTools: [] },
+      summary: "Drafts an issue for you to approve.",
+      missing: [],
+      dropped: [],
+      writeTools: [{ integrationId: "github", tool: "update_issue" }],
+    });
+    const box = await openAssistant();
+    await userEvent.type(box, "open an issue{Enter}");
+    const card = (await screen.findByText("Open an issue")).closest(".chat-card") as HTMLElement;
+    await userEvent.click(within(card).getByRole("button", { name: "Allow and create" }));
+    await vi.waitFor(() => expect(save).toHaveBeenCalled());
+    expect(save.mock.calls[0]?.[0].actionTools).toEqual([
+      { integrationId: "github", tool: "update_issue" },
+    ]);
+    const github = (await api.integrations.list()).find((v) => v.integration.id === "github");
+    const tool = github?.integration.tools.find((t) => t.name === "update_issue");
+    expect(tool?.class).toBe("write");
+    expect(tool?.reviewedHash).toBe(tool?.hash);
   });
 
   it("keeps the conversation after following a link and coming back", async () => {

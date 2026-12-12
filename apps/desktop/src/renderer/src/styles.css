@@ -3180,6 +3180,7 @@ textarea.input.chat-input {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 6px;
+  margin: 0;
   padding-left: 0;
   list-style: none;
   font-size: 12px;
@@ -3190,6 +3191,12 @@ textarea.input.chat-input {
   border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--muted);
+}
+
+/* Changes it may prepare: each one still waits for an approval. */
+.chat-tools.is-changes ul li {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  color: var(--accent-text);
 }
 
 .chat-connect {

@@ -616,7 +616,10 @@ describe("assistant.ask", () => {
     });
     expect(asked).toHaveLength(1);
     expect(asked[0]?.prompt).toContain("chat/read_thread");
-    expect(asked[0]?.prompt).not.toContain("chat/post");
+    // A change tool is offered only under the changes it can prepare.
+    expect(asked[0]?.prompt).toMatch(
+      /Changes it can prepare for approval[^\n]*\n {2}- chat\/post:/,
+    );
     expect(await core.automations.list()).toEqual([]);
   });
 
@@ -634,10 +637,9 @@ describe("assistant.ask", () => {
     expect(prompt).toMatch(/Available to connect \(not connected\): GitHub, Linear/);
     expect(prompt).not.toContain("sk-abc");
     expect(prompt).not.toContain("mcp.example.com");
-    expect(prompt).not.toContain("chat/post");
   });
 
-  it("never selects a write tool, even when the model names one", async () => {
+  it("never selects a write tool as a read tool or an action, only as a change to allow", async () => {
     answers.push(
       draft({ readTools: ["chat/read_thread", "chat/post"], actionTools: ["chat/post"] }),
     );
@@ -645,8 +647,18 @@ describe("assistant.ask", () => {
     if (result.kind !== "create") throw new Error("expected a draft");
     expect(result.draft.readTools).toEqual([{ integrationId: "chat", tool: "read_thread" }]);
     expect(result.draft.actionTools).toEqual([]);
+    expect(result.writeTools).toEqual([]);
     expect(result.dropped).toEqual(["chat/post"]);
     expect(await core.automations.save(result.draft)).toMatchObject({ ok: true });
+  });
+
+  it("offers the change tools a write request names, and turns nothing on", async () => {
+    answers.push(draft({ writeTools: ["chat/post", "chat/read_thread"] }));
+    const result = await ask("reply to my mentions every morning at 9");
+    if (result.kind !== "create") throw new Error("expected a draft");
+    expect(result.writeTools).toEqual([{ integrationId: "chat", tool: "post" }]);
+    expect(result.draft.actionTools).toEqual([]);
+    expect(result.dropped).toEqual(["chat/read_thread"]);
   });
 
   it("proposes an update that saves through automations.save, keeping actions", async () => {
@@ -764,14 +776,40 @@ describe("turning on read tools from the assistant", () => {
   );
   const fresh: Integration = { ...chat, id: "fresh", name: "Fresh", tools: annotated };
 
-  it("suggests read-only tools with the AI and turns nothing on", async () => {
+  it("suggests read and change tools with the AI and turns nothing on", async () => {
     store.saveIntegration(fresh);
-    answers.push({ ok: true, text: '{"tools":["list_b","create","wipe"]}' });
+    answers.push({
+      ok: true,
+      text: '{"tools":["list_b","create","wipe"],"writeTools":["wipe","create","list_a"]}',
+    });
     const result = await core.assistant.pickReadTools("fresh", { name: "N", prompt: "P" });
-    expect(result).toEqual({ kind: "tools", tools: [{ name: "list_b", description: "B" }] });
+    expect(result).toEqual({
+      kind: "tools",
+      tools: [{ name: "list_b", description: "B" }],
+      writeTools: [{ name: "create", description: "C" }],
+    });
     expect(asked[0]?.prompt).not.toContain("wipe");
-    expect(asked[0]?.prompt).not.toContain("- create");
+    expect(asked[0]?.prompt).toContain("make changes. The user approves every change");
     expect(store.getIntegration("fresh")?.tools.every((t) => t.class === "blocked")).toBe(true);
+  });
+
+  it("turns on change tools only as asks first, never destructive ones", async () => {
+    store.saveIntegration(fresh);
+    const enabled = await core.integrations.enableWriteTools("fresh", ["create", "wipe", "list_a"]);
+    expect(enabled).toEqual(["create"]);
+    const tools = store.getIntegration("fresh")?.tools ?? [];
+    expect(tools.map((t) => [t.name, t.class])).toEqual([
+      ["list_a", "blocked"],
+      ["list_b", "blocked"],
+      ["list_c", "blocked"],
+      ["list_d", "blocked"],
+      ["wipe", "blocked"],
+      ["create", "write"],
+    ]);
+    expect(tools[5]?.reviewedHash).toBe(tools[5]?.hash);
+    await expect(core.integrations.enableWriteTools("fresh", "create" as never)).rejects.toThrow(
+      "Invalid tools.",
+    );
   });
 
   it("turns on only read-only, non-destructive tools on the user's click", async () => {

@@ -16,6 +16,7 @@ import {
   draftIntegrations,
   effectiveClass,
   enableReadTools,
+  enableWriteTools,
   hostAllowed,
   type Integration,
   type IntegrationTransport,
@@ -37,6 +38,7 @@ import {
   transition,
   upcoming,
   validateSchedule,
+  writeToolCandidates,
 } from "@cronbird/core";
 import type { RunDetail, Store } from "@cronbird/store";
 import type {
@@ -559,14 +561,21 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
     const a = automation as { name?: unknown; prompt?: unknown } | null;
     const request = { name: str(a?.name ?? "", 200), prompt: str(a?.prompt ?? "", 4000) };
     const candidates = readToolCandidates(integration.tools);
-    const described = (names: readonly string[]) =>
-      candidates
-        .filter((t) => names.includes(t.name))
-        .map((t) => ({ name: t.name, description: t.description.slice(0, 200) }));
-    if (candidates.length === 0) return { kind: "tools" as const, tools: [] };
-    // A small server: offer all of its read-only tools without asking the AI.
-    if (candidates.length <= 3)
-      return { kind: "tools" as const, tools: described(candidates.map((t) => t.name)) };
+    // Change tools the card may offer as "asks first"; never destructive ones.
+    const writeCandidates = writeToolCandidates(integration.tools);
+    const named =
+      (from: readonly { name: string; description: string }[]) => (names: readonly string[]) =>
+        from
+          .filter((t) => names.includes(t.name))
+          .map((t) => ({ name: t.name, description: t.description.slice(0, 200) }));
+    const described = named(candidates);
+    const describedWrites = named(writeCandidates);
+    const all = candidates.map((t) => t.name);
+    if (candidates.length === 0) return { kind: "tools" as const, tools: [], writeTools: [] };
+    // A small server that makes no changes: offer all of its read-only tools
+    // without asking the AI.
+    if (candidates.length <= 3 && writeCandidates.length === 0)
+      return { kind: "tools" as const, tools: described(all), writeTools: [] };
     const runner = await this.#readyRunner();
     if (!runner) return { kind: "no-provider" as const };
     const controller = this.#beginAsking();
@@ -574,7 +583,7 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       for (let attempt = 0; attempt < 2; attempt++) {
         const answer = await runner.complete({
           system: TOOL_PICK_SYSTEM_PROMPT,
-          prompt: buildToolPickPrompt(request, integration.name, candidates),
+          prompt: buildToolPickPrompt(request, integration.name, candidates, writeCandidates),
           model: "",
           timeoutMs: DRAFT_TIMEOUT_MS,
           signal: controller.signal,
@@ -584,10 +593,15 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
             ? { kind: "cancelled" as const }
             : { kind: "error" as const, error: answer.error };
         }
-        const picked = parseToolPick(answer.text, candidates);
-        if (picked.ok) return { kind: "tools" as const, tools: described(picked.tools) };
+        const picked = parseToolPick(answer.text, candidates, writeCandidates);
+        if (picked.ok)
+          return {
+            kind: "tools" as const,
+            tools: described(candidates.length <= 3 ? all : picked.tools),
+            writeTools: describedWrites(picked.writeTools),
+          };
       }
-      return { kind: "tools" as const, tools: [] };
+      return { kind: "tools" as const, tools: [], writeTools: [] };
     } finally {
       if (this.#asking === controller) this.#asking = null;
     }
@@ -863,6 +877,17 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       if (!Array.isArray(tools) || tools.length > 50) throw new Error("Invalid tools.");
       const names = tools.filter((t): t is string => typeof t === "string");
       const result = enableReadTools(integration, names);
+      this.#d.store.saveIntegration(result.integration);
+      this.#d.changed("integrations");
+      this.#d.changed("automations");
+      return result.enabled;
+    },
+    enableWriteTools: async (id, tools) => {
+      const integration = this.#requireIntegration(id);
+      if (!Array.isArray(tools) || tools.length > 10) throw new Error("Invalid tools.");
+      const names = tools.filter((t): t is string => typeof t === "string");
+      // Only "asks first", never read; never a destructive or changed tool.
+      const result = enableWriteTools(integration, names);
       this.#d.store.saveIntegration(result.integration);
       this.#d.changed("integrations");
       this.#d.changed("automations");

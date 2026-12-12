@@ -42,6 +42,7 @@ export const METHODS = {
     "setToolOn",
     "setAllToolsOn",
     "enableReadTools",
+    "enableWriteTools",
     "githubOptions",
     "githubDeviceStart",
     "githubDeviceFinish",

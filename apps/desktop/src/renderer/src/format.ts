@@ -527,6 +527,9 @@ export function automationDiff(
   add(t("diff.timeZone"), before.schedule.timeZone, after.schedule.timeZone);
   const tools = (a: AutomationInput) => a.readTools.map((r) => r.tool).join(", ") || "–";
   add(t("diff.readTools"), tools(before), tools(after));
+  const actions = (a: AutomationInput) =>
+    a.actionTools.map((r) => humanizeToolName(r.tool)).join(", ") || "–";
+  add(t("diff.actionTools"), actions(before), actions(after));
   const short = (v: string) => {
     const flat = v.replace(/\s+/g, " ").trim();
     return flat.length > 80 ? `${flat.slice(0, 77)}…` : flat;
