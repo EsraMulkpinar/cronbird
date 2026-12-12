@@ -69,6 +69,9 @@ export interface MockOptions {
   readonly now?: Date;
   /** A crowded, realistic account (dev preview: `?heavy`). */
   readonly heavy?: boolean;
+  /** A small demo account (dev preview: `?demo=jira`, with `&lang=tr` for Turkish). */
+  readonly demo?: "jira";
+  readonly language?: Settings["language"];
 }
 
 export interface MockApi extends CronbirdApi {
@@ -179,7 +182,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   const nextId = (prefix: string) => `${prefix}-${++seq}`;
 
   let settings: Settings = {
-    language: "system",
+    language: options.language ?? "system",
     theme: options.theme ?? "system",
     updateChecks: true,
     launchAtLogin: false,
@@ -1238,6 +1241,149 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       editable: ["pages"],
       state: "proposed",
       createdAt: at(-11),
+    });
+  }
+
+  // `?demo=jira`: one connected app and one morning automation that lists the
+  // tasks QA sent back, with a short reading of their comments. All fictional.
+  if (options.demo === "jira") {
+    const tr = options.language === "tr";
+    integrations.length = 0;
+    automations.length = 0;
+    runs.length = 0;
+    items.length = 0;
+    attentionItems.length = 0;
+    actions.length = 0;
+    undo.length = 0;
+    integrations.push({
+      integration: {
+        id: "atlassian",
+        name: "Atlassian",
+        transport: { type: "http", url: "https://mcp.atlassian.com/v1/mcp" },
+        tools: [
+          tool("searchJiraIssuesUsingJql", "Search Jira issues with JQL.", "read"),
+          tool("getJiraIssue", "Get a Jira issue with its comments.", "read"),
+          tool("addCommentToJiraIssue", "Add a comment to a Jira issue.", "blocked"),
+          tool("transitionJiraIssue", "Move a Jira issue to another status.", "blocked"),
+        ],
+        allowedLinkHosts: ["example.atlassian.net"],
+        createdAt: at(-60 * 24 * 3),
+      },
+      connection: { state: "connected", toolCount: 4 },
+      usedBy: [tr ? "QA'den dönenler" : "Returned from QA"],
+    });
+    automations.push({
+      id: "qa-returns",
+      automation: {
+        id: "qa-returns",
+        name: tr ? "QA'den dönenler" : "Returned from QA",
+        description: tr
+          ? "QA'den geri dönen task'ları listeler ve yorumlarını özetler."
+          : "Lists the tasks QA sent back and sums up their comments.",
+        enabled: true,
+        provider: "claude-cli",
+        model: "",
+        schedule: { cron: "0 9 * * *", timeZone: localZone, catchUpMinutes: 120 },
+        readTools: [ref("atlassian", "searchJiraIssuesUsingJql"), ref("atlassian", "getJiraIssue")],
+        actionTools: [],
+        limits,
+        language: tr ? "tr" : "en",
+        prompt: tr
+          ? "QA'den bana geri dönen Jira task'larını listele. Her birinin yorumlarını oku ve neden döndüğünü bir cümleyle söyle."
+          : "List the Jira tasks QA sent back to me. Read the comments on each and say in one sentence why it came back.",
+      },
+      fileErrors: [],
+      toolProblems: [],
+      lastRun: null,
+      running: false,
+      nextDueAt: at(60 * 24),
+      filePath: "~/Cronbird/automations/qa-returns.md",
+    });
+    const qaRun = addRun({
+      automationId: "qa-returns",
+      status: "succeeded",
+      startedAt: at(-3),
+      finishedAt: at(-2),
+      itemCount: 4,
+      toolCallCount: 5,
+      costUsd: 0.06,
+    });
+    const returned: [string, string, string, string, InboxItem["tone"]][] = tr
+      ? [
+          [
+            "TODO-142",
+            "Sepet toplamı indirimden sonra yanlış",
+            "Tekrarlayan hata: QA aynı adımlarla üçüncü kez geri gönderdi.",
+            "QA: “İndirim kodu girilince toplam yine eski fiyatı gösteriyor. Geçen hafta da aynısını yazmıştım.”\n\nQA: “Web'de düzelmiş, mobilde devam ediyor.”\n\nÖzet: düzeltme yalnızca web'e gitmiş. Mobildeki hesaplama ayrı bir yerde duruyor.",
+            "fail",
+          ],
+          [
+            "TODO-138",
+            "Profil fotoğrafı yüklenince döndürülüyor",
+            "Tekrar adımları eksik: QA hatayı yeniden üretemedi.",
+            "QA: “Bende olmuyor. Hangi cihaz, hangi dosya?”\n\nÖzet: cihaz ve örnek dosya yazılmamış. Bunlar eklenince yeniden test edilecek.",
+            "wait",
+          ],
+          [
+            "TODO-131",
+            "Boş liste ekranı",
+            "Tasarım bekleniyor: metin ve görsel henüz gelmedi.",
+            "QA: “Ekran tasarımdaki gibi değil, ama tasarımın son hali de yok.”\n\nTasarım: “Hafta içinde paylaşıyorum.”\n\nÖzet: kod tarafında yapılacak bir şey yok, tasarım bekleniyor.",
+            "info",
+          ],
+          [
+            "TODO-127",
+            "Bildirim ayarları kaydedilmiyor",
+            "Yeni bulgu: kaydet düğmesi çevrimdışıyken sessizce başarısız oluyor.",
+            "QA: “İnternet yokken kaydet'e basınca hiçbir uyarı çıkmıyor, ayar da kaybolup gidiyor.”\n\nÖzet: asıl hata düzelmiş. Bu, çevrimdışı durum için yeni bir istek.",
+            "wait",
+          ],
+        ]
+      : [
+          [
+            "TODO-142",
+            "Cart total is wrong after a discount",
+            "Repeated bug: QA sent it back a third time with the same steps.",
+            "QA: “With a discount code the total still shows the old price. I wrote the same thing last week.”\n\nQA: “Fixed on web, still there on mobile.”\n\nSummary: the fix only reached web. Mobile calculates the total in a separate place.",
+            "fail",
+          ],
+          [
+            "TODO-138",
+            "Profile photo is rotated after upload",
+            "Missing repro steps: QA could not reproduce it.",
+            "QA: “Works for me. Which device, which file?”\n\nSummary: the device and a sample file are not written down. It will be tested again once they are added.",
+            "wait",
+          ],
+          [
+            "TODO-131",
+            "Empty list screen",
+            "Waiting on design: the copy and the artwork have not arrived.",
+            "QA: “The screen does not match the design, but there is no final design either.”\n\nDesign: “I will share it this week.”\n\nSummary: nothing to do in code; waiting on design.",
+            "info",
+          ],
+          [
+            "TODO-127",
+            "Notification settings are not saved",
+            "New finding: Save fails silently while offline.",
+            "QA: “Offline, pressing Save shows no warning and the setting is simply lost.”\n\nSummary: the original bug is fixed. This is a new request for the offline case.",
+            "wait",
+          ],
+        ];
+    returned.forEach(([key, title, reason, body, tone], i) => {
+      items.push(
+        item({
+          id: `qa-${key}`,
+          automationId: "qa-returns",
+          runId: qaRun.id,
+          subject: `jira:${key}`,
+          title: `${key} ${title}`,
+          reason,
+          body,
+          tone,
+          links: [{ label: key, url: `https://example.atlassian.net/browse/${key}` }],
+          createdAt: at(-2 - i),
+        }),
+      );
     });
   }
 

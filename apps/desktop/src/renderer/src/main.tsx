@@ -28,10 +28,13 @@ if ((window as { cronbird?: CronbirdApi }).cronbird !== undefined) {
   import("./dev/mock-api.js").then(({ createMockApi }) => {
     const params = new URLSearchParams(window.location.search);
     const theme = params.get("theme");
+    const lang = params.get("lang");
     Object.defineProperty(window, "cronbird", {
       value: createMockApi({
         onboardingDone: !params.has("onboarding"),
         heavy: params.has("heavy"),
+        ...(params.get("demo") === "jira" ? { demo: "jira" as const } : {}),
+        ...(lang === "en" || lang === "tr" ? { language: lang } : {}),
         ...(theme === "light" || theme === "dark" ? { theme } : {}),
       }),
       configurable: true,
