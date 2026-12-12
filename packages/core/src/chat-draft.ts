@@ -9,7 +9,7 @@ import {
   toolRefKey,
 } from "./domain.js";
 import { isValidTimeZone, validateSchedule } from "./schedule.js";
-import { effectiveClass } from "./tools.js";
+import { effectiveClass, writeToolCandidates } from "./tools.js";
 
 export type * from "./chat-types.js";
 
@@ -23,11 +23,16 @@ export type * from "./chat-types.js";
  * Nothing is saved here; the user does that with a click.
  */
 
-/** A connected integration as the model sees it: only its On read tools. */
+/**
+ * A connected integration as the model sees it: its On read tools, and the
+ * tools that make changes it may ask the user to allow (`writeToolCandidates`).
+ */
 export interface DraftIntegration {
   readonly id: string;
   readonly name: string;
   readonly readTools: readonly { readonly name: string; readonly description: string }[];
+  /** Change tools the card may offer to turn on as "asks first"; none are destructive. */
+  readonly writeTools?: readonly { readonly name: string; readonly description: string }[];
 }
 
 export interface DraftTemplate {
@@ -50,9 +55,10 @@ export interface DraftContext {
 }
 
 /**
- * The integrations the model may choose from, with only the tools that are
- * turned on as `read` (and not changed by the server since). Write and Off
- * tools are not even mentioned; no secrets, transports or schemas either.
+ * The integrations the model may choose from: the tools that are turned on as
+ * `read` (and not changed by the server since), and the change tools the user
+ * could allow from the card (never destructive or changed ones). Other tools
+ * are not even mentioned; no secrets, transports or schemas either.
  */
 export function draftIntegrations(integrations: readonly Integration[]): DraftIntegration[] {
   return integrations.map((i) => ({
@@ -61,6 +67,10 @@ export function draftIntegrations(integrations: readonly Integration[]): DraftIn
     readTools: i.tools
       .filter((t) => effectiveClass(t) === "read")
       .map((t) => ({ name: t.name, description: oneLine(t.description, 160) })),
+    writeTools: writeToolCandidates(i.tools).map((t) => ({
+      name: t.name,
+      description: oneLine(t.description, 160),
+    })),
   }));
 }
 
@@ -198,6 +208,8 @@ export interface DraftFields {
   readonly timeZone?: string | undefined;
   readonly instructions: string;
   readonly readTools: readonly string[];
+  /** Change tools the draft needs, "<integration>/<tool>"; checked like read tools. */
+  readonly writeTools?: readonly string[] | undefined;
   readonly needs: readonly string[];
 }
 
@@ -228,9 +240,40 @@ export function filterReadTools(
   return { readTools, dropped };
 }
 
+/**
+ * Keeps only the change tools the card may offer (`DraftIntegration.writeTools`),
+ * written exactly as listed; everything else (read, destructive, changed,
+ * unknown) goes to `dropped`. Nothing is turned on here.
+ */
+export function filterWriteTools(
+  raw: readonly string[],
+  ctx: Pick<DraftContext, "integrations">,
+): { writeTools: ToolRef[]; dropped: string[] } {
+  const allowed = new Map<string, ToolRef>();
+  for (const i of ctx.integrations) {
+    for (const t of i.writeTools ?? []) {
+      const ref = { integrationId: i.id, tool: t.name };
+      allowed.set(toolRefKey(ref), ref);
+    }
+  }
+  const writeTools: ToolRef[] = [];
+  const dropped: string[] = [];
+  for (const value of raw) {
+    const key = value.trim();
+    const ref = allowed.get(key);
+    if (!ref) {
+      if (!dropped.includes(key)) dropped.push(key);
+    } else if (!writeTools.some((t) => toolRefKey(t) === key) && writeTools.length < 5)
+      writeTools.push(ref);
+  }
+  return { writeTools, dropped };
+}
+
 /** A new-automation draft from checked fields, validated like a saved file. */
 export function draftFromFields(r: DraftFields, ctx: DraftContext): ParsedDraftReply {
-  const { readTools, dropped } = filterReadTools(r.readTools, ctx);
+  const { readTools, dropped: droppedRead } = filterReadTools(r.readTools, ctx);
+  const { writeTools, dropped: droppedWrite } = filterWriteTools(r.writeTools ?? [], ctx);
+  const dropped = [...droppedRead, ...droppedWrite.filter((d) => !droppedRead.includes(d))];
   const cron = normalizeCron(r.cron);
   const timeZone = r.timeZone && isValidTimeZone(r.timeZone) ? r.timeZone : ctx.timeZone;
   const scheduleError = validateSchedule({ cron, timeZone });
@@ -245,7 +288,8 @@ export function draftFromFields(r: DraftFields, ctx: DraftContext): ParsedDraftR
     model: "",
     schedule: { cron, timeZone, catchUpMinutes: 120 },
     readTools,
-    // The chat never picks write tools; actions are added in the editor.
+    // Change tools are only proposed (`writeTools`); the card adds them after
+    // the user's click turned them on as "asks first".
     actionTools: [],
     limits: { ...DEFAULT_LIMITS },
     language: ctx.language,
@@ -261,8 +305,9 @@ export function draftFromFields(r: DraftFields, ctx: DraftContext): ParsedDraftR
       kind: "draft",
       draft,
       summary: r.summary,
-      missing: missingFor(r.needs, dropped, readTools, ctx),
+      missing: missingFor(r.needs, droppedRead, readTools, ctx),
       dropped,
+      writeTools,
     },
   };
 }

@@ -146,3 +146,55 @@ export function enableReadTools(
   });
   return { integration: { ...integration, tools }, enabled };
 }
+
+/** Words in a tool name that mark a change that removes or destroys something. */
+const DESTRUCTIVE_NAME = /delete|remove|destroy|purge|erase|trash|wipe/i;
+
+/**
+ * A tool that deletes or destroys: the server says `destructiveHint: true`, or
+ * its name says delete, remove and the like. The assistant never offers these.
+ */
+export function isDestructiveTool(tool: Pick<IntegrationTool, "name" | "annotations">): boolean {
+  return tool.annotations?.destructiveHint === true || DESTRUCTIVE_NAME.test(tool.name);
+}
+
+/**
+ * The tools the assistant may offer as changes ("asks first") for a draft:
+ * tools that make changes (`onClass` is write, or the user set them to asks
+ * first), never destructive ones, never ones the user set to read, and never
+ * ones the server changed since the user looked (those stay Off until the
+ * user reviews them on the Apps screen).
+ */
+export function writeToolCandidates(tools: readonly IntegrationTool[]): IntegrationTool[] {
+  return tools.filter((t) => {
+    const current = effectiveClass(t);
+    const changed = t.reviewedHash !== null && t.reviewedHash !== t.hash;
+    return (
+      !changed &&
+      current !== "read" &&
+      (onClass(t) === "write" || current === "write") &&
+      !isDestructiveTool(t)
+    );
+  });
+}
+
+/**
+ * Turns on the named tools as "asks first" (`write`), but only those in
+ * `writeToolCandidates`; never as read, never a destructive or changed tool.
+ * The hash the user saw is recorded, so a later change by the server turns the
+ * tool Off again. The user's click on the assistant's card; never the model's.
+ */
+export function enableWriteTools(
+  integration: Integration,
+  names: readonly string[],
+): { integration: Integration; enabled: string[] } {
+  const wanted = new Set(names);
+  const allowed = new Set(writeToolCandidates(integration.tools).map((t) => t.name));
+  const enabled: string[] = [];
+  const tools = integration.tools.map((t) => {
+    if (!wanted.has(t.name) || !allowed.has(t.name)) return t;
+    enabled.push(t.name);
+    return effectiveClass(t) === "write" ? t : classifyTool(t, "write");
+  });
+  return { integration: { ...integration, tools }, enabled };
+}

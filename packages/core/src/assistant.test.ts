@@ -13,7 +13,7 @@ import {
 import { DEFAULT_LIMITS } from "./automation-file.js";
 import { draftIntegrations } from "./chat-draft.js";
 import type { Automation, Integration, IntegrationTool } from "./domain.js";
-import { enableReadTools } from "./tools.js";
+import { enableReadTools, enableWriteTools, writeToolCandidates } from "./tools.js";
 
 function tool(
   name: string,
@@ -102,7 +102,7 @@ function context(extra: Partial<AssistantContext> = {}): AssistantContext {
 const parse = (value: unknown, ctx = context()) => parseAssistantReply(JSON.stringify(value), ctx);
 
 describe("buildAssistantPrompt", () => {
-  it("has the user's data, without secrets, URLs or write tools", () => {
+  it("has the user's data, without secrets or URLs", () => {
     const prompt = buildAssistantPrompt([{ role: "user", text: "what is waiting?" }], context());
     expect(prompt).toContain('id "pr-checks"');
     expect(prompt).toContain('id "item-1"');
@@ -110,7 +110,8 @@ describe("buildAssistantPrompt", () => {
     expect(prompt).toContain("error: Not signed in.");
     expect(prompt).toContain("github/search_pull_requests");
     expect(prompt).toContain("Available to connect (not connected): Linear, Notion");
-    expect(prompt).not.toContain("create_comment");
+    expect(prompt).toContain('Changes it can prepare for approval (for "writeTools"):');
+    expect(prompt).toContain("  - github/create_comment:");
     expect(prompt).not.toContain("githubcopilot");
     expect(prompt).not.toContain("Authorization");
   });
@@ -165,7 +166,28 @@ describe("buildAssistantPrompt", () => {
     const en = buildAssistantPrompt([{ role: "user", text: "x" }], context());
     expect(en).not.toContain('"sen"');
     expect(en).toContain('name the "Apps" screen');
-    expect(en).toContain("approves it in the inbox before anything is written");
+    expect(en).toContain("every change waits for the user's approval in the inbox");
+  });
+
+  it("never lists destructive or changed tools as changes", () => {
+    const ctx = context({
+      integrations: draftIntegrations([
+        {
+          ...github,
+          tools: [
+            ...github.tools,
+            tool("delete_branch", "blocked"),
+            tool("close_issue", "blocked", { destructiveHint: true }),
+            { ...tool("update_issue", "write"), hash: "new" },
+          ],
+        },
+      ]),
+    });
+    const prompt = buildAssistantPrompt([{ role: "user", text: "x" }], ctx);
+    expect(prompt).toContain("github/merge");
+    expect(prompt).not.toContain("delete_branch");
+    expect(prompt).not.toContain("close_issue");
+    expect(prompt).not.toContain("update_issue");
   });
 });
 
@@ -221,6 +243,42 @@ describe("parseAssistantReply", () => {
     expect(result.reply.dropped).toEqual(["github/create_comment", "github/merge"]);
   });
 
+  it("reads the change tools a create needs, checked like read tools, never as actions yet", () => {
+    const ctx = context({
+      integrations: draftIntegrations([
+        { ...github, tools: [...github.tools, tool("delete_file", "blocked")] },
+      ]),
+    });
+    const result = parse(
+      {
+        kind: "create",
+        name: "Review PR #42",
+        summary: "Prepares a review comment",
+        cron: "0 10 13 12 *",
+        instructions: "Prepare a review comment on PR #42 as a draft.",
+        readTools: ["github/search_pull_requests"],
+        writeTools: [
+          "github/create_comment",
+          "github/delete_file",
+          "github/search_pull_requests",
+          "github/invented",
+          "github/create_comment",
+        ],
+      },
+      ctx,
+    );
+    if (!result.ok || result.reply.kind !== "create") throw new Error("expected a create");
+    expect(result.reply.writeTools).toEqual([{ integrationId: "github", tool: "create_comment" }]);
+    expect(result.reply.draft.actionTools).toEqual([]);
+    expect(result.reply.dropped).toEqual([
+      "github/delete_file",
+      "github/search_pull_requests",
+      "github/invented",
+    ]);
+    expect(result.reply.missing).toEqual([]);
+    expect(JSON.parse(replyAsMessage(result.reply)).writeTools).toEqual(["github/create_comment"]);
+  });
+
   it("still understands the describe-it draft shape", () => {
     const result = parse({
       kind: "draft",
@@ -260,6 +318,23 @@ describe("parseAssistantReply", () => {
     expect(after.provider).toBe("claude-cli");
     expect(after.enabled).toBe(true);
     expect(after.readTools).toEqual(prChecks.readTools);
+    expect(result.reply.writeTools).toEqual([]);
+  });
+
+  it("adds change tools with an update, never removes or duplicates them", () => {
+    const result = parse({
+      kind: "update",
+      automationId: "pr-checks",
+      summary: "Also merge",
+      writeTools: ["github/create_comment", "github/merge", "github/search_pull_requests"],
+    });
+    if (!result.ok || result.reply.kind !== "update") throw new Error("expected an update");
+    expect(result.reply.writeTools).toEqual([{ integrationId: "github", tool: "merge" }]);
+    expect(result.reply.after.actionTools).toEqual([
+      { integrationId: "github", tool: "create_comment" },
+      { integrationId: "github", tool: "merge" },
+    ]);
+    expect(result.reply.dropped).toEqual(["github/search_pull_requests"]);
   });
 
   it("stamps an update with the automation's version", () => {
@@ -377,10 +452,68 @@ describe("read tools after a connect", () => {
     const candidates = readToolCandidates(fresh.tools);
     expect(
       parseToolPick('{"tools":["list_issues","create_issue","list_issues","x"]}', candidates),
-    ).toEqual({ ok: true, tools: ["list_issues"] });
+    ).toEqual({ ok: true, tools: ["list_issues"], writeTools: [] });
     expect(parseToolPick("no", candidates).ok).toBe(false);
     const prompt = buildToolPickPrompt({ name: "Issues", prompt: "Mine" }, "GitHub", candidates);
     expect(prompt).toContain("- get_me:");
     expect(prompt).not.toContain("create_issue");
+    expect(prompt).not.toContain("writeTools");
+  });
+
+  it("offers change tools only as asks first, never destructive, read or changed ones", () => {
+    const tools = [
+      ...fresh.tools,
+      tool("add_comment", "blocked", { readOnlyHint: false }),
+      tool("remove_label", "blocked"),
+      { ...tool("update_issue", "write"), hash: "new" },
+    ];
+    // search_code is read-only but the user set it to "asks first".
+    expect(writeToolCandidates(tools).map((t) => t.name)).toEqual([
+      "create_issue",
+      "search_code",
+      "add_comment",
+    ]);
+    const { integration, enabled } = enableWriteTools({ ...fresh, tools }, [
+      "create_issue",
+      "add_comment",
+      "list_issues",
+      "delete_repo",
+      "remove_label",
+      "update_issue",
+    ]);
+    expect(enabled).toEqual(["create_issue", "add_comment"]);
+    const cls = Object.fromEntries(integration.tools.map((t) => [t.name, t.class]));
+    expect(cls).toMatchObject({
+      create_issue: "write",
+      add_comment: "write",
+      list_issues: "blocked",
+      delete_repo: "blocked",
+      remove_label: "blocked",
+      update_issue: "write",
+      search_code: "write",
+    });
+    // The changed tool stays Off: its reviewed hash is not the new one.
+    expect(integration.tools.find((t) => t.name === "update_issue")?.reviewedHash).toBe("h");
+  });
+
+  it("picks change tools only from the change candidates", () => {
+    const reads = readToolCandidates(fresh.tools);
+    const writes = writeToolCandidates(fresh.tools);
+    expect(
+      parseToolPick(
+        '{"tools":["list_issues"],"writeTools":["create_issue","delete_repo","list_issues"]}',
+        reads,
+        writes,
+      ),
+    ).toEqual({ ok: true, tools: ["list_issues"], writeTools: ["create_issue"] });
+    const prompt = buildToolPickPrompt(
+      { name: "Issue", prompt: "Open one" },
+      "GitHub",
+      reads,
+      writes,
+    );
+    expect(prompt).toContain("- create_issue:");
+    expect(prompt).not.toContain("delete_repo");
+    expect(prompt).toContain('"writeTools"');
   });
 });

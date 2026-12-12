@@ -1,4 +1,4 @@
-import type { Automation } from "./domain.js";
+import type { Automation, ToolRef } from "./domain.js";
 
 /** Types of "describe it" (chat-draft.ts), with no runtime imports, for the renderer. */
 
@@ -27,6 +27,8 @@ export type DraftReply =
       readonly missing: readonly DraftMissing[];
       /** Tools the model named that are not On read tools; they were removed. */
       readonly dropped: readonly string[];
+      /** Change tools the draft needs; turned on as "asks first" only by the user's click. */
+      readonly writeTools: readonly ToolRef[];
     };
 
 /** What an assistant link points to; the id is checked against real ids. */
@@ -56,6 +58,12 @@ export type AssistantReply =
       readonly summary: string;
       readonly missing: readonly DraftMissing[];
       readonly dropped: readonly string[];
+      /**
+       * Change tools the draft needs (never destructive). Not in the draft's
+       * `actionTools` yet: the card's one click turns them on as "asks first"
+       * and saves them as the automation's actions.
+       */
+      readonly writeTools: readonly ToolRef[];
     }
   | {
       readonly kind: "update";
@@ -70,6 +78,11 @@ export type AssistantReply =
       readonly version: string;
       readonly summary: string;
       readonly dropped: readonly string[];
+      /**
+       * Change tools to add to the automation's actions; `after.actionTools`
+       * already lists them. Apply turns them on as "asks first" first.
+       */
+      readonly writeTools: readonly ToolRef[];
     }
   | {
       readonly kind: AssistantCommand;
