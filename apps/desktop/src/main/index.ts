@@ -399,13 +399,16 @@ async function main(): Promise<void> {
 
 /**
  * The window is untrusted: no permissions (camera, notifications from the page,
- * etc.), no webviews, no new windows, and nothing loads from the network.
+ * etc.) except writing to the clipboard, no webviews, no new windows, and nothing loads from the network.
  */
 function lockDownSessions(): void {
-  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) =>
-    callback(false),
+  // Only writing to the clipboard (the Copy buttons) is allowed; never reading it.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) =>
+    callback(permission === "clipboard-sanitized-write"),
   );
-  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.setPermissionCheckHandler(
+    (_wc, permission) => permission === "clipboard-sanitized-write",
+  );
   app.on("web-contents-created", (_event, contents) => {
     contents.on("will-attach-webview", (event) => event.preventDefault());
     contents.setWindowOpenHandler(() => ({ action: "deny" }));

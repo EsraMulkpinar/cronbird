@@ -30,9 +30,10 @@ Many developers also already have the GitHub CLI signed in.
   token_endpoint_auth_method: "none" }` plus `tokens`), so `StoredOAuthProvider`
   sends it as `Bearer` and a `401` shows "needs sign-in" with "Sign in again",
   which runs the device flow again. Background runs never start it.
-- Scopes are the ones the server lists in its protected-resource metadata
-  (checked 2026-12-09): `repo read:org read:user user:email read:packages
-  write:packages read:project project gist notifications`.
+- Scopes are the fewest the automations need: `repo read:org read:user
+  notifications`. The server's protected-resource metadata lists more
+  (packages, gists, projects, e-mail); asking for them would show the user
+  write permissions Cronbird never uses, so they are left out (2026-12-12).
 - The client id is a committed constant, `GITHUB_OAUTH_CLIENT_ID` in
   `apps/desktop/src/main/github-oauth.ts`, optionally overridden at build time
   with `CRONBIRD_GITHUB_CLIENT_ID`. While it is empty, "Sign in with GitHub" is

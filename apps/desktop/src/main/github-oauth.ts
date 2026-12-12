@@ -21,19 +21,11 @@ export function githubClientId(): string {
 export const GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/";
 
 /**
- * The scopes GitHub's MCP server lists in its protected-resource metadata
- * (https://api.githubcopilot.com/.well-known/oauth-protected-resource/mcp/,
- * checked 2026-12-09).
+ * The fewest scopes the automations need. `repo` is GitHub's only classic scope
+ * for private repositories, pull requests and issues (reads, and comments sent
+ * after approval); `read:org` and `read:user` resolve who "me" is and team
+ * reviews; `notifications` reads mentions. Nothing for packages, gists,
+ * projects or e-mail. The server lists more (its protected-resource metadata),
+ * and hides tools whose scope is missing.
  */
-export const GITHUB_MCP_SCOPES = [
-  "repo",
-  "read:org",
-  "read:user",
-  "user:email",
-  "read:packages",
-  "write:packages",
-  "read:project",
-  "project",
-  "gist",
-  "notifications",
-] as const;
+export const GITHUB_MCP_SCOPES = ["repo", "read:org", "read:user", "notifications"] as const;
