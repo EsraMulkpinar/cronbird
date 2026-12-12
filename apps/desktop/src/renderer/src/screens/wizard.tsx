@@ -5,7 +5,16 @@ import { cx, type SchedulePreset, scheduleText, weekdayName } from "../format.js
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
-import { Button, Disclosure, ErrorText, Field, LoadError, Loading, Page } from "../ui/ui.js";
+import {
+  Button,
+  Disclosure,
+  ErrorText,
+  Field,
+  LoadError,
+  Loading,
+  Page,
+  TimeSelect,
+} from "../ui/ui.js";
 import { byReadiness } from "./automations.js";
 import {
   type EditorData,
@@ -490,15 +499,7 @@ function WhenStep({
   const now = useMemo(() => new Date(), []);
   const timeInput = (label: string, key: "time" | "until") => (
     <Field label={label}>
-      {(id) => (
-        <input
-          id={id}
-          type="time"
-          className="input"
-          value={form[key]}
-          onChange={(e) => onSet(key, e.target.value)}
-        />
-      )}
+      {(id) => <TimeSelect id={id} value={form[key]} onChange={(v) => onSet(key, v)} />}
     </Field>
   );
   return (

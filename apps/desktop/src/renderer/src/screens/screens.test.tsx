@@ -86,9 +86,8 @@ describe("automation editor", () => {
     await openBlankEditor();
     await userEvent.selectOptions(screen.getByLabelText("Repeat"), "hours");
     await userEvent.selectOptions(screen.getByLabelText("How often"), "2");
-    const first = screen.getByLabelText("First run");
-    await userEvent.clear(first);
-    await userEvent.type(first, "22:00");
+    // A 24-hour list, whatever the system's clock format.
+    await userEvent.selectOptions(screen.getByLabelText("First run"), "22:00");
     const last = screen.getByLabelText("Last run") as HTMLSelectElement;
     const options = [...last.options].map((o) => o.textContent);
     expect(options).toContain("06:00 (next day)");

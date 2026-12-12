@@ -35,6 +35,7 @@ import {
   Loading,
   Page,
   Section,
+  TimeSelect,
   Toggle,
 } from "../ui/ui.js";
 import { readToolsOff, toolLabel } from "./integrations.js";
@@ -878,15 +879,7 @@ function ScheduleFields({
   const shownUntil = windowHours(fromHour, untilHour, every).at(-1) ?? reachable[0] ?? fromHour;
   const timeField = (label: string) => (
     <Field label={label}>
-      {(fid) => (
-        <input
-          id={fid}
-          type="time"
-          className="input"
-          value={form.time}
-          onChange={(e) => onSet("time", e.target.value)}
-        />
-      )}
+      {(fid) => <TimeSelect id={fid} value={form.time} onChange={(v) => onSet("time", v)} />}
     </Field>
   );
   return (
