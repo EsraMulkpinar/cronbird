@@ -11,7 +11,7 @@ export const SUPPORTED_VERSIONS: Record<
 > = {
   // 2.1.259 added `--permission-prompts none`, the newest flag we pass
   // (`--restricted` came in 2.1.248, `--safe-mode` in 2.1.169).
-  "claude-cli": { min: "2.1.259", testedMax: "2.1.339" },
+  "claude-cli": { min: "2.1.259", testedMax: "2.1.340" },
   // `codex exec` rejects unknown `--disable <feature>` names, and the feature
   // list in codex-cli.ts was checked against 0.174.0 (`codex features list`).
   // `--ignore-user-config` and `--ignore-rules` exist since 0.122.0.
