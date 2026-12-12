@@ -223,8 +223,8 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
             <dl className="facts">
               <div>
                 <dt>{t("automations.schedule")}</dt>
-                <dd className={cx(schedule.mono && "mono")}>
-                  {schedule.text} · {automation.schedule.timeZone}
+                <dd>
+                  {schedule} · {automation.schedule.timeZone}
                 </dd>
               </div>
               <div>

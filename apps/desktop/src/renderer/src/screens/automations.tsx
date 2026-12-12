@@ -156,9 +156,7 @@ function AutomationRow({
       >
         <span className="row-title">{name}</span>
         <span className="row-sub">
-          {schedule ? (
-            <span className={cx("row-source", schedule.mono && "mono")}>{schedule.text}</span>
-          ) : null}
+          {schedule ? <span className="row-source">{schedule}</span> : null}
           {status.text ? (
             <span className={cx("row-line", status.fail && "is-fail")}>{status.text}</span>
           ) : null}
@@ -298,7 +296,7 @@ export function TemplatePicker({
                   {template.description}
                 </span>
                 <span className="row-sub">
-                  <span className={cx("row-source", schedule.mono && "mono")}>{schedule.text}</span>
+                  <span className="row-source">{schedule}</span>
                   <span className={cx("row-line", ready && "is-ready")}>
                     {readinessText(template, sorted, t)}
                   </span>

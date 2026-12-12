@@ -60,14 +60,11 @@ describe("schedule presets", () => {
   });
 
   it("describes hour windows in words", () => {
-    expect(scheduleText("0 9-17/2 * * 1-5", en)).toEqual({
-      text: "Every 2 hours, 09:00–17:00, weekdays",
-      mono: false,
-    });
+    expect(scheduleText("0 9-17/2 * * 1-5", en)).toBe("Every 2 hours, 09:00–17:00, weekdays");
     // The window ends at the last run, not at the end of the range.
-    expect(scheduleText("0 9-18/2 * * 1-5", en).text).toBe("Every 2 hours, 09:00–17:00, weekdays");
-    expect(scheduleText("15 9-18 * * 1-5", en).text).toBe("Every hour, 09:15–18:15, weekdays");
-    expect(scheduleText("0 8-20/3 * * *", en).text).toBe("Every 3 hours, 08:00–20:00, every day");
+    expect(scheduleText("0 9-18/2 * * 1-5", en)).toBe("Every 2 hours, 09:00–17:00, weekdays");
+    expect(scheduleText("15 9-18 * * 1-5", en)).toBe("Every hour, 09:15–18:15, weekdays");
+    expect(scheduleText("0 8-20/3 * * *", en)).toBe("Every 3 hours, 08:00–20:00, every day");
   });
 
   it("supports a window that runs past midnight", () => {
@@ -81,9 +78,7 @@ describe("schedule presets", () => {
     } as const;
     expect(presetCron(parts, "")).toBe("0 22,0,2,4,6 * * *");
     expect(presetCron({ ...parts, every: 3 }, "")).toBe("0 22,1,4 * * *");
-    expect(scheduleText("0 22,0,2,4,6 * * *", en).text).toBe(
-      "Every 2 hours, 22:00–06:00, every day",
-    );
+    expect(scheduleText("0 22,0,2,4,6 * * *", en)).toBe("Every 2 hours, 22:00–06:00, every day");
     // An uneven list is not a window.
     expect(detectPreset("0 22,0,3 * * *").preset).toBe("custom");
   });
@@ -99,8 +94,8 @@ describe("schedule presets", () => {
     expect(presetCron(parts, "")).toBe("30 9 * * 1,3,5");
     expect(presetCron({ ...parts, weekdays: [1, 2, 3, 4, 5] }, "")).toBe("30 9 * * 1-5");
     expect(presetCron({ ...parts, weekdays: [] }, "")).toBe("30 9 * * *");
-    expect(scheduleText("30 9 * * 1,3,5", en).text).toBe("Mon, Wed, Fri at 09:30");
-    expect(scheduleText("0 10 * * 0,6", en).text).toBe("Sat, Sun at 10:00");
+    expect(scheduleText("30 9 * * 1,3,5", en)).toBe("Mon, Wed, Fri at 09:30");
+    expect(scheduleText("0 10 * * 0,6", en)).toBe("Sat, Sun at 10:00");
   });
 
   it("keeps the simple presets", () => {
@@ -108,7 +103,24 @@ describe("schedule presets", () => {
     expect(detectPreset("0 7 * * *")).toMatchObject({ preset: "daily", time: "07:00" });
     expect(detectPreset("0 * * * 1-5").preset).toBe("hourly");
     expect(detectPreset("0 9 1 * *").preset).toBe("custom");
-    expect(scheduleText("0 9 1 * *", en)).toEqual({ text: "0 9 1 * *", mono: true });
+    expect(scheduleText("0 9 1 * *", en)).toBe("Monthly on day 1 at 09:00");
+  });
+
+  it("puts every schedule in words, never the cron expression", () => {
+    const tr = translator("tr");
+    expect(scheduleText("0 10 13 12 *", tr)).toBe("13 Aralık 10:00 (bir kez)");
+    expect(scheduleText("0 10 13 12 *", en)).toBe("December 13 at 10:00 (once)");
+    expect(scheduleText("0 9 * * 1-5", tr)).toBe("Hafta içi her gün 09:00");
+    expect(scheduleText("0 9 * * 1-5", en)).toBe("Weekdays at 09:00");
+    expect(scheduleText("0 * * * *", tr)).toBe("Her saat");
+    expect(scheduleText("0 * * * *", en)).toBe("Every hour");
+    expect(scheduleText("0 9,14 * * 1-5", tr)).toBe("Hafta içi her gün 09:00 ve 14:00");
+    expect(scheduleText("0 9,14 * * 1-5", en)).toBe("Weekdays at 09:00 and 14:00");
+    expect(scheduleText("0 9 1 * *", tr)).toBe("Her ayın 1. günü 09:00");
+    expect(scheduleText("*/30 * * * *", tr)).toBe("30 dakikada bir");
+    expect(scheduleText("0 9 1 * 1", tr)).toBe("Özel zamanlama");
+    expect(scheduleText("0 9 1 * 1", en)).toBe("Custom schedule");
+    expect(scheduleText("nonsense", en)).toBe("Custom schedule");
   });
 });
 

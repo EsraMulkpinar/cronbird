@@ -245,65 +245,97 @@ function weekdayNames(days: readonly number[], locale: string): string {
     .join(", ");
 }
 
+/** "09:00" or "09:00 and 14:00" for one minute and a list of hours, else null. */
+function timesOf(m: string, h: string, locale: string): string | null {
+  const num = (v: string, max: number) =>
+    /^\d{1,2}$/.test(v) && Number(v) <= max ? Number(v) : null;
+  const minute = num(m, 59);
+  const hours = h.split(",").map((v) => num(v, 23));
+  if (minute === null || hours.length > 6 || hours.some((v) => v === null)) return null;
+  const times = [...new Set(hours as number[])].sort((a, b) => a - b).map((x) => hhmm(x, minute));
+  return new Intl.ListFormat(locale, { type: "conjunction" }).format(times);
+}
+
 /**
- * A schedule in plain words when it is simple; otherwise the cron expression
- * itself, which the caller shows in a monospace font.
+ * A schedule in plain words, in the UI language: "Weekdays at 09:00",
+ * "13 December at 10:00 (once)", "Every hour". The cron expression itself is
+ * only shown in the editor's advanced section; anything this cannot put in
+ * words is "Custom schedule".
  */
-export function scheduleText(cron: string, t: Translator): { text: string; mono: boolean } {
+export function scheduleText(cron: string, t: Translator): string {
   const parts = detectPreset(cron);
   switch (parts.preset) {
     case "weekdays":
-      return { text: t("schedule.words.weekdays", { time: parts.time }), mono: false };
+      return t("schedule.words.weekdays", { time: parts.time });
     case "hourly":
-      return { text: t("schedule.words.hourly"), mono: false };
+      return t("schedule.words.hourly");
     case "daily":
-      return { text: t("schedule.words.daily", { time: parts.time }), mono: false };
+      return t("schedule.words.daily", { time: parts.time });
     case "days":
-      return {
-        text: t("schedule.words.days", {
-          days: weekdayNames(parts.weekdays, t.locale),
-          time: parts.time,
-        }),
-        mono: false,
-      };
+      return t("schedule.words.days", {
+        days: weekdayNames(parts.weekdays, t.locale),
+        time: parts.time,
+      });
     case "hours": {
       const [fh = 0, fm = 0] = parts.time.split(":").map(Number);
       const to = Number(parts.until.split(":")[0]);
       // The last run of the window: "9-18/2" ends at 17:00, not 18:00.
       const hours = windowHours(fh, to, parts.every);
       const last = hours[hours.length - 1] ?? fh;
-      return {
-        text: t.plural("schedule.words.range", parts.every, {
-          from: parts.time,
-          to: hhmm(last, fm),
-          days: t(parts.days === "1-5" ? "schedule.days.weekdays" : "schedule.days.all"),
-        }),
-        mono: false,
-      };
+      // Two runs read better as two times: "Weekdays at 09:00 and 14:00".
+      if (hours.length === 2) {
+        const time = new Intl.ListFormat(t.locale, { type: "conjunction" }).format(
+          hours.map((x) => hhmm(x, fm)),
+        );
+        return t(parts.days === "1-5" ? "schedule.words.weekdays" : "schedule.words.daily", {
+          time,
+        });
+      }
+      return t.plural("schedule.words.range", parts.every, {
+        from: parts.time,
+        to: hhmm(last, fm),
+        days: t(parts.days === "1-5" ? "schedule.days.weekdays" : "schedule.days.all"),
+      });
     }
     case "custom":
       break;
   }
   const fields = cron.trim().split(/\s+/);
-  if (fields.length === 5) {
-    const [m = "", h = "", dom, mon, dow] = fields;
-    const rest = dom === "*" && mon === "*" && dow === "*";
-    if (rest && /^\d+$/.test(m) && h === "*")
-      return { text: t("schedule.words.everyHour"), mono: false };
-    const minutes = /^\*\/(\d+)$/.exec(m);
-    if (rest && minutes && h === "*")
-      return { text: t("schedule.words.everyMinutes", { n: minutes[1] ?? "" }), mono: false };
-    const hours = /^\*\/(\d+)$/.exec(h);
-    if (rest && hours && /^\d+$/.test(m))
-      return { text: t("schedule.words.everyHours", { n: hours[1] ?? "" }), mono: false };
-  }
-  return { text: cron.trim(), mono: true };
-}
+  if (fields.length !== 5) return t("schedule.words.custom");
+  const [m = "", h = "", dom = "", mon = "", dow = ""] = fields;
+  const rest = dom === "*" && mon === "*" && dow === "*";
+  if (rest && /^\d+$/.test(m) && h === "*") return t("schedule.words.everyHour");
+  if (dom === "*" && mon === "*" && dow === "1-5" && /^\d+$/.test(m) && h === "*")
+    return t("schedule.words.hourly");
+  const minutes = /^\*\/(\d+)$/.exec(m);
+  if (rest && minutes && h === "*")
+    return t("schedule.words.everyMinutes", { n: minutes[1] ?? "" });
+  const everyHours = /^\*\/(\d+)$/.exec(h);
+  if (rest && everyHours && /^\d+$/.test(m))
+    return t("schedule.words.everyHours", { n: everyHours[1] ?? "" });
 
-/** A schedule in words when it is simple, else "Cron <expression>". */
-export function scheduleInWords(cron: string, t: Translator): string {
-  const { text, mono } = scheduleText(cron, t);
-  return mono ? t("schedule.words.cron", { cron: text }) : text;
+  const time = timesOf(m, h, t.locale);
+  if (time === null) return t("schedule.words.custom");
+  const day = /^\d{1,2}$/.test(dom) && Number(dom) >= 1 && Number(dom) <= 31 ? Number(dom) : null;
+  const month = /^\d{1,2}$/.test(mon) && Number(mon) >= 1 && Number(mon) <= 12 ? Number(mon) : null;
+  // A day of a month: how the assistant writes a one-off ("0 10 13 12 *").
+  if (day !== null && month !== null && dow === "*") {
+    const date = new Intl.DateTimeFormat(t.locale, {
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(2024, month - 1, day)));
+    return t("schedule.words.once", { date, time });
+  }
+  if (day !== null && mon === "*" && dow === "*") return t("schedule.words.monthly", { day, time });
+  if (dom === "*" && mon === "*") {
+    if (dow === "*") return t("schedule.words.daily", { time });
+    if (dow === "1-5") return t("schedule.words.weekdays", { time });
+    const days = parseWeekdays(dow);
+    if (days && days.length > 0)
+      return t("schedule.words.days", { days: weekdayNames(days, t.locale), time });
+  }
+  return t("schedule.words.custom");
 }
 
 export function providerLabel(kind: ProviderKind, t: Translator): string {
@@ -519,8 +551,8 @@ export function automationDiff(
     } else {
       add(
         t("diff.schedule"),
-        scheduleInWords(before.schedule.cron, t),
-        scheduleInWords(after.schedule.cron, t),
+        scheduleText(before.schedule.cron, t),
+        scheduleText(after.schedule.cron, t),
       );
     }
   }

@@ -677,7 +677,7 @@ function SummaryStep({
       <div className="wizard-summary">
         <div className="wizard-card-title">{form.name}</div>
         <p className="wizard-summary-line">
-          {[schedule.text, places.join(", "), what].filter(Boolean).join(" · ")}
+          {[schedule, places.join(", "), what].filter(Boolean).join(" · ")}
         </p>
       </div>
       {messages.length > 0 ? (

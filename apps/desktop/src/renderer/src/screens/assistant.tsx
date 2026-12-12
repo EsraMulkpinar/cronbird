@@ -578,7 +578,7 @@ function CreateCard({
     <div className="chat-card">
       <div className="chat-card-title">{draft.name}</div>
       <p className="chat-card-line">
-        <span className={cx(schedule.mono && "mono")}>{schedule.text}</span>
+        <span>{schedule}</span>
         {integrations.length > 0 ? <span> · {integrations.join(", ")}</span> : null}
         <span> · {result.summary}</span>
       </p>
