@@ -23,8 +23,11 @@ import {
   ErrorText,
   LoadError,
   Loading,
+  LongText,
   Menu,
   Page,
+  ShowMore,
+  useShowMore,
 } from "../ui/ui.js";
 import { automationStatus } from "./automations.js";
 import { ItemSummary } from "./inbox.js";
@@ -33,7 +36,6 @@ function RunRow({ run, name }: { readonly run: RunSummary; readonly name?: strin
   const t = useT();
   const nav = useNav();
   const now = useNow();
-  const ms = runDuration(run.startedAt, run.finishedAt);
   return (
     <li className={cx("row", "is-plain", run.status === "failed" && "is-fail")}>
       <button
@@ -49,23 +51,18 @@ function RunRow({ run, name }: { readonly run: RunSummary; readonly name?: strin
           )}
         </span>
         <span className="row-sub">
-          <span className="row-source">{t(`run.trigger.${run.trigger}`)}</span>
-          <span className="row-line">
-            {[
-              t.plural("runs.items", run.itemCount),
-              ms !== null ? duration(ms, t.locale) : null,
-              run.costUsd !== undefined ? money(run.costUsd, t.locale) : null,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
+          {/* Scheduled is the usual case; only the others are named. */}
+          {run.trigger === "schedule" ? null : (
+            <span className="row-source">{t(`run.trigger.${run.trigger}`)}</span>
+          )}
+          <span className="row-line">{t.plural("runs.items", run.itemCount)}</span>
         </span>
         {run.status === "failed" && run.error ? (
           <span className="row-line is-fail">{t.message(run.error)}</span>
         ) : null}
       </button>
       <div className="row-end">
-        <RunStatusChip status={run.status} />
+        {run.status === "succeeded" ? null : <RunStatusChip status={run.status} />}
         {name ? (
           <time
             className="row-time"
@@ -77,6 +74,36 @@ function RunRow({ run, name }: { readonly run: RunSummary; readonly name?: strin
         ) : null}
       </div>
     </li>
+  );
+}
+
+/** Runs, newest first; a long history shows its first `limit`. */
+function RunList({
+  runs,
+  names,
+  limit,
+  inBox = false,
+}: {
+  readonly runs: readonly RunSummary[];
+  /** Automation names, when runs of several automations are listed. */
+  readonly names?: ReadonlyMap<string, string>;
+  readonly limit: number;
+  readonly inBox?: boolean;
+}) {
+  const page = useShowMore(runs, limit);
+  return (
+    <>
+      <ul className={cx("list", inBox && "in-box")}>
+        {page.visible.map((run) => (
+          <RunRow
+            key={run.id}
+            run={run}
+            {...(names ? { name: names.get(run.automationId) ?? run.automationId } : {})}
+          />
+        ))}
+      </ul>
+      <ShowMore hidden={page.hidden} onClick={page.showAll} />
+    </>
   );
 }
 
@@ -99,15 +126,7 @@ export function AllRunsScreen() {
       ) : q.data.runs.length === 0 ? (
         <EmptyState icon="activity" title={t("runs.empty")} body={t("runs.emptyBody")} />
       ) : (
-        <ul className="list">
-          {q.data.runs.map((run) => (
-            <RunRow
-              key={run.id}
-              run={run}
-              name={q.data?.names.get(run.automationId) ?? run.automationId}
-            />
-          ))}
-        </ul>
+        <RunList runs={q.data.runs} names={q.data.names} limit={25} />
       )}
     </Page>
   );
@@ -223,7 +242,7 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
           ) : null}
           {status?.fail && view?.lastRun?.status === "failed" && view.lastRun.error ? (
             <div className="outcome tone-fail" role="alert">
-              <p className="pre">{t.message(view.lastRun.error)}</p>
+              <LongText text={t.message(view.lastRun.error)} />
               <RunFixActions automationId={automationId} error={view.lastRun.error} />
             </div>
           ) : null}
@@ -285,11 +304,7 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
                 </Button>
               </div>
             ) : (
-              <ul className="list in-box">
-                {q.data.runs.map((r) => (
-                  <RunRow key={r.id} run={r} />
-                ))}
-              </ul>
+              <RunList runs={q.data.runs} limit={10} inBox />
             )}
           </section>
         </>
@@ -426,11 +441,18 @@ function groupWarnings(warnings: readonly string[]): { kind: WarningKind; list: 
 }
 
 /** Things Cronbird left out of a run. Not failures, so not red. */
-function RunWarnings({ warnings: all }: { readonly warnings: readonly string[] }) {
+function RunWarnings({
+  warnings: all,
+  part,
+}: {
+  readonly warnings: readonly string[];
+  /** Refused changes always show; the other notes wait under Details. */
+  readonly part: "dropped" | "notes";
+}) {
   const t = useT();
-  if (all.length === 0) return null;
-  const dropped = all.filter((w) => DROPPED_ACTION.test(w));
-  const warnings = all.filter((w) => !DROPPED_ACTION.test(w));
+  const dropped = part === "dropped" ? all.filter((w) => DROPPED_ACTION.test(w)) : [];
+  const warnings = part === "notes" ? all.filter((w) => !DROPPED_ACTION.test(w)) : [];
+  if (dropped.length === 0 && warnings.length === 0) return null;
   const groups = groupWarnings(warnings);
   // A few notes read fine one by one; many are summed up per kind.
   const summarise = warnings.length > 3;
@@ -522,31 +544,10 @@ function RunBody({ run }: { readonly run: RunView }) {
       </div>
       <ErrorText error={cancel.error} />
 
-      <dl className="facts">
-        <div>
-          <dt>{t("run.trigger")}</dt>
-          <dd>{t(`run.trigger.${run.trigger}`)}</dd>
-        </div>
-        <div>
-          <dt>{t("run.started")}</dt>
-          <dd>
-            <time dateTime={run.startedAt}>{dateTime(run.startedAt, t.locale)}</time>
-          </dd>
-        </div>
-        <div>
-          <dt>{t("run.duration")}</dt>
-          <dd>{ms !== null ? duration(ms, t.locale) : "—"}</dd>
-        </div>
-        <div>
-          <dt>{t("run.cost")}</dt>
-          <dd>{run.costUsd !== undefined ? money(run.costUsd, t.locale) : "—"}</dd>
-        </div>
-      </dl>
-
       {run.error ? (
         <div className="outcome tone-fail" role="alert">
           <div className="outcome-title">{t("run.error")}</div>
-          <p className="pre">{t.message(run.error)}</p>
+          <LongText text={t.message(run.error)} />
           {run.status === "failed" ? (
             <RunFixActions
               automationId={run.automationId}
@@ -556,34 +557,13 @@ function RunBody({ run }: { readonly run: RunView }) {
           ) : null}
         </div>
       ) : null}
-      <RunWarnings warnings={run.warnings} />
+      <RunWarnings warnings={run.warnings} part="dropped" />
       {run.note ? (
         <div className="note">
           <h3 className="section-title">{t("run.note")}</h3>
           <p className="pre">{run.note}</p>
         </div>
       ) : null}
-
-      <section className="section" aria-label={t("run.calls")}>
-        <h3 className="section-title">{t.plural("run.callsCount", run.calls.length)}</h3>
-        {run.calls.length === 0 ? null : (
-          <ul className="calls">
-            {run.calls.map((call) => (
-              <li key={call.id} className={cx("call", !call.ok && "is-failed")}>
-                <div className="call-head">
-                  <Icon name={call.ok ? "check" : "x"} />
-                  <code>{`${call.tool.integrationId}/${call.tool.tool}`}</code>
-                  <span className="muted">{duration(call.durationMs, t.locale)}</span>
-                </div>
-                {call.error ? <p className="field-error pre">{t.message(call.error)}</p> : null}
-                <Disclosure summary={t("run.args")}>
-                  <pre className="code-box">{JSON.stringify(call.args, null, 2)}</pre>
-                </Disclosure>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
 
       <section className="section" aria-label={t("run.items")}>
         <h3 className="section-title">{t.plural("run.itemsCount", run.items.length)}</h3>
@@ -596,12 +576,58 @@ function RunBody({ run }: { readonly run: RunView }) {
         ) : null}
       </section>
 
-      {run.logTail ? (
-        <section className="section" aria-label={t("run.log")}>
-          <h3 className="section-title">{t("run.log")}</h3>
-          <pre className="code-box log-tail">{run.logTail}</pre>
+      {/* How it ran: for when something looks off. */}
+      <Disclosure className="section run-details" summary={t("common.details")}>
+        <dl className="facts">
+          <div>
+            <dt>{t("run.trigger")}</dt>
+            <dd>{t(`run.trigger.${run.trigger}`)}</dd>
+          </div>
+          <div>
+            <dt>{t("run.started")}</dt>
+            <dd>
+              <time dateTime={run.startedAt}>{dateTime(run.startedAt, t.locale)}</time>
+            </dd>
+          </div>
+          <div>
+            <dt>{t("run.duration")}</dt>
+            <dd>{ms !== null ? duration(ms, t.locale) : "—"}</dd>
+          </div>
+          <div>
+            <dt>{t("run.cost")}</dt>
+            <dd>{run.costUsd !== undefined ? money(run.costUsd, t.locale) : "—"}</dd>
+          </div>
+        </dl>
+
+        <RunWarnings warnings={run.warnings} part="notes" />
+        <section className="section" aria-label={t("run.calls")}>
+          <h3 className="section-title">{t.plural("run.callsCount", run.calls.length)}</h3>
+          {run.calls.length === 0 ? null : (
+            <ul className="calls">
+              {run.calls.map((call) => (
+                <li key={call.id} className={cx("call", !call.ok && "is-failed")}>
+                  <div className="call-head">
+                    <Icon name={call.ok ? "check" : "x"} />
+                    <code>{`${call.tool.integrationId}/${call.tool.tool}`}</code>
+                    <span className="muted">{duration(call.durationMs, t.locale)}</span>
+                  </div>
+                  {call.error ? <p className="field-error pre">{t.message(call.error)}</p> : null}
+                  <Disclosure summary={t("run.args")}>
+                    <pre className="code-box">{JSON.stringify(call.args, null, 2)}</pre>
+                  </Disclosure>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
-      ) : null}
+
+        {run.logTail ? (
+          <section className="section" aria-label={t("run.log")}>
+            <h3 className="section-title">{t("run.log")}</h3>
+            <pre className="code-box log-tail">{run.logTail}</pre>
+          </section>
+        ) : null}
+      </Disclosure>
     </div>
   );
 }

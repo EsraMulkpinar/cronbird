@@ -548,7 +548,10 @@ describe("run screen", () => {
     if (!row) throw new Error("no run row");
     await userEvent.click(row);
     expect(await screen.findByRole("heading", { name: "Run of My pull requests" })).toBeTruthy();
-    const notes = await screen.findByRole("note", { name: "Notes from this run" });
+    // Notes that are not refused changes wait under Details.
+    await userEvent.click(screen.getByRole("button", { name: "Details" }));
+    const notes = (await screen.findAllByRole("note", { name: "Notes from this run" })).at(-1);
+    if (!notes) throw new Error("no notes");
     expect(
       within(notes).getByText("6 links were dropped because their host is not allowed."),
     ).toBeTruthy();
