@@ -57,30 +57,42 @@ Status: **Fixed**, **Partly**, or **Open**. "Before" screenshots are in
     **Fixed:** "until it has an app to read"; "Turn on tools" became "Show what it
     needs", since that click only lists them.
 11. **Raw provider errors** ("claude exited with code 1: usage limit reached") show in
-    the inbox banner, the automation page and its history row at once. **Open:**
-    needs a plain sentence per known error and one place to show it.
-12. **Tool ids on the automation page** (`github/add_labels` changed). **Open.**
+    the inbox banner, the automation page and its history row at once. **Fixed:**
+    known errors (not installed, not signed in, usage limit or busy, no network, too
+    slow) read as one plain sentence everywhere; the provider's own text is only under
+    "Details" on the automation and run pages. Unknown errors show as before.
+12. **Tool ids on the automation page** (`github/add_labels` changed). **Fixed:** the
+    readable name made from the tool's own name ("Add labels"); the id is in the
+    tooltip.
 13. **"Try it now" is under the "⋯" menu** once an automation has run, while the
-    wizard and the Assistant promote it. **Open:** decide whether it earns a visible
-    button.
+    wizard and the Assistant promote it. **Fixed:** a visible secondary button next
+    to "Run now"; before the first run the page body offers it as the one primary
+    step.
 14. **No AI found on first run** says "Claude Code ya da Codex CLI bulunamadı" with no
-    way forward except an OpenAI key. **Open:** link to the install steps.
+    way forward except an OpenAI key. **Fixed:** the sentence is plainer ("Neither
+    Claude nor Codex is installed on this computer yet") and a link opens the install
+    steps in `docs/providers.md` in the browser.
 15. **Dropped drafts warning** on a successful run lists ids and a long sentence.
     **Partly:** the sentence is shorter and says "drafts"; the id lines are still
     always visible (kept on purpose: they are a safety signal).
 
 ## P3: polish
 
-16. Provider names are product names ("Claude Code CLI"). "Claude" would do. **Open.**
+16. Provider names are product names ("Claude Code CLI"). "Claude" would do.
+    **Fixed:** "Claude", "Codex" and "OpenAI" in labels.
 17. The time field shows AM/PM in a Turkish UI on some systems (it follows the OS,
-    not the app language). **Open.**
+    not the app language). **Fixed:** the time is a 24-hour "HH:MM" list in quarter
+    hours (a time from a file that is off the quarter hours stays selectable).
 18. "Sonra geri alınacaklar" (undo reminders) is a power-user feature that also puts
     a banner in the inbox. Now under Advanced in Settings; the banner stays. **Partly.**
 19. The custom app form ("Nerede çalışıyor", "Komuttan sonrası") is technical by
     nature. It is now labelled as the path for an app that is not listed. **Partly.**
-20. The browser preview shows template names in English in a Turkish UI. Preview
-    only; the app's templates follow the language. **Open.**
-21. Approval field labels come from the tool ("Body"). **Open.**
+20. The browser preview shows template names in English in a Turkish UI, also as the
+    Assistant's example chips. **Fixed:** the preview's templates follow the language
+    like the app's, and the Assistant fetches them again when the language changes.
+21. Approval field labels come from the tool ("Body"). **Fixed:** common fields are
+    named in the UI language ("body" is "Metin" in Turkish); others are made readable
+    ("issue_number" is "Issue number"). The exact values sent are unchanged.
 
 ## English and dark mode
 
