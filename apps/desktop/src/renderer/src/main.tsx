@@ -25,15 +25,17 @@ if ((window as { cronbird?: CronbirdApi }).cronbird !== undefined) {
   // Opened in a plain browser (`pnpm dev:web`) there is no preload bridge, so an
   // in-memory mock stands in. `import.meta.env.DEV` is false in a production
   // build, so this branch and the mock are left out of the bundle.
-  import("./dev/mock-api.js").then(({ createMockApi }) => {
+  import("./dev/mock-api.js").then(({ createMockApi, isDemoName }) => {
     const params = new URLSearchParams(window.location.search);
     const theme = params.get("theme");
     const lang = params.get("lang");
+    const demo = params.get("demo");
     Object.defineProperty(window, "cronbird", {
       value: createMockApi({
         onboardingDone: !params.has("onboarding"),
         heavy: params.has("heavy"),
-        ...(params.get("demo") === "jira" ? { demo: "jira" as const } : {}),
+        ...(demo === "jira" ? { demo: "jira" as const } : {}),
+        ...(isDemoName(demo) ? { demo, demoFresh: params.has("fresh") } : {}),
         ...(lang === "en" || lang === "tr" ? { language: lang } : {}),
         ...(theme === "light" || theme === "dark" ? { theme } : {}),
       }),

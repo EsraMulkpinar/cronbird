@@ -1,0 +1,117 @@
+/**
+ * Small fictional accounts for the dev preview (`pnpm dev:web`), one everyday
+ * use each: `?demo=<name>`, with `&lang=tr` for Turkish. Everything is about a
+ * made-up "Todo" app; no name, key or address here is real.
+ *
+ * With `&fresh` the drafted automation does not exist yet: the assistant
+ * drafts it from one sentence, and its items arrive once the card is confirmed.
+ */
+
+export type DemoName = "sentry";
+
+export const DEMO_NAMES: readonly DemoName[] = ["sentry"];
+
+/** An app and a tool of it, e.g. ["linear", "create_issue"]. */
+export type DemoToolRef = readonly [app: string, tool: string];
+
+export interface DemoApp {
+  readonly id: string;
+  readonly name: string;
+  readonly url: string;
+  /** Hosts that links from this app may point to. */
+  readonly hosts: readonly string[];
+  /** "write" tools ask first; with `&fresh` they start off until the card allows them. */
+  readonly tools: readonly (readonly [name: string, description: string, cls: "read" | "write"])[];
+}
+
+export interface DemoAction {
+  readonly label: string;
+  readonly tool: DemoToolRef;
+  readonly args: Readonly<Record<string, string | number | boolean>>;
+  readonly editable: readonly string[];
+  /** The app's answer once the change is approved, with a link to what was made. */
+  readonly result: string;
+}
+
+export interface DemoItem {
+  readonly subject: string;
+  readonly title: string;
+  readonly reason: string;
+  readonly body: string;
+  readonly tone: "info" | "wait" | "fail";
+  readonly links: readonly { readonly label: string; readonly url: string }[];
+  readonly minutesAgo: number;
+  readonly action?: DemoAction;
+}
+
+export interface DemoAutomation {
+  readonly id: string;
+  readonly name: string;
+  /** One line: what it does. Also the summary on the assistant's card. */
+  readonly description: string;
+  readonly cron: string;
+  readonly reads: readonly DemoToolRef[];
+  readonly asks: readonly DemoToolRef[];
+  readonly prompt: string;
+  readonly items: readonly DemoItem[];
+}
+
+export interface Demo {
+  readonly apps: readonly DemoApp[];
+  readonly automations: readonly DemoAutomation[];
+  /** Id of the automation the assistant drafts when asked for one. */
+  readonly drafted?: string;
+  /** What the assistant says to "what is waiting for me today?", with the items it points to. */
+  readonly answer?: { readonly text: string; readonly subjects: readonly string[] };
+}
+
+// The apps the demos share.
+
+export const SENTRY: DemoApp = {
+  id: "sentry",
+  name: "Sentry",
+  url: "https://mcp.sentry.dev/mcp",
+  hosts: ["sentry.io"],
+  tools: [
+    ["search_issues", "Search issues by project, release or time.", "read"],
+    ["get_issue_details", "Get an issue with its latest event and stack trace.", "read"],
+  ],
+};
+
+export const LINEAR: DemoApp = {
+  id: "linear",
+  name: "Linear",
+  url: "https://mcp.linear.app/mcp",
+  hosts: ["linear.app"],
+  tools: [
+    ["list_issues", "List issues by team, cycle, state or assignee.", "read"],
+    ["get_issue", "Get an issue with its comments.", "read"],
+    ["list_comments", "List comments that mention you.", "read"],
+    ["create_issue", "Create an issue.", "write"],
+    ["create_comment", "Comment on an issue.", "write"],
+  ],
+};
+
+export const GITHUB: DemoApp = {
+  id: "github",
+  name: "GitHub",
+  url: "https://api.githubcopilot.com/mcp/",
+  hosts: ["github.com"],
+  tools: [
+    ["search_pull_requests", "Search pull requests by author, reviewer or state.", "read"],
+    ["pull_request_read", "Get a pull request with its checks and merge state.", "read"],
+    ["get_job_logs", "Get the logs of a failed workflow job.", "read"],
+  ],
+};
+
+export const SLACK: DemoApp = {
+  id: "slack",
+  name: "Slack",
+  url: "https://mcp.slack.com/mcp",
+  hosts: ["todo-app.slack.com"],
+  tools: [
+    ["search_messages", "Find messages that mention you.", "read"],
+    ["get_thread", "Read a thread with all replies.", "read"],
+    ["send_message", "Send a message to a channel or thread.", "write"],
+  ],
+};

@@ -27,6 +27,13 @@ import type {
   UpdateState,
 } from "../../../shared/api.js";
 import { resolveLocale } from "../../../shared/i18n.js";
+import {
+  DEMO_NAMES,
+  type Demo,
+  type DemoAutomation,
+  type DemoName,
+  demoData,
+} from "./demos/index.js";
 
 /** Turkish names and descriptions of the sample templates. */
 const TEMPLATES_TR: Readonly<
@@ -69,8 +76,16 @@ export interface MockOptions {
   readonly now?: Date;
   /** A crowded, realistic account (dev preview: `?heavy`). */
   readonly heavy?: boolean;
-  /** A small demo account (dev preview: `?demo=jira`, with `&lang=tr` for Turkish). */
-  readonly demo?: "jira";
+  /**
+   * A small demo account (dev preview: `?demo=jira`, or one of `./demos`, with
+   * `&lang=tr` for Turkish).
+   */
+  readonly demo?: "jira" | DemoName;
+  /**
+   * With a demo from `./demos` (`&fresh`): the automation the assistant drafts
+   * does not exist yet; its items arrive once the card is confirmed.
+   */
+  readonly demoFresh?: boolean;
   readonly language?: Settings["language"];
 }
 
@@ -1387,6 +1402,129 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     });
   }
 
+  // `?demo=<name>` from `./demos`: the apps, automations and inbox of one
+  // everyday use. All fictional.
+  let demo: Demo | null = null;
+  /** With `&fresh`: the automation the assistant has yet to create. */
+  let demoPending: DemoAutomation | null = null;
+  /** What the app answers once a demo change is approved. */
+  const demoResults = new Map<string, string>();
+  const demoInput = (a: DemoAutomation, tr: boolean): AutomationInput => ({
+    name: a.name,
+    description: a.description,
+    enabled: true,
+    provider: "claude-cli",
+    model: "",
+    schedule: { cron: a.cron, timeZone: localZone, catchUpMinutes: 120 },
+    readTools: a.reads.map(([app, name]) => ref(app, name)),
+    actionTools: [],
+    limits,
+    language: tr ? "tr" : "en",
+    prompt: a.prompt,
+  });
+  /** The latest run of a demo automation and what it left in the inbox. */
+  const demoRun = (a: DemoAutomation, automationId: string) => {
+    const newest = Math.min(...a.items.map((i) => i.minutesAgo));
+    const run = addRun({
+      automationId,
+      status: "succeeded",
+      startedAt: at(-newest - 1),
+      finishedAt: at(-newest),
+      itemCount: a.items.length,
+      toolCallCount: a.reads.length + a.items.length,
+      costUsd: 0.05,
+    });
+    for (const i of a.items) {
+      const id = `demo-${i.subject}`;
+      items.push(
+        item({
+          id,
+          automationId,
+          runId: run.id,
+          subject: i.subject,
+          title: i.title,
+          reason: i.reason,
+          body: i.body,
+          tone: i.tone,
+          links: [...i.links],
+          createdAt: at(-i.minutesAgo),
+        }),
+      );
+      if (!i.action) continue;
+      const actionId = `${id}-action`;
+      actions.push({
+        id: actionId,
+        itemId: id,
+        runId: run.id,
+        label: i.action.label,
+        tool: ref(i.action.tool[0], i.action.tool[1]),
+        args: { ...i.action.args },
+        editable: [...i.action.editable],
+        state: "proposed",
+        createdAt: at(-i.minutesAgo),
+      });
+      demoResults.set(actionId, i.action.result);
+    }
+  };
+  if (options.demo && options.demo !== "jira") {
+    const tr = options.language === "tr";
+    demo = demoData(options.demo, tr);
+    integrations.length = 0;
+    automations.length = 0;
+    runs.length = 0;
+    items.length = 0;
+    attentionItems.length = 0;
+    actions.length = 0;
+    undo.length = 0;
+    const waiting = options.demoFresh
+      ? demo.automations.find((a) => a.id === demo?.drafted)
+      : undefined;
+    demoPending = waiting ?? null;
+    const existing = demo.automations.filter((a) => a !== waiting);
+    for (const app of demo.apps) {
+      const users = existing.filter((a) => [...a.reads, ...a.asks].some(([id]) => id === app.id));
+      // A change tool is on ("asks first") only once an automation that uses it exists.
+      const asked = new Set(
+        existing.flatMap((a) => a.asks.filter(([id]) => id === app.id).map(([, name]) => name)),
+      );
+      integrations.push({
+        integration: {
+          id: app.id,
+          name: app.name,
+          transport: { type: "http", url: app.url },
+          tools: app.tools.map(([name, description, cls]) =>
+            tool(
+              name,
+              description,
+              cls === "read" ? "read" : asked.has(name) ? "write" : "blocked",
+            ),
+          ),
+          allowedLinkHosts: [...app.hosts],
+          createdAt: at(-60 * 24 * 6),
+        },
+        connection: { state: "connected", toolCount: app.tools.length },
+        usedBy: users.map((a) => a.name),
+      });
+    }
+    for (const a of existing) {
+      automations.push({
+        id: a.id,
+        automation: {
+          ...demoInput(a, tr),
+          id: a.id,
+          actionTools: a.asks.map(([app, name]) => ref(app, name)),
+        },
+        fileErrors: [],
+        toolProblems: [],
+        lastRun: null,
+        running: false,
+        nextDueAt: null,
+        filePath: `~/Cronbird/automations/${a.id}.md`,
+      });
+      demoRun(a, a.id);
+    }
+  }
+
   const providers = (): ProviderInfo[] => [
     {
       kind: "claude-cli",
@@ -1542,6 +1680,10 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         (a) => a.automation && last.includes(a.automation.name.toLowerCase().split(" ")[1] ?? "-"),
       ) ?? automations[0];
     const automation = target?.automation;
+    if (demo) {
+      const reply = demoReply(demo, last);
+      if (reply) return reply;
+    }
     if (/waiting|today|bugün|bekliyor|what happened|ne oldu/.test(last)) {
       const first = items[0];
       const tr = /bugün|bekliyor|ne oldu/.test(last);
@@ -1596,6 +1738,33 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     }
     const draft = mockDraft(messages, settings.defaultTimeZone, settings.defaultProvider);
     return draft.kind === "draft" ? { ...draft, kind: "create" } : draft;
+  };
+
+  /**
+   * In a demo from `./demos`: the day's answer with links into the inbox, or
+   * the card of the automation the demo is about.
+   */
+  const demoReply = (d: Demo, last: string): AssistantResult | null => {
+    if (d.answer && /waiting|today|bugün|bekliyor/.test(last)) {
+      return {
+        kind: "answer",
+        text: d.answer.text,
+        links: d.answer.subjects.flatMap((subject) => {
+          const found = items.find((i) => i.subject === subject);
+          return found ? [{ kind: "inbox" as const, id: found.id, label: found.title }] : [];
+        }),
+      };
+    }
+    const drafted = d.automations.find((a) => a.id === d.drafted);
+    if (!drafted) return null;
+    return {
+      kind: "create",
+      draft: demoInput(drafted, settings.language === "tr"),
+      summary: drafted.description,
+      missing: [],
+      dropped: [],
+      writeTools: drafted.asks.map(([app, name]) => ref(app, name)),
+    };
   };
 
   /**
@@ -1745,7 +1914,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           action.state = "done";
           // Like a real server: JSON with a link to what was made.
           action.result =
-            action.tool.integrationId === "notion"
+            demoResults.get(actionId) ??
+            (action.tool.integrationId === "notion"
               ? JSON.stringify({
                   pages: [
                     { id: "2c1b0a99", url: "https://www.notion.so/What-is-Claude-Duet-2c1b0a99" },
@@ -1756,7 +1926,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
                     id: 2_481_993_201,
                     html_url: `https://github.com/acme/webhooks/pull/${String(action.args.issue_number ?? 512)}#issuecomment-2481993201`,
                   })
-                : "Comment posted.";
+                : "Comment posted.");
         } else if (outcome === "stale") {
           action.state = "stale";
         } else if (outcome === "failed") {
@@ -1842,6 +2012,13 @@ export function createMockApi(options: MockOptions = {}): MockApi {
             nextDueAt: nextRuns(input.schedule.cron, 1)[0] ?? null,
             filePath: `~/Cronbird/automations/${newId}.md`,
           });
+        }
+        if (demoPending) {
+          // The demo skips the wait: the first run's items are in the inbox right away.
+          demoRun(demoPending, newId);
+          demoPending = null;
+          refreshLastRuns();
+          emit("inbox", "runs");
         }
         emit("automations");
         return wait({ ok: true, id: newId } as const);
@@ -2316,4 +2493,9 @@ function mockDraft(
 /** Stands in for core's automationVersion (no node:crypto in the browser). */
 export function mockVersion(automation: object): string {
   return JSON.stringify(automation);
+}
+
+/** True for the name of a demo in `./demos`. */
+export function isDemoName(name: string | null): name is DemoName {
+  return name !== null && (DEMO_NAMES as readonly string[]).includes(name);
 }
