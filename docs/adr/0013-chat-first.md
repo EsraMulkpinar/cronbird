@@ -66,8 +66,10 @@ assistant must not get more power than the describe-it chat had.
   unknown id is refused; links to unknown ids are dropped; link labels come from
   Cronbird's data, not the model's text.
 - Read tools in a reply must be On read tools. The assistant never turns a tool
-  on, adds an integration, picks write tools or changes approvals, actions,
-  limits, provider or model: an `update` copies those from the saved automation.
+  on, adds an integration or changes approvals, limits, provider or model: an
+  `update` copies those from the saved automation. Change tools a write request
+  needs are only proposed, and allowed as "Asks first" by the user's click on
+  the card (ADR 14).
 - **Apply** saves through `automations.save`, with the editor's checks. An
   update that leaves no read tool turns the automation off. The card carries
   the automation's version (`automationVersion`, a hash of what is saved);

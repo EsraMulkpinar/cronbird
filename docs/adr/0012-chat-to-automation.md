@@ -45,7 +45,8 @@ than a scheduled run has, and nothing should be saved behind the user's back.
 
 - The chat can only select read tools that are On (`effectiveClass` is `read`).
   Write, Off, changed and unknown tools are removed and listed in `dropped`;
-  `actionTools` is always empty. It cannot turn a tool on or add an integration;
+  `actionTools` is always empty (since ADR 14, change tools are proposed
+  separately and added only after the user's click allows them). It cannot turn a tool on or add an integration;
   it can only point to the screen where the user does that.
 - Nothing is saved until the user clicks **Create**, which calls the same
   `automations.save` as the editor, with the same checks. A draft without a read

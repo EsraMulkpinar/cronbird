@@ -121,7 +121,7 @@ pnpm check                      # lint + tip kontrolü + testler
 - [CHANGELOG](CHANGELOG.md)
 - [Mimari](docs/architecture.md)
 - [Tehdit modeli](docs/threat-model.md)
-- [Karar kayıtları (ADR 0001–0013)](docs/adr/)
+- [Karar kayıtları (ADR 0001–0014)](docs/adr/)
 - [Yayına hazırlık listesi](docs/launch-checklist.md)
 
 ## Eksik kalanlar
