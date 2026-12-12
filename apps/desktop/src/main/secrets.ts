@@ -98,5 +98,8 @@ export const secretKeys = {
   integrationEnv: (integrationId: string, name: string) =>
     `integration:${integrationId}:env:${name}`,
   integrationOAuth: (integrationId: string) => `integration:${integrationId}:oauth`,
+  /** The secret of the user's own OAuth client for this integration. */
+  integrationOAuthClientSecret: (integrationId: string) =>
+    `integration:${integrationId}:oauth-client-secret`,
   integrationPrefix: (integrationId: string) => `integration:${integrationId}:`,
 };

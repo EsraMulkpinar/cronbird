@@ -59,7 +59,7 @@ import type {
   Topic,
   UpdateState,
 } from "../shared/api.js";
-import { CATALOG } from "../shared/catalog.js";
+import { CATALOG, catalogEntryFor, SETUP_GUIDE_HOSTS } from "../shared/catalog.js";
 import { type Locale, translator } from "../shared/i18n.js";
 import type { AutomationRepo } from "./automation-repo.js";
 import type { GhCli } from "./gh-cli.js";
@@ -702,6 +702,14 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
               type: "http",
               url: checked.transport.url,
               ...(checked.transport.auth ? { auth: checked.transport.auth } : {}),
+              ...(checked.transport.oauthClient
+                ? {
+                    oauthClient: {
+                      clientId: checked.transport.oauthClient.clientId,
+                      ...ownClientScope(checked.transport.url),
+                    },
+                  }
+                : {}),
               ...(Object.keys(checked.transport.secretHeaders).length > 0
                 ? { secretHeaders: Object.keys(checked.transport.secretHeaders) }
                 : {}),
@@ -730,12 +738,30 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
           : (existing.transport.secretHeaders ?? []);
       // Secret values go to the keychain; an empty value keeps the stored one
       // (the window never sees secrets). Names no longer used are deleted.
+      const ownClient =
+        checked.transport.type === "http" ? checked.transport.oauthClient : undefined;
+      const oldClientId =
+        existing?.transport.type === "http" ? existing.transport.oauthClient?.clientId : undefined;
+      const sameClient = sameServer && oldClientId === ownClient?.clientId;
       try {
         for (const [name, value] of Object.entries(secretValues)) {
           if (value !== "") this.#d.secrets.set(secretKeys.integrationEnv(checked.id, name), value);
         }
+        if (ownClient && ownClient.clientSecret !== "") {
+          this.#d.secrets.set(
+            secretKeys.integrationOAuthClientSecret(checked.id),
+            ownClient.clientSecret,
+          );
+        }
       } catch (error) {
         return { ok: false, error: (error as Error).message };
+      }
+      // Another client (or none): its secret and the tokens it got do not carry over.
+      if (!sameClient && (!ownClient || ownClient.clientSecret === "")) {
+        this.#d.secrets.delete(secretKeys.integrationOAuthClientSecret(checked.id));
+      }
+      if (existing && sameServer && !sameClient) {
+        this.#d.secrets.delete(secretKeys.integrationOAuth(existing.id));
       }
       for (const old of oldNames) {
         if (!names.includes(old))
@@ -1021,6 +1047,7 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       if (!isSafeWebUrl(raw)) throw new Error("Only web links can be opened.");
       const hosts = [
         ...APP_HOSTS,
+        ...SETUP_GUIDE_HOSTS,
         ...this.#d.store.listIntegrations().flatMap((i) => i.allowedLinkHosts),
       ];
       if (!hostAllowed(new URL(raw).hostname, hosts)) {
@@ -1202,6 +1229,7 @@ type CheckedIntegration = {
         url: string;
         secretHeaders: Record<string, string>;
         auth?: "github-device" | "gh-cli";
+        oauthClient?: { clientId: string; clientSecret: string };
       };
   isNew: boolean;
 };
@@ -1259,15 +1287,37 @@ function checkIntegrationInput(input: IntegrationInput): CheckedIntegration | { 
     // A GitHub token must never go to another server.
     if (auth !== undefined && url !== GITHUB_MCP_URL)
       return { error: "This sign-in is only for GitHub." };
+    let oauthClient: { clientId: string; clientSecret: string } | undefined;
+    if (t.oauthClient !== undefined) {
+      if (auth !== undefined) return { error: "Choose one sign-in." };
+      const clientId = String(t.oauthClient?.clientId ?? "").trim();
+      const clientSecret = String(t.oauthClient?.clientSecret ?? "").trim();
+      if (!/^[\x21-\x7e]{1,300}$/.test(clientId)) return { error: "Enter a valid client ID." };
+      if (!/^[\x21-\x7e]{0,500}$/.test(clientSecret))
+        return { error: "Enter a valid client secret." };
+      oauthClient = { clientId, clientSecret };
+    }
     return {
       id,
       name,
       allowedLinkHosts: hosts.hosts,
-      transport: { type: "http", url, secretHeaders, ...(auth ? { auth } : {}) },
+      transport: {
+        type: "http",
+        url,
+        secretHeaders,
+        ...(auth ? { auth } : {}),
+        ...(oauthClient ? { oauthClient } : {}),
+      },
       isNew: input.isNew === true,
     };
   }
   return { error: "Unknown transport." };
+}
+
+/** The scopes a catalog app asks its own OAuth client for, if it names them. */
+function ownClientScope(url: string): { scope?: string } {
+  const scope = catalogEntryFor(url)?.ownClient?.scope;
+  return scope ? { scope } : {};
 }
 
 /** Whether two transports reach the same server (secret values aside). */

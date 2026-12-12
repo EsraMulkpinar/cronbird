@@ -362,6 +362,9 @@ export function CatalogConnect({
     onConnected(view.integration.id);
   });
   const github = entry.auth === "github";
+  const own = entry.ownClient;
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
   const options = useQuery([], () =>
     github ? api().integrations.githubOptions() : Promise.resolve(null),
   );
@@ -391,7 +394,14 @@ export function CatalogConnect({
     const input: IntegrationInput = {
       id,
       name: name.trim() || entry.name,
-      transport: { type: "http", url: entry.url, ...(auth ? { auth } : {}) },
+      transport: {
+        type: "http",
+        url: entry.url,
+        ...(auth ? { auth } : {}),
+        ...(own
+          ? { oauthClient: { clientId: clientId.trim(), clientSecret: clientSecret.trim() } }
+          : {}),
+      },
       allowedLinkHosts: [...entry.allowedLinkHosts],
       ...(created.current ? {} : { isNew: true }),
     };
@@ -428,7 +438,9 @@ export function CatalogConnect({
         ...(opts?.cli ? (["cli"] as const) : []),
       ];
   const label = (m: "browser" | "device" | "cli") =>
-    m === "cli" ? t("github.cli") : t("connect.signIn", { name: entry.name });
+    m === "cli" ? t("github.cli") : t("connect.signIn", { name: own?.provider ?? entry.name });
+  // Google issues a secret with every client and wants it back on sign-in.
+  const missingClient = own !== undefined && (clientId.trim() === "" || clientSecret.trim() === "");
 
   return (
     <div className="connect">
@@ -455,6 +467,16 @@ export function CatalogConnect({
           />
         )}
       </Field>
+      {own ? (
+        <OwnClientSetup
+          guideUrl={own.guideUrl}
+          clientId={clientId}
+          clientSecret={clientSecret}
+          disabled={signIn.busy}
+          onClientId={setClientId}
+          onClientSecret={setClientSecret}
+        />
+      ) : null}
       <SignInStatus
         signIn={signIn}
         waitingLabel={method === "browser" ? t("connect.waiting") : t("connect.connecting")}
@@ -475,6 +497,7 @@ export function CatalogConnect({
                 key={m}
                 variant={i === 0 ? "primary" : "default"}
                 {...(i === 0 && failed ? { icon: "refresh" as const } : {})}
+                disabled={missingClient}
                 onClick={() => start(m)}
               >
                 {i === 0 && failed ? t("connect.tryAgain") : label(m)}
@@ -488,6 +511,80 @@ export function CatalogConnect({
           ) : null}
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * For an app without Dynamic Client Registration (Gmail): what to create in
+ * Google Cloud, a link to Google's guide, and the client's id and secret.
+ */
+function OwnClientSetup({
+  guideUrl,
+  clientId,
+  clientSecret,
+  disabled,
+  onClientId,
+  onClientSecret,
+}: {
+  readonly guideUrl: string;
+  readonly clientId: string;
+  readonly clientSecret: string;
+  readonly disabled: boolean;
+  readonly onClientId: (value: string) => void;
+  readonly onClientSecret: (value: string) => void;
+}) {
+  const t = useT();
+  return (
+    <div className="own-client">
+      <p className="hint">{t("google.lead")}</p>
+      <ol className="own-client-steps">
+        <li>{t("google.step1")}</li>
+        <li>{t("google.step2")}</li>
+        <li>{t("google.step3")}</li>
+      </ol>
+      <div>
+        <Button
+          small
+          icon="external"
+          onClick={() => {
+            void api()
+              .app.openExternal(guideUrl)
+              .catch(() => undefined);
+          }}
+        >
+          {t("google.guide")}
+        </Button>
+      </div>
+      <Field label={t("google.clientId")}>
+        {(fid, d) => (
+          <input
+            id={fid}
+            aria-describedby={d}
+            className="input mono"
+            value={clientId}
+            disabled={disabled}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => onClientId(e.target.value)}
+          />
+        )}
+      </Field>
+      <Field label={t("google.clientSecret")} hint={t("google.secretHint")}>
+        {(fid, d) => (
+          <input
+            id={fid}
+            aria-describedby={d}
+            className="input mono"
+            type="password"
+            value={clientSecret}
+            disabled={disabled}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(e) => onClientSecret(e.target.value)}
+          />
+        )}
+      </Field>
     </div>
   );
 }

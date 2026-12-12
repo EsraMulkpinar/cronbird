@@ -9,6 +9,10 @@
  *
  * GitHub's server has no Dynamic Client Registration; it signs in with the
  * OAuth device flow or the GitHub CLI instead (docs/adr/0010-github-sign-in.md).
+ *
+ * An "oauth-client" entry has no Dynamic Client Registration either: the user
+ * creates an OAuth client with the vendor, enters its id and secret, and
+ * Cronbird signs in with it (docs/adr/0015-pre-registered-oauth-clients.md).
  */
 export interface CatalogEntry {
   /** Stable id; also the suggested integration id. */
@@ -18,9 +22,18 @@ export interface CatalogEntry {
   readonly description: { readonly en: string; readonly tr: string };
   /** Streamable HTTP endpoint, from the vendor's own docs. */
   readonly url: string;
-  readonly auth: "oauth" | "github";
+  readonly auth: "oauth" | "github" | "oauth-client";
   /** Web domains the tool's links point to (subdomains included). */
   readonly allowedLinkHosts: readonly string[];
+  /** "oauth-client" only: what the user sets up with the vendor first. */
+  readonly ownClient?: {
+    /** Whose sign-in it is, for "Sign in with {provider}". */
+    readonly provider: string;
+    /** The vendor's setup guide, opened in the browser. */
+    readonly guideUrl: string;
+    /** Scopes to ask for, space-separated: the fewest the automations need. */
+    readonly scope: string;
+  };
 }
 
 export const CATALOG: readonly CatalogEntry[] = [
@@ -31,6 +44,20 @@ export const CATALOG: readonly CatalogEntry[] = [
     url: "https://api.githubcopilot.com/mcp/",
     auth: "github",
     allowedLinkHosts: ["github.com"],
+  },
+  {
+    id: "gmail",
+    name: "Gmail",
+    description: { en: "Read and draft email", tr: "E-posta okuma ve taslak" },
+    url: "https://gmailmcp.googleapis.com/mcp/v1",
+    auth: "oauth-client",
+    allowedLinkHosts: ["mail.google.com"],
+    ownClient: {
+      provider: "Google",
+      guideUrl: "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server",
+      scope:
+        "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose",
+    },
   },
   {
     id: "linear",
@@ -134,6 +161,11 @@ export const CATALOG: readonly CatalogEntry[] = [
 export function catalogEntryFor(url: string): CatalogEntry | undefined {
   return CATALOG.find((e) => e.url === url);
 }
+
+/** Hosts of the catalog's setup guides, which may be opened before the app is added. */
+export const SETUP_GUIDE_HOSTS: readonly string[] = [
+  ...new Set(CATALOG.flatMap((e) => (e.ownClient ? [new URL(e.ownClient.guideUrl).hostname] : []))),
+];
 
 /** A one-letter monogram, for a tile with no brand mark. */
 export function monogram(name: string): string {

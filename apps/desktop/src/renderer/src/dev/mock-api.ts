@@ -2116,6 +2116,10 @@ export function createMockApi(options: MockOptions = {}): MockApi {
                 url: input.transport.url,
                 secretHeaders: Object.keys(input.transport.secretHeaders ?? {}),
                 ...(input.transport.auth ? { auth: input.transport.auth } : {}),
+                // Like the main process: the id stays, the secret goes to the keychain.
+                ...(input.transport.oauthClient
+                  ? { oauthClient: { clientId: input.transport.oauthClient.clientId } }
+                  : {}),
               };
         if (existing) {
           // Like the main process: a different server needs its secrets again
@@ -2174,7 +2178,25 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         const view = integrationView(id);
         await wait(undefined, latency * 3);
         if (view.connection.state === "needs-auth") return { ...view };
-        if (view.integration.tools.length === 0) {
+        const tr = view.integration.transport;
+        if (view.integration.tools.length === 0 && tr.type === "http" && tr.oauthClient) {
+          // Gmail's server: reads marked read-only, sends and drafts not.
+          const read = (name: string, description: string) => ({
+            ...tool(name, description, "blocked", "new"),
+            annotations: { readOnlyHint: true },
+          });
+          view.integration = {
+            ...view.integration,
+            tools: [
+              read("search_threads", "Searches the user's mail threads."),
+              read("get_thread", "Gets one thread with its messages."),
+              read("list_labels", "Lists the user's labels."),
+              tool("create_draft", "Creates a new draft email.", "blocked", "new"),
+              tool("reply", "Replies to a message.", "blocked", "new"),
+              tool("send_message", "Sends an email.", "blocked", "new"),
+            ],
+          };
+        } else if (view.integration.tools.length === 0) {
           view.integration = {
             ...view.integration,
             tools: [

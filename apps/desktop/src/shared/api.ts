@@ -184,6 +184,11 @@ export interface IntegrationInput {
         readonly secretHeaders?: Readonly<Record<string, string>>;
         /** GitHub only: sign in with the device flow, or use the GitHub CLI's token. */
         readonly auth?: "github-device" | "gh-cli";
+        /**
+         * The user's own OAuth client, for a server without Dynamic Client
+         * Registration. The secret goes to the keychain; empty keeps the stored one.
+         */
+        readonly oauthClient?: { readonly clientId: string; readonly clientSecret: string };
       };
   readonly allowedLinkHosts: readonly string[];
   /** Set by the Add form: refuse to replace an existing integration with this id. */

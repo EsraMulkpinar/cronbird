@@ -373,6 +373,47 @@ describe("integration add", () => {
     expect(switches.every((s) => s.getAttribute("aria-checked") === "false")).toBe(true);
   });
 
+  it("connects Gmail with the user's own Google client", async () => {
+    const { api } = await renderApp();
+    const save = vi.spyOn(api.integrations, "save");
+    const authorize = vi.spyOn(api.integrations, "authorize");
+    await openAdd();
+    await userEvent.click(screen.getByRole("button", { name: /^Gmail/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Google's guide" }));
+    expect(api.opened).toEqual([
+      "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server",
+    ]);
+    const signIn = screen.getByRole("button", { name: "Sign in with Google" }) as HTMLButtonElement;
+    expect(signIn.disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("Client ID"), "123-abc.apps.googleusercontent.com");
+    expect(signIn.disabled).toBe(true);
+    await userEvent.type(screen.getByLabelText("Client secret"), "GOCSPX-secret");
+    expect(signIn.disabled).toBe(false);
+    await userEvent.click(signIn);
+    await vi.waitFor(() => expect(authorize).toHaveBeenCalledWith("gmail"));
+    expect(save.mock.calls[0]?.[0]).toEqual({
+      id: "gmail",
+      name: "Gmail",
+      transport: {
+        type: "http",
+        url: "https://gmailmcp.googleapis.com/mcp/v1",
+        oauthClient: {
+          clientId: "123-abc.apps.googleusercontent.com",
+          clientSecret: "GOCSPX-secret",
+        },
+      },
+      allowedLinkHosts: ["mail.google.com"],
+      isNew: true,
+    });
+    // Signed in: the tools are all Off, sends and drafts among the ones that ask first.
+    expect(await screen.findByRole("heading", { name: "Gmail" })).toBeTruthy();
+    for (const group of await screen.findAllByRole("button", { name: /^(Reads|Makes changes)/ })) {
+      await userEvent.click(group);
+    }
+    const switches = await screen.findAllByRole("switch");
+    expect(switches.every((s) => s.getAttribute("aria-checked") === "false")).toBe(true);
+  });
+
   it("waits calmly, can be cancelled, and offers Try again", async () => {
     const { api } = await renderApp();
     api.signIn.ms = 60_000;

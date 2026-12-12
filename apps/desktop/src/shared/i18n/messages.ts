@@ -59,6 +59,9 @@ const TR: readonly Rule[] = [
   [/^The GitHub CLI \(gh\) was not found\.$/, () => "GitHub CLI (gh) bulunamadı."],
   [/^This sign-in is only for GitHub\.$/, () => "Bu giriş yalnızca GitHub için."],
   [/^Unknown sign-in\.$/, () => "Bilinmeyen giriş yöntemi."],
+  [/^Enter a valid client ID\.$/, () => "Geçerli bir istemci kimliği (client ID) gir."],
+  [/^Enter a valid client secret\.$/, () => "Geçerli bir gizli anahtar (client secret) gir."],
+  [/^Choose one sign-in\.$/, () => "Tek bir giriş yöntemi seç."],
   [
     /^GitHub sign-in is not set up in this build\.$/,
     () => "GitHub girişi bu sürümde ayarlı değil.",

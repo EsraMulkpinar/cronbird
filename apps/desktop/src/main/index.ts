@@ -129,6 +129,7 @@ async function main(): Promise<void> {
         secrets.set(secretKeys.integrationOAuth(id), JSON.stringify(value)),
       clear: async (id) => secrets.delete(secretKeys.integrationOAuth(id)),
     },
+    oauthClientSecret: async (id) => secrets.get(secretKeys.integrationOAuthClientSecret(id)),
     openBrowser: async (url) => {
       if (isSafeExternalUrl(url)) await shell.openExternal(url);
     },

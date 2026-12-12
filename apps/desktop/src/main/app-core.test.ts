@@ -405,6 +405,81 @@ describe("integrations", () => {
     expect(deps.secrets.get("integration:remote:env:Authorization")).toBe("Bearer old");
   });
 
+  describe("a pre-registered OAuth client", () => {
+    const GMAIL = "https://gmailmcp.googleapis.com/mcp/v1";
+    const save = (clientId: string, clientSecret: string, url = GMAIL) =>
+      core.integrations.save({
+        id: "gmail",
+        name: "Gmail",
+        transport: { type: "http", url, oauthClient: { clientId, clientSecret } },
+        allowedLinkHosts: ["mail.google.com"],
+      });
+
+    it("keeps the id with the integration and the secret only in the keychain", async () => {
+      expect(await save(" 123-abc.apps.googleusercontent.com ", "GOCSPX-s3cret")).toEqual({
+        ok: true,
+      });
+      const stored = store.getIntegration("gmail");
+      expect(JSON.stringify(stored)).not.toContain("GOCSPX-s3cret");
+      expect(stored?.transport).toEqual({
+        type: "http",
+        url: GMAIL,
+        oauthClient: {
+          clientId: "123-abc.apps.googleusercontent.com",
+          scope:
+            "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose",
+        },
+      });
+      expect(deps.secrets.get("integration:gmail:oauth-client-secret")).toBe("GOCSPX-s3cret");
+      await core.integrations.remove("gmail");
+      expect(deps.secrets.get("integration:gmail:oauth-client-secret")).toBeNull();
+    });
+
+    it("keeps the secret and sign-in on an edit with an empty secret", async () => {
+      await save("id-1", "secret-1");
+      deps.secrets.set("integration:gmail:oauth", '{"tokens":{}}');
+      expect(await save("id-1", "")).toEqual({ ok: true });
+      expect(deps.secrets.get("integration:gmail:oauth-client-secret")).toBe("secret-1");
+      expect(deps.secrets.get("integration:gmail:oauth")).toBe('{"tokens":{}}');
+    });
+
+    it("forgets the old secret and sign-in when the client changes", async () => {
+      await save("id-1", "secret-1");
+      deps.secrets.set("integration:gmail:oauth", '{"tokens":{}}');
+      expect(await save("id-2", "")).toEqual({ ok: true });
+      expect(deps.secrets.get("integration:gmail:oauth-client-secret")).toBeNull();
+      expect(deps.secrets.get("integration:gmail:oauth")).toBeNull();
+    });
+
+    it("allows no secret, and asks for no scope on a server the catalog does not name", async () => {
+      expect(await save("public-client", "", "https://mcp.example.com/mcp")).toEqual({ ok: true });
+      expect(store.getIntegration("gmail")?.transport).toEqual({
+        type: "http",
+        url: "https://mcp.example.com/mcp",
+        oauthClient: { clientId: "public-client" },
+      });
+      expect(deps.secrets.get("integration:gmail:oauth-client-secret")).toBeNull();
+    });
+
+    it("refuses an empty or malformed client id and a mix with the GitHub sign-in", async () => {
+      expect(await save("", "s")).toMatchObject({ ok: false, error: /client ID/ });
+      expect(await save("has space", "s")).toMatchObject({ ok: false, error: /client ID/ });
+      expect(await save("id", "line\nbreak")).toMatchObject({ ok: false, error: /client secret/ });
+      const mixed = await core.integrations.save({
+        id: "gh",
+        name: "GitHub",
+        transport: {
+          type: "http",
+          url: "https://api.githubcopilot.com/mcp/",
+          auth: "github-device",
+          oauthClient: { clientId: "id", clientSecret: "" },
+        },
+        allowedLinkHosts: [],
+      });
+      expect(mixed).toMatchObject({ ok: false, error: /one sign-in/ });
+    });
+  });
+
   it("refreshes tools: new ones start blocked", async () => {
     store.saveIntegration({ ...chat, id: "new", tools: [] });
     const view = await core.integrations.refresh("new");
@@ -423,6 +498,13 @@ describe("openExternal", () => {
     await core.app.openExternal("https://chat.example.com/T1");
     await expect(core.app.openExternal("https://evil.example.net/")).rejects.toThrow(/not allowed/);
     await expect(core.app.openExternal("file:///etc/passwd")).rejects.toThrow(/web links/);
+    expect(deps.openExternal).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens a catalog app's setup guide before the app is added", async () => {
+    await core.app.openExternal(
+      "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server",
+    );
     expect(deps.openExternal).toHaveBeenCalledTimes(1);
   });
 });
@@ -634,7 +716,7 @@ describe("assistant.ask", () => {
     expect(prompt).toContain('id "item-1"');
     expect(prompt).toContain("approval waiting");
     expect(prompt).toContain('id "run-1"');
-    expect(prompt).toMatch(/Available to connect \(not connected\): GitHub, Linear/);
+    expect(prompt).toMatch(/Available to connect \(not connected\): GitHub, Gmail, Linear/);
     expect(prompt).not.toContain("sk-abc");
     expect(prompt).not.toContain("mcp.example.com");
   });

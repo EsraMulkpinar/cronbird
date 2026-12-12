@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CATALOG, catalogEntryFor, monogram } from "./catalog.js";
+import { CATALOG, catalogEntryFor, monogram, SETUP_GUIDE_HOSTS } from "./catalog.js";
 
 /** A domain name, optionally with a leading `*.` (as the app's allowlist takes). */
 const isValidHostPattern = (value: string) =>
@@ -30,6 +30,26 @@ describe("tool catalog", () => {
 
   it("uses the GitHub sign-in only for GitHub", () => {
     expect(CATALOG.filter((e) => e.auth === "github").map((e) => e.id)).toEqual(["github"]);
+  });
+
+  it("gives every own-client entry, and only those, a setup guide and scopes", () => {
+    for (const entry of CATALOG) {
+      expect(entry.ownClient !== undefined).toBe(entry.auth === "oauth-client");
+      if (!entry.ownClient) continue;
+      expect(entry.ownClient.provider.trim()).not.toBe("");
+      expect(new URL(entry.ownClient.guideUrl).protocol).toBe("https:");
+      expect(entry.ownClient.scope.split(" ").every((s) => s.startsWith("https://"))).toBe(true);
+    }
+    expect(SETUP_GUIDE_HOSTS).toEqual(["developers.google.com"]);
+  });
+
+  it("asks Gmail only to read and to compose, never for full mail access", () => {
+    const gmail = catalogEntryFor("https://gmailmcp.googleapis.com/mcp/v1");
+    expect(gmail?.allowedLinkHosts).toEqual(["mail.google.com"]);
+    expect(gmail?.ownClient?.scope.split(" ")).toEqual([
+      "https://www.googleapis.com/auth/gmail.readonly",
+      "https://www.googleapis.com/auth/gmail.compose",
+    ]);
   });
 
   it("finds an entry by url and makes a monogram", () => {
