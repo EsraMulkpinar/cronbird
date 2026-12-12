@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { chmodSync } from "node:fs";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import type {
   AcceptedItem,
@@ -69,6 +70,17 @@ export class Store {
       "PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;",
     );
     this.#migrate();
+    // Inbox items quote private messages and code review; only the user may read
+    // them (SQLite gives new -wal/-shm files the database's own permissions).
+    if (path !== ":memory:" && process.platform !== "win32") {
+      for (const file of [path, `${path}-wal`, `${path}-shm`]) {
+        try {
+          chmodSync(file, 0o600);
+        } catch {
+          // Not there (yet).
+        }
+      }
+    }
   }
 
   close(): void {

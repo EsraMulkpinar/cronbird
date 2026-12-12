@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AcceptedItem, Action } from "@cronbird/core";
 import { transition } from "@cronbird/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -397,5 +400,19 @@ describe("integrations", () => {
     expect(store.getIntegration("chat")?.name).toBe("Chat");
     store.deleteIntegration("chat");
     expect(store.listIntegrations()).toEqual([]);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("file permissions", () => {
+  it("keeps the database readable by the user only", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cronbird-store-"));
+    try {
+      const path = join(dir, "cronbird.db");
+      const file = new Store(path);
+      file.close();
+      expect(statSync(path).mode & 0o777).toBe(0o600);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
