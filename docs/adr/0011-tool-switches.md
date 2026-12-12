@@ -32,8 +32,13 @@ ADR 4 does not change: the AI only reads, and every write waits for an approval.
 - The three-way choice stays in the tool's details panel, for the case where
   you know better than the annotations, for example a read-only tool you want
   to keep as "Asks first".
-- "Turn all on" and "Turn all off" apply the same rule to every tool of an
-  integration at once.
+- The integration screen groups tools into "Reads" (`onClass` is read) and
+  "Makes changes", both collapsed, one line per tool. The one recommended
+  action, "Turn on read tools (N)", turns on only the read-class tools that are
+  Off (not changed ones, not ones set to "Asks first"). "Turn all off" applies
+  to every tool; "Turn all on" exists only inside "Makes changes", where it
+  sets those tools to "Asks first". Changed tools show in a banner that opens
+  their group, so they are never hidden.
 
 ## Consequences
 

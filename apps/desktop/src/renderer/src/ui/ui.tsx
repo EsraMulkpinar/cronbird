@@ -148,7 +148,8 @@ export function Toggle({
       role="switch"
       className="switch"
       aria-checked={checked}
-      aria-labelledby={`${id}-label`}
+      aria-label={hideLabel ? label : undefined}
+      aria-labelledby={hideLabel ? undefined : `${id}-label`}
       aria-describedby={hint ? `${id}-hint` : undefined}
       disabled={disabled}
       onClick={() => onChange(!checked)}
@@ -156,16 +157,8 @@ export function Toggle({
       <span className="switch-knob" />
     </button>
   );
-  if (hideLabel) {
-    return (
-      <>
-        <span id={`${id}-label`} className="sr-only">
-          {label}
-        </span>
-        {sw}
-      </>
-    );
-  }
+  // Only the switch's accessible name, so no stray text shows or gets copied.
+  if (hideLabel) return sw;
   return (
     <div className="toggle-row">
       <div className="toggle-text">

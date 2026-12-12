@@ -193,27 +193,29 @@ export function IntegrationScreen({
           <ErrorText error={ops.error} />
 
           <ToolTable view={view} />
-          <HostsEditor id={id} hosts={view.integration.allowedLinkHosts} />
+          <Disclosure className="integration-advanced" summary={t("integrations.advanced")}>
+            <HostsEditor id={id} hosts={view.integration.allowedLinkHosts} />
 
-          <Section title={t("integrations.remove")} description={t("integrations.removeHint")}>
-            <div className="box-row">
-              <InlineConfirm
-                small={false}
-                label={t("integrations.remove")}
-                prompt={t("integrations.removeConfirm", { name: view.integration.name })}
-                confirmLabel={t("integrations.removeYes")}
-                busy={remove.busy}
-                onConfirm={async () => {
-                  const ok = await remove.run(async () => {
-                    await api().integrations.remove(id);
-                    return true;
-                  });
-                  if (ok) nav.pop();
-                }}
-              />
-            </div>
-            <ErrorText error={remove.error} />
-          </Section>
+            <Section title={t("integrations.remove")} description={t("integrations.removeHint")}>
+              <div className="box-row">
+                <InlineConfirm
+                  small={false}
+                  label={t("integrations.remove")}
+                  prompt={t("integrations.removeConfirm", { name: view.integration.name })}
+                  confirmLabel={t("integrations.removeYes")}
+                  busy={remove.busy}
+                  onConfirm={async () => {
+                    const ok = await remove.run(async () => {
+                      await api().integrations.remove(id);
+                      return true;
+                    });
+                    if (ok) nav.pop();
+                  }}
+                />
+              </div>
+              <ErrorText error={remove.error} />
+            </Section>
+          </Disclosure>
         </>
       )}
     </Page>
@@ -221,11 +223,24 @@ export function IntegrationScreen({
 }
 
 /** Above this many tools, a filter field helps find one. */
-const FILTER_FROM = 8;
+const FILTER_FROM = 10;
+/** enableReadTools takes at most this many names per call. */
+const READ_BATCH = 50;
+
+/** Like core's onClass: a tool turns on as Read only when the server says it just looks. */
+const readsOnly = (tool: Tool) =>
+  tool.annotations?.readOnlyHint === true && tool.annotations.destructiveHint !== true;
+const isOn = (tool: Tool) => !needsReview(tool) && tool.class !== "blocked";
+/** Changed since the user turned it on: off until they look again. */
+const isChanged = (tool: Tool) => tool.reviewedHash !== null && needsReview(tool);
+
+type Group = "read" | "write";
+const groupOf = (tool: Tool): Group => (readsOnly(tool) ? "read" : "write");
 
 /**
- * What the AI may do with each tool: one calm row per tool. Reused by
- * onboarding, where `bare` drops the title because the step title says it.
+ * What the AI may do with each tool. One recommended action on top, then the
+ * tools in two collapsed groups ("Reads" and "Makes changes"), one short line
+ * each. Reused by onboarding, where `bare` drops the title.
  */
 export function ToolTable({
   view,
@@ -237,67 +252,141 @@ export function ToolTable({
   const t = useT();
   const bulk = useMutation();
   const [filter, setFilter] = useState("");
+  const [open, setOpen] = useState<Record<Group, boolean>>({ read: false, write: false });
+  const id = view.integration.id;
   const tools = view.integration.tools;
   const query = filter.trim().toLowerCase();
-  const shown = query
-    ? tools.filter((tool) =>
-        [tool.name, toolLabel(tool), tool.description].some((text) =>
-          text.toLowerCase().includes(query),
-        ),
-      )
-    : tools;
+  const matches = (tool: Tool) =>
+    !query ||
+    [tool.name, toolLabel(tool), tool.description].some((text) =>
+      text.toLowerCase().includes(query),
+    );
+  // Changed tools are left to their own "Turn back on", so the user looks first.
+  const readOff = tools.filter(
+    (x) => readsOnly(x) && !isOn(x) && !isChanged(x) && x.class !== "write",
+  );
+  const changed = tools.filter(isChanged);
+  const turnOnReads = () =>
+    bulk.run(async () => {
+      const names = readOff.map((x) => x.name);
+      for (let i = 0; i < names.length; i += READ_BATCH) {
+        await api().integrations.enableReadTools(id, names.slice(i, i + READ_BATCH));
+      }
+    });
+  const turnOnWrites = (group: readonly Tool[]) =>
+    bulk.run(async () => {
+      for (const x of group.filter((x) => !isOn(x))) {
+        await api().integrations.setToolOn(id, x.name, true);
+      }
+    });
+
+  const groups = (["read", "write"] as const).map((g) => {
+    const all = tools.filter((x) => groupOf(x) === g);
+    return { g, all, shown: all.filter(matches) };
+  });
+  const noMatch = query !== "" && groups.every((x) => x.shown.length === 0);
+
   const list =
     tools.length === 0 ? (
       <p className="muted">{t("tools.none")}</p>
     ) : (
       <>
-        {tools.length > 1 ? (
-          <div className="tools-bulk">
+        <div className="tools-bar">
+          {readOff.length > 0 ? (
+            <Button variant="primary" small busy={bulk.busy} onClick={turnOnReads}>
+              {t("tools.readOn", { n: readOff.length })}
+            </Button>
+          ) : null}
+          {tools.length > FILTER_FROM ? (
+            <input
+              type="search"
+              className="input tool-filter"
+              aria-label={t("tools.filter")}
+              placeholder={t("tools.filter")}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          ) : null}
+          {tools.some(isOn) ? (
             <button
               type="button"
-              className="link-btn"
+              className="link-btn tools-off"
               disabled={bulk.busy}
-              onClick={() =>
-                bulk.run(() => api().integrations.setAllToolsOn(view.integration.id, true))
-              }
-            >
-              {t("tools.allOn")}
-            </button>
-            <button
-              type="button"
-              className="link-btn"
-              disabled={bulk.busy}
-              onClick={() =>
-                bulk.run(() => api().integrations.setAllToolsOn(view.integration.id, false))
-              }
+              onClick={() => bulk.run(() => api().integrations.setAllToolsOn(id, false))}
             >
               {t("tools.allOff")}
             </button>
+          ) : null}
+        </div>
+        <ErrorText error={bulk.error} />
+        {changed.length > 0 ? (
+          <div className="tools-changed" role="status">
+            <ToneDot tone="wait" label={t("tools.changed")} />
+            <span>{t.plural("tools.changedCount", changed.length)}</span>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() =>
+                setOpen((o) => ({
+                  read: o.read || changed.some((x) => groupOf(x) === "read"),
+                  write: o.write || changed.some((x) => groupOf(x) === "write"),
+                }))
+              }
+            >
+              {t("tools.changedShow")}
+            </button>
           </div>
         ) : null}
-        <ErrorText error={bulk.error} />
-        {tools.length > FILTER_FROM ? (
-          <input
-            type="search"
-            className="input tool-filter"
-            aria-label={t("tools.filter")}
-            placeholder={t("tools.filter")}
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
-        ) : null}
-        <ul className="tool-table">
-          {shown.map((tool) => (
-            <ToolRow key={tool.name} integrationId={view.integration.id} tool={tool} />
-          ))}
-        </ul>
-        {shown.length === 0 ? <p className="muted">{t("tools.noMatch")}</p> : null}
+        {groups.map(({ g, all, shown }) => {
+          if (all.length === 0 || (query && shown.length === 0)) return null;
+          const expanded = query !== "" || open[g];
+          const bodyId = `${id}-tools-${g}`;
+          return (
+            <div key={g} className={cx("tool-group", expanded && "is-open")}>
+              <div className="tool-group-head">
+                <button
+                  type="button"
+                  className="tool-group-toggle"
+                  aria-expanded={expanded}
+                  aria-controls={bodyId}
+                  onClick={() => setOpen((o) => ({ ...o, [g]: !o[g] }))}
+                >
+                  <Icon name={expanded ? "chevron" : "next"} size={14} />
+                  <span className="tool-group-title">{t(`tools.group.${g}`)}</span>
+                  <span className="hint">{t(`tools.group.${g}Hint`)}</span>
+                  {all.some(isChanged) ? <ToneDot tone="wait" label={t("tools.changed")} /> : null}
+                </button>
+                <span className="tool-group-count">
+                  {t("tools.group.count", { on: all.filter(isOn).length, total: all.length })}
+                </span>
+                {g === "write" && expanded && all.some((x) => !isOn(x)) ? (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    disabled={bulk.busy}
+                    onClick={() => turnOnWrites(all)}
+                  >
+                    {t("tools.allOn")}
+                  </button>
+                ) : null}
+              </div>
+              {expanded ? (
+                <ul id={bodyId} className="tool-table">
+                  {shown.map((tool) => (
+                    <ToolRow key={tool.name} integrationId={id} tool={tool} />
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          );
+        })}
+        {noMatch ? <p className="muted">{t("tools.noMatch")}</p> : null}
       </>
     );
   if (bare) return <div className="tools">{list}</div>;
   return (
-    <section className="section tools" aria-labelledby={`${view.integration.id}-tools`}>
-      <h3 id={`${view.integration.id}-tools`} className="section-title">
+    <section className="section tools" aria-labelledby={`${id}-tools`}>
+      <h3 id={`${id}-tools`} className="section-title">
         {t("tools.title")}
       </h3>
       {list}
@@ -334,19 +423,20 @@ function ToolRow({ integrationId, tool }: { readonly integrationId: string; read
   return (
     <li className={cx("tool-row", review && "needs-review")}>
       <div className="tool-main">
-        <div className="tool-info">
-          <span className="tool-label">
-            {badge ? <ToneDot tone="wait" label={badge} /> : null}
-            <span className="tool-label-text" title={tool.name}>
-              {label}
-            </span>
+        <button
+          type="button"
+          className="tool-toggle"
+          title={t("tools.detailsFor", { tool: label })}
+          aria-expanded={open}
+          aria-controls={moreId}
+          onClick={() => setOpen(!open)}
+        >
+          <Icon name={open ? "chevron" : "next"} size={14} />
+          {badge ? <ToneDot tone="wait" label={badge} /> : null}
+          <span className="tool-label-text" title={tool.name}>
+            {label}
           </span>
-          {tool.description ? (
-            <span className="tool-desc" title={tool.description}>
-              {tool.description}
-            </span>
-          ) : null}
-        </div>
+        </button>
         <span className="tool-switch">
           {on ? (
             <span className="tool-mode" title={t(`tools.${tool.class}Means`)}>
@@ -363,17 +453,6 @@ function ToolRow({ integrationId, tool }: { readonly integrationId: string; read
             }
           />
         </span>
-        <button
-          type="button"
-          className="icon-btn tool-more-btn"
-          aria-label={t("tools.detailsFor", { tool: label })}
-          title={t("tools.detailsFor", { tool: label })}
-          aria-expanded={open}
-          aria-controls={moreId}
-          onClick={() => setOpen(!open)}
-        >
-          <Icon name={open ? "chevron" : "next"} size={14} />
-        </button>
       </div>
       {review && tool.reviewedHash !== null && tool.class !== "blocked" ? (
         <div className="tool-keep">

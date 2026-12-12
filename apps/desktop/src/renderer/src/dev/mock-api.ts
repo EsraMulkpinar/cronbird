@@ -137,9 +137,12 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     description: string,
     cls: "read" | "write" | "blocked",
     review: "ok" | "changed" | "new" = "ok",
+    // Read tools say they only look, like most catalog servers do.
+    readOnly = cls === "read",
   ) => ({
     name,
     description,
+    ...(readOnly ? { annotations: { readOnlyHint: true } } : {}),
     inputSchema: {
       type: "object",
       properties: { owner: { type: "string" }, repo: { type: "string" } },
@@ -171,11 +174,19 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           tool("create_issue_comment", "Comment on an issue or pull request.", "write"),
           tool("add_labels", "Add labels to an issue or pull request.", "write", "changed"),
           tool("merge_pull_request", "Merge a pull request.", "blocked"),
+          tool("list_issues", "List issues in a repository.", "blocked", "ok", true),
+          tool("get_issue", "Get an issue with its comments.", "blocked", "ok", true),
+          tool("search_code", "Search code across repositories.", "blocked", "ok", true),
+          tool("get_file_contents", "Read a file from a repository.", "blocked", "ok", true),
+          tool("list_commits", "List commits on a branch.", "blocked", "ok", true),
+          tool("create_issue", "Open a new issue.", "blocked"),
+          tool("update_issue", "Edit an issue's title, body or state.", "blocked"),
+          tool("create_branch", "Create a branch.", "blocked"),
         ],
         allowedLinkHosts: ["github.com"],
         createdAt: at(-60 * 24 * 20),
       },
-      connection: { state: "connected", toolCount: 6 },
+      connection: { state: "connected", toolCount: 14 },
       usedBy: ["My pull requests", "Broken builds"],
     },
     {

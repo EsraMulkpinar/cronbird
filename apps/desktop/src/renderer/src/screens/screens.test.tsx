@@ -177,6 +177,8 @@ describe("tool classification", () => {
     const classify = vi.spyOn(api.integrations, "classify");
     await openTab("Integrations");
     await userEvent.click(await screen.findByRole("button", { name: /GitHub/ }));
+    // Changed tools are never hidden: the banner opens their group.
+    await userEvent.click(await screen.findByRole("button", { name: "Show" }));
 
     const changed = (await screen.findByTitle("add_labels")).closest("li") as HTMLElement;
     expect(within(changed).getByText("Add labels")).toBeTruthy();
@@ -191,19 +193,23 @@ describe("tool classification", () => {
 
     const merge = screen.getByTitle("merge_pull_request").closest("li") as HTMLElement;
     // The 3-way choice sits in the details; each choice explains itself in a tooltip.
-    await userEvent.click(within(merge).getByRole("button", { name: /^Details for/ }));
+    await userEvent.click(within(merge).getByRole("button", { name: "Merge pull request" }));
     expect(within(merge).getByText("Read").getAttribute("title")).toBe("Used to look things up.");
     await userEvent.click(within(merge).getByRole("radio", { name: "Read" }));
     expect(classify).toHaveBeenCalledWith("github", "merge_pull_request", "read");
   });
 
-  it("turns tools on and off with a switch, one by one or all at once", async () => {
+  it("turns tools on and off with a switch, by group, or only the read ones", async () => {
     const { api } = await renderApp();
     const setOn = vi.spyOn(api.integrations, "setToolOn");
     const setAll = vi.spyOn(api.integrations, "setAllToolsOn");
+    const enableRead = vi.spyOn(api.integrations, "enableReadTools");
     await openTab("Integrations");
     await userEvent.click(await screen.findByRole("button", { name: /GitHub/ }));
-    const merge = (await screen.findByTitle("merge_pull_request")).closest("li") as HTMLElement;
+    // Turning on every write tool is no top-level click.
+    expect(screen.queryByRole("button", { name: "Turn all on" })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: /^Makes changes/ }));
+    const merge = screen.getByTitle("merge_pull_request").closest("li") as HTMLElement;
     const sw = within(merge).getByRole("switch");
     const wasOn = sw.getAttribute("aria-checked") === "true";
     await userEvent.click(sw);
@@ -215,10 +221,17 @@ describe("tool classification", () => {
         screen.getAllByRole("switch").every((s) => s.getAttribute("aria-checked") === "false"),
       ).toBe(true),
     );
+    // The recommended action turns on read-only tools and nothing else.
+    await userEvent.click(screen.getByRole("button", { name: "Turn on read tools (8)" }));
+    expect(enableRead.mock.calls[0]?.[1]).toHaveLength(8);
+    expect(enableRead.mock.calls[0]?.[1]).not.toContain("merge_pull_request");
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("button", { name: /Turn on read tools/ })).toBeNull(),
+    );
+    expect(within(merge).getByRole("switch").getAttribute("aria-checked")).toBe("false");
+    // Inside "Makes changes", Turn all on makes them ask first.
     await userEvent.click(screen.getByRole("button", { name: "Turn all on" }));
-    expect(setAll).toHaveBeenCalledWith("github", true);
-    // On rows say what the tool may do.
-    expect((await screen.findAllByText("Asks first")).length).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(within(merge).getByText("Asks first")).toBeTruthy());
   });
 
   it("validates allowed host patterns", async () => {
@@ -226,6 +239,10 @@ describe("tool classification", () => {
     const setHosts = vi.spyOn(api.integrations, "setAllowedHosts");
     await openTab("Integrations");
     await userEvent.click(await screen.findByRole("button", { name: /GitHub/ }));
+    // Sites and Remove wait under Advanced.
+    expect(screen.queryByLabelText("Add a site")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove integration" })).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: "Advanced" }));
     const input = await screen.findByLabelText("Add a site");
     await userEvent.type(input, "https://evil.example/path");
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -265,6 +282,9 @@ describe("integration add", () => {
     });
     // Signed in: on to the tools, every one Off.
     expect(await screen.findByRole("heading", { name: "Linear" })).toBeTruthy();
+    for (const group of await screen.findAllByRole("button", { name: /^(Reads|Makes changes)/ })) {
+      await userEvent.click(group);
+    }
     const switches = await screen.findAllByRole("switch");
     expect(switches.every((s) => s.getAttribute("aria-checked") === "false")).toBe(true);
   });
@@ -583,6 +603,7 @@ describe("onboarding", () => {
     await userEvent.type(screen.getByLabelText("Command"), "wiki-mcp");
     await userEvent.click(screen.getByRole("button", { name: "Save and connect" }));
 
+    await userEvent.click(await screen.findByRole("button", { name: /^Reads/ }));
     const tool = (await screen.findByTitle("list_items")).closest("li") as HTMLElement;
     expect(within(tool).getByRole("img", { name: "New" })).toBeTruthy();
     // A new tool stays Off until the user turns it on; read-only tools turn on as Read.
