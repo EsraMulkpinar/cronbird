@@ -3242,3 +3242,11 @@ textarea.input.chat-input {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* "Show 12 more" under a cut list. */
+.show-more {
+  display: block;
+  margin: 10px auto 0;
+  padding: 6px 10px;
+  font-size: 13px;
+}

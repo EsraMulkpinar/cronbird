@@ -523,6 +523,34 @@ export function EmptyState({
 }
 
 /** Long plain text, clamped with a toggle. Never parsed as HTML. */
+/** The first `limit` entries of a long list; `showAll` reveals the rest. */
+export function useShowMore<T>(list: readonly T[], limit: number) {
+  const [all, setAll] = useState(false);
+  const hidden = all ? 0 : Math.max(0, list.length - limit);
+  return {
+    visible: hidden > 0 ? list.slice(0, limit) : list,
+    hidden,
+    showAll: () => setAll(true),
+  };
+}
+
+/** "Show 12 more", under a list cut by useShowMore. */
+export function ShowMore({
+  hidden,
+  onClick,
+}: {
+  readonly hidden: number;
+  readonly onClick: () => void;
+}) {
+  const t = useT();
+  if (hidden <= 0) return null;
+  return (
+    <button type="button" className="link-btn show-more" onClick={onClick}>
+      {t.plural("common.showMoreCount", hidden)}
+    </button>
+  );
+}
+
 export function LongText({
   text,
   className,

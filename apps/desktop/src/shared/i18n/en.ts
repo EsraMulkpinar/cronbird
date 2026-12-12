@@ -7,6 +7,9 @@ export const en = {
   "common.cancel": "Cancel",
   "common.showMore": "Show more",
   "common.showLess": "Show less",
+  "common.showMoreCount_one": "Show {n} more",
+  "common.showMoreCount_other": "Show {n} more",
+  "common.details": "Details",
   "form.required": "Required.",
 
   "crash.title": "Something went wrong",

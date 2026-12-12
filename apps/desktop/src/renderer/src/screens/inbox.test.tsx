@@ -33,6 +33,8 @@ describe("inbox", () => {
     expect(document.querySelector("img, b, script")).toBeNull();
     // The body is on the item's own screen.
     await userEvent.click(title.closest("button") as HTMLElement);
+    // Above a proposed change the body waits behind Show more.
+    await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
     expect(await screen.findByText("<script>x()</script>")).toBeTruthy();
     expect(screen.getAllByText(evil).length).toBeGreaterThan(0);
     expect(document.querySelector("img, b, script")).toBeNull();

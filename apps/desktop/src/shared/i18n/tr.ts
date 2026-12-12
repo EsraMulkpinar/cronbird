@@ -9,6 +9,9 @@ export const tr: Messages = {
   "common.cancel": "Vazgeç",
   "common.showMore": "Devamını göster",
   "common.showLess": "Daha az göster",
+  "common.showMoreCount_one": "{n} tane daha göster",
+  "common.showMoreCount_other": "{n} tane daha göster",
+  "common.details": "Ayrıntılar",
   "form.required": "Zorunlu.",
 
   "crash.title": "Bir şeyler ters gitti",

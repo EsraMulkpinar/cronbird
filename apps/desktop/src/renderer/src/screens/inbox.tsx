@@ -9,6 +9,7 @@ import { Icon } from "../ui/icons.js";
 import { ActionStateChip } from "../ui/status.js";
 import {
   Button,
+  Disclosure,
   EmptyState,
   ErrorText,
   IconButton,
@@ -16,9 +17,14 @@ import {
   Loading,
   LongText,
   Page,
+  ShowMore,
   Toggle,
+  useShowMore,
 } from "../ui/ui.js";
 import { ExpiredSignIns } from "./connect.js";
+
+/** Rows shown before "Show N more". */
+const PAGE = 20;
 
 export function InboxScreen() {
   const t = useT();
@@ -33,9 +39,11 @@ export function InboxScreen() {
   const seenCount = view ? view.entries.length - unseen.length : 0;
   const visible = view ? (showSeen ? view.entries : unseen) : [];
   const waiting = view ? waitingCount(view.entries, view.attention) : 0;
+  // A long inbox shows its first page; the rest waits behind "Show N more".
+  const page = useShowMore(visible, PAGE);
   // An old draft sits right under the item that replaced it; the rest of what
   // needs a look comes first.
-  const shownIds = new Set(visible.map((e) => e.item.id));
+  const shownIds = new Set(page.visible.map((e) => e.item.id));
   const underneath = (id: string) => (view?.attention ?? []).filter((a) => a.replacedBy === id);
   const onTop = (view?.attention ?? []).filter((a) => !a.replacedBy || !shownIds.has(a.replacedBy));
 
@@ -74,7 +82,7 @@ export function InboxScreen() {
               {onTop.map((entry) => (
                 <EntryRow key={entry.item.id} entry={entry} attention />
               ))}
-              {visible.map((entry) => (
+              {page.visible.map((entry) => (
                 <Fragment key={entry.item.id}>
                   <EntryRow entry={entry} />
                   {underneath(entry.item.id).map((old) => (
@@ -83,7 +91,9 @@ export function InboxScreen() {
                 </Fragment>
               ))}
             </ul>
-          ) : (
+          ) : null}
+          <ShowMore hidden={page.hidden} onClick={page.showAll} />
+          {view.attention.length > 0 || visible.length > 0 ? null : (
             <EmptyState icon="inbox" title={t("inbox.empty.title")} body={t("inbox.empty.body")}>
               {automations.data?.length === 0 ? (
                 <Button
@@ -280,7 +290,14 @@ function EntryRow({
 }
 
 /** The item's own content: reason, body and links. Shared by the item and approval screens. */
-export function ItemContent({ entry }: { readonly entry: InboxEntryView }) {
+export function ItemContent({
+  entry,
+  compact = false,
+}: {
+  readonly entry: InboxEntryView;
+  /** Above a proposed change: the body waits behind "Show more". */
+  readonly compact?: boolean;
+}) {
   const t = useT();
   const now = useNow();
   const mutation = useMutation();
@@ -295,7 +312,15 @@ export function ItemContent({ entry }: { readonly entry: InboxEntryView }) {
       </p>
       <h3 className="item-title">{item.title}</h3>
       {item.reason ? <p className="item-reason">{item.reason}</p> : null}
-      {item.body ? <LongText text={item.body} className="item-body" /> : null}
+      {item.body ? (
+        compact ? (
+          <Disclosure summary={t("common.showMore")}>
+            <LongText text={item.body} className="item-body" />
+          </Disclosure>
+        ) : (
+          <LongText text={item.body} className="item-body" />
+        )
+      ) : null}
       {item.links.length > 0 ? (
         <div className="links">
           {item.links.map((link) => (
