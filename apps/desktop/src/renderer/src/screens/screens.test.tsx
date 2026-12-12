@@ -318,7 +318,7 @@ describe("integration add", () => {
       url: "https://api.githubcopilot.com/mcp/",
       auth: "github-device",
     });
-    await userEvent.click(screen.getByRole("button", { name: "Open GitHub" }));
+    await userEvent.click(screen.getByRole("button", { name: "Copy code and open GitHub" }));
     expect(api.opened).toContain("https://github.com/login/device");
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(await screen.findByText("Sign-in cancelled.")).toBeTruthy();
