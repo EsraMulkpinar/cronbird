@@ -56,7 +56,12 @@ describe("byReadiness", () => {
   const github = (tools: ReturnType<typeof tool>[]) =>
     [{ integration: { id: "gh", tools } }] as unknown as IntegrationView[];
   const template = (id: string, reads: string[]) =>
-    ({ id, needs: ["GitHub"], suggestedReadTools: reads }) as unknown as TemplateView;
+    ({
+      id,
+      needs: ["GitHub"],
+      suggestedReadTools: reads,
+      suggestedActionTools: [],
+    }) as unknown as TemplateView;
   const prs = template("prs", ["github/get_me", "github/search_pull_requests"]);
 
   it("is ready only when every read tool the template names is on", () => {
@@ -82,5 +87,17 @@ describe("byReadiness", () => {
     expect(readinessText(prs, off, en)).toBe("Some of its tools are off");
     const none = byReadiness([prs], []);
     expect(readinessText(prs, none, en)).toBe("Needs GitHub");
+  });
+
+  it("names only the app that is missing, not the connected one", () => {
+    const en = translator("en");
+    const both = {
+      id: "both",
+      needs: ["GitHub", "Slack"],
+      suggestedReadTools: ["github/search_issues", "slack/search_messages"],
+      suggestedActionTools: [],
+    } as unknown as TemplateView;
+    const sorted = byReadiness([both], github([tool("search_issues", true)]));
+    expect(readinessText(both, sorted, en)).toBe("Needs Slack");
   });
 });

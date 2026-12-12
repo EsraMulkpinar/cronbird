@@ -212,6 +212,8 @@ export function byReadiness(
   readonly ready: ReadonlySet<string>;
   /** Templates whose app is connected but some of whose read tools are still off. */
   readonly toolsOff: ReadonlySet<string>;
+  /** Names of the tools the connected apps have, on or off. */
+  readonly present: ReadonlySet<string>;
 } {
   const all = integrations.flatMap(({ integration }) => integration.tools);
   const readable = new Set(
@@ -233,7 +235,7 @@ export function byReadiness(
       .map((x) => x.id),
   );
   const list = [...templates].sort((a, b) => Number(ready.has(b.id)) - Number(ready.has(a.id)));
-  return { list, ready, toolsOff };
+  return { list, ready, toolsOff, present };
 }
 
 /** The tag under a template: ready, which tools to turn on, or which app to connect. */
@@ -244,7 +246,24 @@ export function readinessText(
 ): string {
   if (sorted.ready.has(template.id)) return t("templates.ready");
   if (sorted.toolsOff.has(template.id)) return t("templates.toolsOff");
-  return t("templates.needs", { needs: template.needs.join(", ") });
+  return t("templates.needs", { needs: missingKinds(template, sorted.present).join(", ") });
+}
+
+/**
+ * The kinds of app (from `needs`) none of whose tools are here, so a connected
+ * GitHub is not listed next to a missing Slack. `needs` follows the order of the
+ * placeholder ids in the template's tools.
+ */
+function missingKinds(template: TemplateView, present: ReadonlySet<string>): readonly string[] {
+  const refs = [...template.suggestedReadTools, ...template.suggestedActionTools];
+  const ids = [...new Set(refs.map((ref) => ref.slice(0, ref.indexOf("/"))))];
+  if (ids.length !== template.needs.length) return template.needs;
+  const missing = template.needs.filter((_, i) =>
+    refs.every(
+      (ref) => !ref.startsWith(`${ids[i]}/`) || !present.has(ref.slice(ref.indexOf("/") + 1)),
+    ),
+  );
+  return missing.length > 0 ? missing : template.needs;
 }
 
 export function TemplatePicker({
