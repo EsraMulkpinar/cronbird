@@ -44,6 +44,8 @@ GitHub release notes.
   Registration, see ADR 9). Any other MCP server can still be added by hand.
 - GitHub sign-in with a one-time device code, or through your existing `gh` login
   (ADR 10).
+- Gmail in the catalog, signed in with an OAuth client you create once in Google
+  Cloud; its secret stays in the OS keychain (ADR 15, `docs/integrations/gmail.md`).
 - An on/off switch per tool, plus "Turn all on" and "Turn all off". A tool turned
   on can only read when its server marks it read-only; otherwise it asks first.
   MCP tool annotations are recorded and are part of the tool's fingerprint, so a
