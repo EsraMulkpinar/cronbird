@@ -40,6 +40,8 @@ export interface MockOptions {
   readonly onboardingDone?: boolean;
   readonly theme?: Settings["theme"];
   readonly now?: Date;
+  /** A crowded, realistic account (dev preview: `?heavy`). */
+  readonly heavy?: boolean;
 }
 
 export interface MockApi extends CronbirdApi {
@@ -640,6 +642,432 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       suggestedActionTools: [],
     },
   ];
+
+  // `?heavy`: a realistic, crowded account, to see how screens hold up once
+  // real data arrives. Tests use the light default.
+  if (options.heavy) {
+    const long = (s: string) =>
+      `${s} Use this tool when you need to look up the current state before acting; results are paginated (default 30 per page, maximum 100) and sorted by most recently updated unless you pass a sort parameter.`;
+    const ghRead: [string, string][] = [
+      ["get_me", "Get details of the authenticated GitHub user."],
+      ["list_pull_requests", long("List pull requests in a GitHub repository.")],
+      [
+        "search_pull_requests",
+        long("Search for pull requests across GitHub repositories using the search syntax."),
+      ],
+      [
+        "pull_request_read",
+        long(
+          "Get information on a specific pull request: details, diff, status, files, review comments or reviews.",
+        ),
+      ],
+      [
+        "issue_read",
+        long("Get information about a specific issue: details, comments, sub-issues or labels."),
+      ],
+      ["list_issues", long("List issues in a GitHub repository.")],
+      [
+        "search_issues",
+        long("Search for issues in GitHub repositories using issues search syntax."),
+      ],
+      [
+        "search_code",
+        long(
+          "Fast and precise code search across ALL GitHub repositories using GitHub's native search engine.",
+        ),
+      ],
+      [
+        "search_repositories",
+        "Find GitHub repositories by name, description, readme, topics or other metadata.",
+      ],
+      ["search_users", "Find GitHub users by username, real name, or other profile information."],
+      ["get_file_contents", "Get the contents of a file or directory from a GitHub repository."],
+      ["list_commits", long("Get list of commits of a branch in a GitHub repository.")],
+      ["get_commit", "Get details for a commit from a GitHub repository."],
+      ["list_branches", "List branches in a GitHub repository."],
+      ["list_tags", "List git tags in a GitHub repository."],
+      ["get_tag", "Get details about a specific git tag in a GitHub repository."],
+      ["list_releases", "List releases in a GitHub repository."],
+      ["get_latest_release", "Get the latest release in a GitHub repository."],
+      [
+        "list_notifications",
+        long(
+          "Lists all GitHub notifications for the authenticated user, including unread notifications, mentions, review requests, assignments, and updates on issues or pull requests.",
+        ),
+      ],
+      ["get_notification_details", "Get detailed information for a specific GitHub notification."],
+      ["get_label", "Get a specific label from a repository."],
+      ["list_workflows", "List workflows in a repository."],
+      ["list_workflow_runs", long("List workflow runs for a specific workflow.")],
+      ["get_workflow_run", "Get details of a specific workflow run."],
+      [
+        "get_job_logs",
+        "Download logs for a specific workflow job or efficiently get all failed job logs for a workflow run.",
+      ],
+      ["list_code_scanning_alerts", "List code scanning alerts in a GitHub repository."],
+      ["list_discussions", "List discussions for a repository or organisation."],
+      ["get_teams", "Get details of the teams the user is a member of."],
+    ];
+    const ghWrite: [string, string][] = [
+      [
+        "create_repository",
+        "Create a new GitHub repository in your account or specified organization.",
+      ],
+      ["fork_repository", "Fork a GitHub repository to your account or specified organization."],
+      ["create_branch", "Create a new branch in a GitHub repository."],
+      [
+        "create_or_update_file",
+        "Create or update a single file in a GitHub repository. If updating, you must provide the SHA of the file you want to update.",
+      ],
+      ["delete_file", "Delete a file from a GitHub repository."],
+      ["push_files", "Push multiple files to a GitHub repository in a single commit."],
+      ["create_pull_request", "Create a new pull request in a GitHub repository."],
+      ["update_pull_request", "Update an existing pull request in a GitHub repository."],
+      ["merge_pull_request", "Merge a pull request in a GitHub repository."],
+      [
+        "update_pull_request_branch",
+        "Update the branch of a pull request with the latest changes from the base branch.",
+      ],
+      ["pull_request_review_write", "Create, submit or delete a review on a pull request."],
+      ["request_copilot_review", "Request a GitHub Copilot code review for a pull request."],
+      ["issue_write", "Create a new or update an existing issue in a GitHub repository."],
+      [
+        "add_issue_comment",
+        "Add a comment to a specific issue in a GitHub repository. Use this tool to add comments to pull requests as well.",
+      ],
+      ["run_workflow", "Run an Actions workflow by workflow ID or filename."],
+      ["rerun_failed_jobs", "Re-run only the failed jobs in a workflow run."],
+      ["dismiss_notification", "Dismiss a notification by marking it as read or done."],
+      ["create_gist", "Create a new gist."],
+    ];
+    const onRead = new Set([
+      "search_pull_requests",
+      "pull_request_read",
+      "list_notifications",
+      "issue_read",
+      "list_workflow_runs",
+    ]);
+    const ghTools = [
+      ...ghRead.map(([n, d]) =>
+        tool(n, d, onRead.has(n) ? "read" : "blocked", n === "get_job_logs" ? "new" : "ok", true),
+      ),
+      ...ghWrite.map(([n, d]) =>
+        tool(
+          n,
+          d,
+          n === "add_issue_comment" ? "write" : "blocked",
+          n === "pull_request_review_write" ? "changed" : "ok",
+        ),
+      ),
+    ];
+    const gh = integrations[0];
+    if (gh) {
+      integrations[0] = {
+        ...gh,
+        integration: { ...gh.integration, tools: ghTools },
+        connection: { state: "connected", toolCount: ghTools.length },
+        usedBy: [
+          "My pull requests",
+          "Broken builds",
+          "Review requests",
+          "Release notes draft",
+          "Stale issues",
+        ],
+      };
+    }
+    const linearTools = [
+      [
+        "list_issues",
+        "List issues in the user's Linear workspace, filtered by assignee, team, state, label or project.",
+        "read",
+      ],
+      [
+        "get_issue",
+        "Retrieve a Linear issue by ID, with its description, comments, attachments and sub-issues.",
+        "read",
+      ],
+      ["list_my_issues", "List issues assigned to the current user.", "read"],
+      ["list_projects", "List projects in the workspace.", "blocked"],
+      ["get_project", "Retrieve details of a specific project.", "blocked"],
+      ["list_teams", "List teams in the workspace.", "blocked"],
+      ["list_comments", "List comments for a specific Linear issue.", "read"],
+      ["list_cycles", "List cycles for a team.", "blocked"],
+      [
+        "search_documentation",
+        "Search Linear's documentation to learn about features and usage.",
+        "blocked",
+      ],
+      ["create_issue", "Create a new Linear issue.", "blocked"],
+      ["update_issue", "Update an existing Linear issue.", "blocked"],
+      ["create_comment", "Create a comment on a specific Linear issue.", "write"],
+      ["create_project", "Create a new project in Linear.", "blocked"],
+      ["update_project", "Update an existing Linear project.", "blocked"],
+    ] as const;
+    integrations.push(
+      {
+        integration: {
+          id: "linear",
+          name: "Linear",
+          transport: { type: "http", url: "https://mcp.linear.app/mcp" },
+          tools: linearTools.map(([n, d, c]) =>
+            tool(
+              n,
+              d,
+              c,
+              "ok",
+              ![
+                "create_issue",
+                "update_issue",
+                "create_comment",
+                "create_project",
+                "update_project",
+              ].includes(n),
+            ),
+          ),
+          allowedLinkHosts: ["linear.app"],
+          createdAt: at(-60 * 24 * 8),
+        },
+        connection: { state: "connected", toolCount: linearTools.length },
+        usedBy: ["Issues assigned to me", "Sprint check-in"],
+      },
+      {
+        integration: {
+          id: "sentry",
+          name: "Sentry",
+          transport: { type: "http", url: "https://mcp.sentry.dev/mcp" },
+          tools: [],
+          allowedLinkHosts: ["sentry.io"],
+          createdAt: at(-60 * 24 * 2),
+        },
+        connection: {
+          state: "error",
+          error:
+            "HTTP 401 Unauthorized: the access token expired or was revoked (invalid_token). Sign in again to refresh it. Request id 7f3a9c1e-22b4-4d1f-9a0e-5b6c7d8e9f01",
+        },
+        usedBy: ["New production errors"],
+      },
+    );
+
+    const heavyAutomations: [string, string, string, string, string, string][] = [
+      [
+        "review-requests",
+        "Review requests",
+        "Pull requests where my review is requested and that have been waiting for more than a day, oldest first, with the size of the change and who is blocked on it.",
+        "0 9,14 * * 1-5",
+        "github",
+        "search_pull_requests",
+      ],
+      [
+        "release-notes-draft",
+        "Release notes draft",
+        "Every Friday afternoon, collect merged pull requests since the last release and draft release notes grouped by area.",
+        "0 16 * * 5",
+        "github",
+        "pull_request_read",
+      ],
+      [
+        "stale-issues",
+        "Stale issues",
+        "Open issues without activity for 30 days in the repositories I maintain.",
+        "0 10 * * 1",
+        "github",
+        "issue_read",
+      ],
+      [
+        "issues-assigned",
+        "Issues assigned to me",
+        "New or changed Linear issues assigned to me since yesterday.",
+        "0 9 * * 1-5",
+        "linear",
+        "list_my_issues",
+      ],
+      [
+        "sprint-check-in",
+        "Sprint check-in",
+        "Issues in the current cycle that are still in progress two days before the cycle ends.",
+        "0 11 * * 3",
+        "linear",
+        "list_issues",
+      ],
+      [
+        "new-production-errors",
+        "New production errors",
+        "New Sentry issues in production with more than 10 events in the last hour.",
+        "*/30 * * * *",
+        "sentry",
+        "search_issues",
+      ],
+      [
+        "notifications-digest",
+        "Notifications digest",
+        "Summarise unread GitHub notifications into one item with the five that need me most.",
+        "0 8 * * *",
+        "github",
+        "list_notifications",
+      ],
+    ];
+    for (const [id, name, description, cron, integrationId, t] of heavyAutomations) {
+      automations.push({
+        id,
+        automation: {
+          id,
+          name,
+          description,
+          enabled: id !== "stale-issues",
+          provider: id === "sprint-check-in" ? "codex-cli" : "claude-cli",
+          model: "",
+          schedule: { cron, timeZone: localZone, catchUpMinutes: 60 },
+          readTools: [ref(integrationId, t)],
+          actionTools: integrationId === "github" ? [ref("github", "add_issue_comment")] : [],
+          limits,
+          language: "en",
+          prompt: `${description}\n\nFor each one, say in one sentence why it matters and what I should do next. Skip anything I already handled. Draft a short comment where it would help.`,
+        },
+        fileErrors: [],
+        toolProblems:
+          integrationId === "sentry" ? [{ tool: `sentry/${t}`, problem: "missing-tool" }] : [],
+        lastRun: null,
+        running: false,
+        nextDueAt: at(30 + automations.length * 37),
+        filePath: `~/Cronbird/automations/${id}.md`,
+      });
+    }
+
+    const longError =
+      'claude exited with code 1: API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}} after 3 retries. The model provider is temporarily overloaded; the run stopped before it could submit items. Last tool call: github/search_pull_requests (is:open review-requested:@me sort:updated-asc) returned 87 results across 4 pages.';
+    const longLog = Array.from({ length: 60 }, (_, i) =>
+      i % 7 === 6
+        ? `[gateway] call ${i}: github/pull_request_read {"owner":"acme","repo":"webhooks","pullNumber":${400 + i},"method":"get_review_comments"} -> ok (${200 + i * 13} ms, 14.2 kB)`
+        : `[runner] ${new Date(base - (60 - i) * 1000).toISOString()} step ${i}: thinking… considering pull request acme/webhooks#${400 + i} (updated ${i} hours ago)`,
+    ).join("\n");
+    const ids = ["my-pull-requests", ...heavyAutomations.map((a) => a[0])];
+    for (let i = 41; i >= 0; i--) {
+      // Oldest first: addRun puts each new run on top.
+      const automationId = ids[i % ids.length] ?? "my-pull-requests";
+      const failed = i % 5 === 2;
+      const run = addRun({
+        automationId,
+        trigger: i % 9 === 4 ? "manual" : i % 11 === 7 ? "dry-run" : "schedule",
+        status: failed ? "failed" : i === 20 ? "cancelled" : "succeeded",
+        startedAt: at(-90 - i * 95),
+        finishedAt: at(-88 - i * 95),
+        itemCount: failed ? 0 : (i * 7) % 6,
+        toolCallCount: 3 + ((i * 5) % 17),
+        costUsd: 0.02 + ((i * 13) % 40) / 100,
+        ...(failed
+          ? {
+              error:
+                i % 2
+                  ? longError
+                  : "codex exited with code 2: not logged in. Run `codex login` and try again.",
+            }
+          : {}),
+        note: failed
+          ? ""
+          : "Found a few pull requests that changed since the last run; two need a reply and one has failing checks that block the release.",
+        warnings: failed
+          ? []
+          : Array.from(
+              { length: i % 4 },
+              (_, w) =>
+                `item ${w + 1} (github:acme/webhooks#${500 + w}): link to a host that is not allowed was dropped: https://ci.example.org/very/long/path/build/${w + 1}?ref=refs/heads/main`,
+            ),
+        logTail: longLog,
+      });
+      run.calls = Array.from({ length: 3 + ((i * 5) % 17) }, (_, c) => ({
+        id: `hc-${i}-${c}`,
+        runId: run.id,
+        tool: ref("github", c % 3 ? "pull_request_read" : "search_pull_requests"),
+        args:
+          c % 3
+            ? {
+                owner: "acme",
+                repo: "webhooks",
+                pullNumber: 400 + c,
+                method: "get_review_comments",
+                perPage: 100,
+                page: 1,
+              }
+            : {
+                query: "is:open is:pr review-requested:@me archived:false sort:updated-asc",
+                perPage: 50,
+              },
+        ok: c !== 4,
+        ...(c === 4
+          ? { error: "HTTP 404: Not Found (https://api.github.com/repos/acme/webhooks/pulls/404)" }
+          : {}),
+        resultSignature: `hs-${i}-${c}`,
+        durationMs: 180 + c * 37,
+        at: at(-90 - i * 95),
+      }));
+    }
+
+    const titles = [
+      "#512 Migrate the billing webhooks from the legacy queue to the new event bus with exactly-once delivery",
+      "#509 Fix flaky timeout in the export integration tests on Windows runners",
+      "Priya asked whether the Q1 roadmap review can move to Thursday afternoon because of the offsite",
+      "ENG-2231 Customers on the EU region see duplicated invoices after the December plan change",
+      "#505 Add dark mode tokens to the design system and update every component that hard-codes colors",
+      "Release 2.5 is blocked on two failing checks in the parser package",
+    ];
+    const reasons = [
+      "Waiting for your review for 3 days; two other reviewers already approved and the author asked you directly in a comment yesterday evening.",
+      "CI failed on the last two pushes: 4 tests in export.spec.ts time out after 30 seconds on windows-latest only.",
+      "Mentioned you in #product-planning 2 hours ago and nobody has answered yet.",
+      "Assigned to you as urgent; 14 customers reported it to support since this morning.",
+    ];
+    for (let i = 0; i < 32; i++) {
+      const automationId = ids[i % ids.length] ?? "my-pull-requests";
+      const id = `h-item-${i}`;
+      items.push(
+        item({
+          id,
+          automationId,
+          runId: runs[i % runs.length]?.id ?? r1.id,
+          subject: `heavy:${i}`,
+          title: titles[i % titles.length] ?? "",
+          reason: reasons[i % reasons.length] ?? "",
+          tone: i % 4 === 1 ? "fail" : i % 3 === 0 ? "wait" : "info",
+          body:
+            i % 2 === 0
+              ? "mreyes: “I think the retry budget should be per endpoint instead of global, otherwise a single slow receiver can starve every other endpoint during an incident. Could we also add a metric for it?”\n\nakim: “+1, and please document the jitter constant. I had to read the original RFC to understand why it is 0.37.”\n\nmreyes: “Also, the migration in 0042_add_retry_columns.sql is not reversible; can you add a down step?”"
+              : "",
+          links: Array.from({ length: (i % 4) + 1 }, (_, l) => ({
+            label:
+              l === 0
+                ? `acme/webhooks#${512 - i}`
+                : (["Failing job", "Design doc", "Support ticket"][l - 1] ?? "Link"),
+            url: `https://github.com/acme/webhooks/pull/${512 - i}`,
+          })),
+          createdAt: at(-30 - i * 47),
+        }),
+      );
+      const n = i % 3 === 0 ? 3 : i % 3 === 1 ? 1 : 0;
+      for (let k = 0; k < n; k++) {
+        actions.push({
+          id: `h-act-${i}-${k}`,
+          itemId: id,
+          runId: runs[i % runs.length]?.id ?? r1.id,
+          label:
+            ["Reply to the review", "Re-run the failed jobs", "Add the needs-triage label"][k] ??
+            "Act",
+          tool: ref(
+            "github",
+            ["add_issue_comment", "rerun_failed_jobs", "issue_write"][k] ?? "add_issue_comment",
+          ),
+          args: {
+            owner: "acme",
+            repo: "webhooks",
+            issue_number: 512 - i,
+            body: "Thanks, good catch. I'll make the retry budget per endpoint, add a metric for dropped deliveries, document the jitter constant (0.37 comes from the decorrelated jitter paper) and add a down step to 0042_add_retry_columns.sql. I'll push the changes later today and ping you for another look.",
+          },
+          editable: ["body"],
+          state: "proposed",
+          createdAt: at(-30 - i * 47),
+        });
+      }
+    }
+  }
 
   const providers = (): ProviderInfo[] => [
     {

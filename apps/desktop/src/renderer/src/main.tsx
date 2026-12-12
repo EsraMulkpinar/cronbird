@@ -31,6 +31,7 @@ if ((window as { cronbird?: CronbirdApi }).cronbird !== undefined) {
     Object.defineProperty(window, "cronbird", {
       value: createMockApi({
         onboardingDone: !params.has("onboarding"),
+        heavy: params.has("heavy"),
         ...(theme === "light" || theme === "dark" ? { theme } : {}),
       }),
       configurable: true,
