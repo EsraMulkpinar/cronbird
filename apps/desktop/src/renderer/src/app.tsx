@@ -69,7 +69,9 @@ function Shell() {
     <LocaleProvider language={settings.data?.language ?? "system"}>
       <NavProvider onOpenOnboarding={openOnboarding}>
         {!settings.data && !settings.error ? (
-          <Loading />
+          <div className="boot">
+            <Loading />
+          </div>
         ) : show && stepByStep ? (
           <Onboarding onClose={() => setOnboarding(false)} />
         ) : show ? (
