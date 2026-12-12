@@ -36,6 +36,13 @@ secret**. Variables go to the **Variables** tab of the same page.
 - [ ] **Check commit author e-mails.** `git log --format='%an <%ae>' | sort -u`.
       To hide a personal address in future commits, use the GitHub `noreply` address
       (GitHub → Settings → Emails → "Keep my email addresses private").
+- [ ] **`STATUS.md`** is a Turkish note for the owner. Delete it (or move what is
+      still useful into issues) before the repository goes public.
+- [ ] **Decide on the CLI's own traffic.** During runs the `claude` CLI also
+      connected to a Google Cloud host besides Anthropic (most likely its own
+      telemetry). Cronbird sends none itself. Decide whether runs should set
+      `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` for the CLI it starts, and say so
+      in `docs/providers.md` either way.
 - [ ] **Make it public:** Settings → General → Danger Zone → Change visibility.
 
 ## 2. Repository settings
@@ -129,7 +136,11 @@ If both are configured, the `.pfx` is used.
 - [ ] Wait for the **Release** workflow. It creates a draft release with the
       installers, `latest*.yml` update files, the SBOM and the changelog section.
 - [ ] Download and try each installer, then **publish** the draft. Auto-update
-      only sees published releases.
+      only sees published releases. In Settings → About, the data folder should be
+      `~/Library/Application Support/Cronbird` (`%APPDATA%\Cronbird`,
+      `~/.config/Cronbird`). A build installed before 12 December 2026 kept its data
+      in `@cronbird/desktop` (shared with `pnpm dev`); reconnect your apps in the
+      installed one.
 
 ## 6. Homebrew tap
 

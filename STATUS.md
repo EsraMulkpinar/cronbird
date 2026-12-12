@@ -1,6 +1,6 @@
 # Cronbird: Durum
 
-Son güncelleme: 9 Aralık 2026
+Son güncelleme: 12 Aralık 2026
 
 > Bu dosya proje sahibi için bir durum notudur. Repo herkese açılmadan önce
 > silinebilir (bkz. [launch checklist](docs/launch-checklist.md)).
@@ -80,8 +80,30 @@ pnpm check                      # lint + tip kontrolü + testler
 
 ### Kalite
 
-- **Testler:** 454 test geçiyor, 2 tanesi atlanıyor. Uçtan uca (e2e) testler yeşil;
+- **Testler:** 472 test (470 geçiyor, 2 atlanıyor). Uçtan uca (e2e) testler yeşil;
   yeni ilk açılış için de bir e2e testi var (sahte `claude` ile).
+- **Yabancı gözüyle deneme (12 Aralık):** Repo sıfırdan klonlandı; README'deki adımlar
+  (`pnpm install`, `pnpm check`, e2e, build, `--dir` paketleme) sorunsuz çalıştı.
+  İmzasız macOS arm64 uygulaması boş bir veri klasörüyle açılıp TR ve EN olarak
+  baştan sona denendi:
+  - İlk açılış, gerçek `claude` ile Asistan (2 otomasyon), GitHub'a `gh` girişiyle
+    bağlanma, okuma araçlarını açma, 4 adımlı sihirbaz, gerçek GitHub verisiyle
+    "Şimdi dene", gerçek çalıştırma, Bekleyenler, Çalışmalar, durdur/devam et,
+    zamanlamayı değiştirme, ayarlar (dil, tema, saat dilimi), kapatıp açma: hepsi çalıştı,
+    veriler kaldı.
+  - Bir taslak (kendi reponda yorum) oluşturuldu ve **reddedildi**; GitHub'da hiçbir
+    şey yayımlanmadığı doğrulandı.
+  - Konsolda hata yok. Cronbird'ün kendisi yalnızca GitHub'a (MCP) bağlandı;
+    pencere hiçbir ağ isteği yapmadı. Veritabanında ve loglarda token yok.
+  - Bulunan ve düzeltilen hatalar: sihirbaz bir şablonun araçları kapalıyken alakasız
+    araçları seçiyordu (deneme "başarılı" görünüp hiçbir şeye bakmıyordu); paketli
+    uygulamanın veri klasörü `@cronbird/desktop` idi (geliştirme sürümüyle aynı);
+    otomasyon sayfasında durdurma yoktu; "Sonraki çalışma" yanlış saat diliminde ve
+    12 saatlik biçimdeydi; çalışırken "0 öğe bulundu" görünüyordu; Claude sürüm
+    uyarısı Türkçe arayüzde İngilizceydi; `--dir` paketinde güncelleme kontrolü ham
+    ENOENT hatası gösteriyordu; veritabanı dosyası herkese okunur (0644) açılıyordu;
+    Asistan özeti zamanlamayı tekrar ediyordu (düzenlenince bayatlıyordu); ilk
+    öneri çiplerinden biri Slack istiyordu; README'de e2e komutu yoktu.
 - **Gerçek uygulamada deneme:** Asistan ve ilk açılış gerçek `claude` CLI ile uçtan uca
   denendi (TR ve EN, açık ve koyu tema). Bulunan hatalar düzeltildi.
 - **CI:** macOS, Windows ve Linux üzerinde lint, tip kontrolü, test, build, e2e, gizli
@@ -108,21 +130,36 @@ pnpm check                      # lint + tip kontrolü + testler
 
 - [ ] **Henüz denenmeyenler:**
   - Kart içindeki gerçek OAuth girişi (Linear, Notion…). GitHub için `gh` girişi
-    gerçek uygulamada çalıştı; cihaz kodu girişi Client ID bekliyor.
+    gerçek paketli uygulamada çalıştı. "GitHub ile giriş yap" (cihaz kodu) düğmesi
+    artık görünüyor ama baştan sona denenmedi (tarayıcıda onay gerekiyor).
   - Codex ve OpenAI API ile gerçek sohbet çağrısı.
 - [ ] **Küçük pürüzler:**
-  - Araç bağlandıktan sonra eski kartlar hâlâ "bağlı değil" diyor; yeniden sormak gerekiyor.
   - Asistan, yazma isteğinde taslağın gelen kutusuna düşeceğini söylüyor; bunun için
     düzenleyicide bir yazma aracının eylem olarak seçilmesi gerekiyor.
+  - Araç adları iki türlü: Asistan kartı araç kimliğinden üretilen adı ("Get me",
+    "Issue read"), sihirbaz ve uygulama sayfası sunucunun başlığını ("Get my user
+    profile") gösteriyor. İkisi de İngilizce.
+  - Bir öğenin sayfasında "Görüldü olarak işaretle" yalnızca "⋯" menüsünde.
+  - Çalışma geçmişinde başlatan "Şimdi çalıştır" diye görünüyor (bir düğme adı gibi).
+  - Düzenleyicideki tekrar seçenekleri sihirbazınkilerle aynı değil ("Her saat",
+    "Haftada bir" yok; "Seçtiğim günlerde" ve "Gün içinde birkaç kez" ile yapılıyor).
+  - Yapay zekâ "araçlar yoktu, bakamadım" dese de çalışma "Başarılı" görünüyor.
+- [ ] **Karar bekleyen:** `claude` CLI, Cronbird'ün başlattığı çalışmalarda Anthropic'e
+      ek olarak bir Google Cloud adresine (muhtemelen kendi telemetrisi) bağlanıyor.
+      Cronbird'ün kuralı kendi telemetrisi için; çalışmalara
+      `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` verilip verilmeyeceği senin kararın.
 - [ ] **macOS'ta "girişte gizli başlat" desteği:** Bkz. launch checklist.
 
 ### Senin yapman gerekenler
 
 Ayrıntılar: [docs/launch-checklist.md](docs/launch-checklist.md)
 
-- [ ] **GitHub OAuth App** oluştur ve Client ID'yi
-      `apps/desktop/src/main/github-oauth.ts` dosyasına ekle. O zamana kadar GitHub
-      yalnızca `gh` girişiyle bağlanıyor.
+- [ ] **"GitHub ile giriş yap"ı dene:** OAuth App ve Client ID hazır. Uygulamalar →
+      GitHub → GitHub ile giriş yap; kodu gir, onayla, araçların listelendiğini gör.
+- [ ] **Daha önce paketli Cronbird kurduysan:** Kurulu uygulama artık verisini
+      `~/Library/Application Support/Cronbird` klasöründe tutuyor (eskiden
+      `@cronbird/desktop`). Kurulu sürümde uygulamaları yeniden bağlaman gerekir;
+      `pnpm dev` eski klasörü kullanmaya devam ediyor, oradaki veri yerinde.
 - [ ] **İmza sertifikaları:**
   - macOS: Apple Developer Programı ve noterleştirme.
   - Windows: Azure Trusted Signing ya da bir sertifika.

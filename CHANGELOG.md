@@ -81,6 +81,12 @@ GitHub release notes.
   the original value's type.
 - An unknown outcome you checked can be marked "I checked it" and rests.
 - Leaving an edited form, integration or hand-off asks first.
+- The installed app keeps its data in a folder named Cronbird, apart from
+  development runs.
+- A template in the new-automation steps uses its own read tools and offers to
+  turn on just those, instead of unrelated tools that could not do its job.
+- An automation can be paused from its own page; its next run shows in its own
+  time zone, in 24-hour time.
 
 ### Security
 
@@ -91,4 +97,4 @@ GitHub release notes.
 - Electron fuses: no run-as-node, no `NODE_OPTIONS` or inspect flags, asar
   integrity checked.
 - Secret scanning of the git history in CI.
-- Log files readable only by you.
+- Log files and the database readable only by you.
