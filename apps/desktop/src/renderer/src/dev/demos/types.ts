@@ -1,15 +1,23 @@
 /**
  * Small fictional accounts for the dev preview (`pnpm dev:web`), one everyday
  * use each: `?demo=<name>`, with `&lang=tr` for Turkish. Everything is about a
- * made-up "Todo" app; no name, key or address here is real.
+ * made-up "Todo" app (or, for `gmail`, a made-up mailbox); no name, key or
+ * address here is real.
  *
  * With `&fresh` the drafted automation does not exist yet: the assistant
  * drafts it from one sentence, and its items arrive once the card is confirmed.
  */
 
-export type DemoName = "sentry" | "ci" | "mentions" | "weekly" | "today";
+export type DemoName = "sentry" | "ci" | "mentions" | "weekly" | "today" | "gmail";
 
-export const DEMO_NAMES: readonly DemoName[] = ["sentry", "ci", "mentions", "weekly", "today"];
+export const DEMO_NAMES: readonly DemoName[] = [
+  "sentry",
+  "ci",
+  "mentions",
+  "weekly",
+  "today",
+  "gmail",
+];
 
 /** An app and a tool of it, e.g. ["linear", "create_issue"]. */
 export type DemoToolRef = readonly [app: string, tool: string];
@@ -63,6 +71,11 @@ export interface Demo {
   readonly drafted?: string;
   /** What the assistant says to "what is waiting for me today?", with the items it points to. */
   readonly answer?: { readonly text: string; readonly subjects: readonly string[] };
+  /**
+   * Apps that are not connected yet with `&fresh`: the user connects them from
+   * the catalog, and their tools start off like any new app's.
+   */
+  readonly connectFirst?: readonly string[];
 }
 
 // The apps the demos share.
@@ -113,5 +126,21 @@ export const SLACK: DemoApp = {
     ["search_messages", "Find messages that mention you.", "read"],
     ["get_thread", "Read a thread with all replies.", "read"],
     ["send_message", "Send a message to a channel or thread.", "write"],
+  ],
+};
+
+/** The tools the mock lists for the catalog's Gmail once it is connected. */
+export const GMAIL: DemoApp = {
+  id: "gmail",
+  name: "Gmail",
+  url: "https://gmailmcp.googleapis.com/mcp/v1",
+  hosts: ["mail.google.com"],
+  tools: [
+    ["search_threads", "Searches the user's mail threads.", "read"],
+    ["get_thread", "Gets one thread with its messages.", "read"],
+    ["list_labels", "Lists the user's labels.", "read"],
+    ["create_draft", "Creates a new draft email.", "write"],
+    ["reply", "Replies to a message.", "write"],
+    ["send_message", "Sends an email.", "write"],
   ],
 };

@@ -12,6 +12,7 @@ import type {
   AutomationView,
   ChatMessage,
   CronbirdApi,
+  DraftMissing,
   InboxEntryView,
   InboxItem,
   IntegrationInput,
@@ -32,6 +33,7 @@ import {
   type Demo,
   type DemoAutomation,
   type DemoName,
+  type DemoToolRef,
   demoData,
 } from "./demos/index.js";
 
@@ -1482,6 +1484,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     demoPending = waiting ?? null;
     const existing = demo.automations.filter((a) => a !== waiting);
     for (const app of demo.apps) {
+      // Left for the user to connect from the catalog.
+      if (options.demoFresh && demo.connectFirst?.includes(app.id)) continue;
       const users = existing.filter((a) => [...a.reads, ...a.asks].some(([id]) => id === app.id));
       // A change tool is on ("asks first") only once an automation that uses it exists.
       const asked = new Set(
@@ -1757,13 +1761,39 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     }
     const drafted = d.automations.find((a) => a.id === d.drafted);
     if (!drafted) return null;
+    // Like the main process: only read tools that are on stay in the draft; an
+    // app without them is listed as missing, and the card asks to turn them on.
+    const isOn = ([app, name]: DemoToolRef) =>
+      integrations
+        .find((v) => v.integration.id === app)
+        ?.integration.tools.some(
+          (t) => t.name === name && t.class === "read" && t.reviewedHash === t.hash,
+        ) ?? false;
+    const missing: DraftMissing[] = [];
+    for (const app of new Set(drafted.reads.filter((r) => !isOn(r)).map(([id]) => id))) {
+      const view = integrations.find((v) => v.integration.id === app);
+      const name = view?.integration.name ?? d.apps.find((a) => a.id === app)?.name ?? app;
+      missing.push(
+        view
+          ? { kind: "no-read-tools", integrationId: app, name }
+          : { kind: "not-connected", name },
+      );
+    }
+    const off = new Set(missing.map((m) => (m.kind === "no-read-tools" ? m.integrationId : "")));
+    const draft = demoInput(drafted, settings.language === "tr");
     return {
       kind: "create",
-      draft: demoInput(drafted, settings.language === "tr"),
+      draft:
+        missing.length > 0
+          ? { ...draft, readTools: draft.readTools.filter((r) => isOn([r.integrationId, r.tool])) }
+          : draft,
       summary: drafted.description,
-      missing: [],
+      missing,
       dropped: [],
-      writeTools: drafted.asks.map(([app, name]) => ref(app, name)),
+      // An app whose tools are still to be picked brings its change tool with the pick.
+      writeTools: drafted.asks
+        .filter(([app]) => !off.has(app))
+        .map(([app, name]) => ref(app, name)),
     };
   };
 
@@ -2081,7 +2111,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           .slice(0, candidates.length <= 3 ? 3 : 2)
           .map((t) => ({ name: t.name, description: t.description }));
         // A draft that prepares a change also gets one change tool, never a destructive one.
-        const changes = /draft|propose|taslak/i.test(automation.prompt)
+        const changes = /draft|propose|tasla[kğ]/i.test(automation.prompt)
           ? writeCandidates(view.integration.tools)
               .slice(0, 1)
               .map((t) => ({ name: t.name, description: t.description }))
