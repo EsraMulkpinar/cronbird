@@ -129,9 +129,9 @@ export const en = {
   "schedule.preset.daily": "Every day",
   "schedule.preset.custom": "Custom (cron)",
 
-  "provider.claude-cli": "Claude Code CLI",
-  "provider.codex-cli": "Codex CLI",
-  "provider.openai-api": "OpenAI API key",
+  "provider.claude-cli": "Claude",
+  "provider.codex-cli": "Codex",
+  "provider.openai-api": "OpenAI",
   "provider.version": "Version {version}",
   "provider.installClaude":
     "Run “npm install -g @anthropic-ai/claude-code”, then “claude” to sign in.",
@@ -637,7 +637,7 @@ export const en = {
   "firstRun.openAiKey": "Enter an OpenAI key",
   "firstRun.keyLabel": "OpenAI API key",
   "firstRun.save": "Save",
-  "firstRun.noCli": "Claude Code or Codex CLI was not found.",
+  "firstRun.noCli": "Neither Claude nor Codex is installed on this computer yet.",
   "firstRun.stepByStep": "Set up step by step",
   "wizard.stepOf": "Step {n} of 4",
   "wizard.what": "What should it do?",

@@ -130,9 +130,9 @@ export const tr: Messages = {
   "schedule.preset.daily": "Her gün",
   "schedule.preset.custom": "Özel (cron)",
 
-  "provider.claude-cli": "Claude Code CLI",
-  "provider.codex-cli": "Codex CLI",
-  "provider.openai-api": "OpenAI API anahtarı",
+  "provider.claude-cli": "Claude",
+  "provider.codex-cli": "Codex",
+  "provider.openai-api": "OpenAI",
   "provider.version": "Sürüm {version}",
   "provider.installClaude":
     "“npm install -g @anthropic-ai/claude-code” çalıştır, sonra giriş için “claude”.",
@@ -639,7 +639,7 @@ export const tr: Messages = {
   "firstRun.openAiKey": "OpenAI anahtarı gir",
   "firstRun.keyLabel": "OpenAI API anahtarı",
   "firstRun.save": "Kaydet",
-  "firstRun.noCli": "Claude Code ya da Codex CLI bulunamadı.",
+  "firstRun.noCli": "Bu bilgisayarda henüz Claude ya da Codex kurulu değil.",
   "firstRun.stepByStep": "Adım adım kur",
   "wizard.stepOf": "Adım {n} / 4",
   "wizard.what": "Ne yapsın?",

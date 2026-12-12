@@ -76,6 +76,19 @@ describe("first run", () => {
     expect(await screen.findByText("Nothing is sent without your approval.")).toBeTruthy();
   });
 
+  it("links to the install steps when no AI is found", async () => {
+    const { api } = await renderApp({ onboardingDone: false }, (api) => {
+      void api.settings.update({ defaultProvider: "claude-cli" });
+      api.providers.status = async () => [
+        { kind: "claude-cli", status: { state: "missing", hint: "Install Claude Code." } },
+        { kind: "codex-cli", status: { state: "missing", hint: "Install Codex." } },
+        { kind: "openai-api", status: { state: "needs-setup", hint: "Add a key." } },
+      ];
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Open the install steps" }));
+    expect(api.opened).toEqual([expect.stringMatching(/docs\/providers\.md$/)]);
+  });
+
   it("says why a CLI it found cannot be used, instead of 'not found'", async () => {
     await renderApp({ onboardingDone: false }, (api) => {
       void api.settings.update({ defaultProvider: "claude-cli" });
@@ -94,7 +107,7 @@ describe("first run", () => {
     });
     expect(await screen.findByRole("heading", { name: "Choose your AI" })).toBeTruthy();
     expect(screen.getByText(/Claude Code 2\.0\.1 is too old/)).toBeTruthy();
-    expect(screen.queryByText("Claude Code or Codex CLI was not found.")).toBeNull();
+    expect(screen.queryByText(/Neither Claude nor Codex/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Use Claude" })).toBeNull();
     expect(screen.getByRole("button", { name: "Enter an OpenAI key" })).toBeTruthy();
   });

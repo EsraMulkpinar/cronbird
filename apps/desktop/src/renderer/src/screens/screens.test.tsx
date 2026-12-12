@@ -686,7 +686,7 @@ describe("onboarding", () => {
 
     expect(screen.getByText("Nothing is sent without your approval.")).toBeTruthy();
     await next();
-    expect(await screen.findByText("Claude Code CLI")).toBeTruthy();
+    expect(await screen.findByText("Claude")).toBeTruthy();
     await next();
 
     await userEvent.click(screen.getByRole("button", { name: /^Another app/ }));
@@ -726,7 +726,7 @@ describe("onboarding", () => {
     const next = () =>
       userEvent.click(screen.getByRole("button", { name: /^(Next|Get started)$/ }));
     await next();
-    await screen.findByText("Claude Code CLI");
+    await screen.findByText("Claude");
     await next();
     await userEvent.click(screen.getByRole("button", { name: /^Another app/ }));
     await userEvent.type(screen.getByLabelText("Name"), "Sohbet Çatı");

@@ -101,6 +101,9 @@ function Heading({ text }: { readonly text: string }) {
   );
 }
 
+/** How to install Claude or Codex, in this project's own docs (opens in the browser). */
+const INSTALL_STEPS_URL = "https://github.com/EsraMulkpinar/cronbird/blob/main/docs/providers.md";
+
 /** Step A: one click to use a CLI found on this computer, or an OpenAI key. */
 function ProviderChoice({
   providers,
@@ -128,7 +131,16 @@ function ProviderChoice({
     <div className="first-run-choice">
       <Heading text={t("firstRun.provider")} />
       {clis.length === 0 && hints.length === 0 ? (
-        <p className="muted">{t("firstRun.noCli")}</p>
+        <div className="first-run-missing">
+          <p className="muted">{t("firstRun.noCli")}</p>
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => void choose.run(() => api().app.openExternal(INSTALL_STEPS_URL))}
+          >
+            {t("firstRun.installSteps")}
+          </button>
+        </div>
       ) : null}
       {hints.map((hint) => (
         <p key={hint} className="muted">
