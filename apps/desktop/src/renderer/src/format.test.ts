@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AutomationInput } from "../../shared/api.js";
 import {
   automationDiff,
+  dateTime,
   detectPreset,
   fieldLabel,
   humanizeToolName,
@@ -211,5 +212,14 @@ describe("fieldLabel", () => {
     expect(fieldLabel("body", translator("tr"))).toBe("Metin");
     expect(fieldLabel("body", translator("en"))).toBe("Body");
     expect(fieldLabel("issue_number", translator("en"))).toBe("Issue number");
+  });
+});
+
+describe("dateTime", () => {
+  it("uses 24-hour times in every language, like the schedule pickers", () => {
+    const iso = "2026-12-18T17:00:00Z";
+    expect(dateTime(iso, "en", "Europe/London")).toMatch(/17:00/);
+    expect(dateTime(iso, "en", "Europe/London")).not.toMatch(/PM/);
+    expect(dateTime(iso, "tr", "Europe/Istanbul")).toMatch(/20:00/);
   });
 });

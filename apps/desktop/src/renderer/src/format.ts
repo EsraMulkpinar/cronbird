@@ -32,6 +32,8 @@ export function dateTime(iso: string, locale: Locale, timeZone?: string): string
     month: "short",
     hour: "2-digit",
     minute: "2-digit",
+    // Schedules are picked and shown as 24-hour "HH:MM"; dates match them.
+    hourCycle: "h23",
     ...(timeZone ? { timeZone } : {}),
   }).format(date);
 }

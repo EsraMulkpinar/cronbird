@@ -28,6 +28,7 @@ import {
   Page,
   PlainError,
   ShowMore,
+  Toggle,
   useShowMore,
 } from "../ui/ui.js";
 import { automationStatus } from "./automations.js";
@@ -56,7 +57,10 @@ function RunRow({ run, name }: { readonly run: RunSummary; readonly name?: strin
           {run.trigger === "schedule" ? null : (
             <span className="row-source">{t(`run.trigger.${run.trigger}`)}</span>
           )}
-          <span className="row-line">{t.plural("runs.items", run.itemCount)}</span>
+          {/* Still running: the count is not known yet (the status chip says so). */}
+          {run.status === "running" ? null : (
+            <span className="row-line">{t.plural("runs.items", run.itemCount)}</span>
+          )}
         </span>
         {run.status === "failed" && run.error ? (
           <span className="row-line is-fail">{plainError(run.error, t)}</span>
@@ -139,6 +143,7 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
   const nav = useNav();
   const now = useNow();
   const start = useMutation();
+  const toggle = useMutation();
   const q = useQuery(
     ["runs", "automations", "settings"],
     async () => {
@@ -212,7 +217,7 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
         )
       ) : (
         <>
-          <ErrorText error={start.error} />
+          <ErrorText error={start.error ?? toggle.error} />
           {automation?.description ? <p className="lead">{automation.description}</p> : null}
           {automation && schedule ? (
             <dl className="facts">
@@ -224,14 +229,26 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
               </div>
               <div>
                 <dt>{t("automations.next")}</dt>
-                <dd>
-                  {!automation.enabled
-                    ? t("automations.off")
-                    : q.data.paused
-                      ? t("automations.pausedShort")
-                      : view?.nextDueAt
-                        ? dateTime(view.nextDueAt, t.locale)
-                        : "—"}
+                <dd className="fact-with-switch">
+                  {/* Pause and resume here too, not only in the list. */}
+                  <Toggle
+                    hideLabel
+                    label={t("automations.enabled", { name: automation.name })}
+                    checked={automation.enabled}
+                    disabled={broken || toggle.busy}
+                    onChange={(enabled) =>
+                      toggle.run(() => api().automations.setEnabled(automationId, enabled))
+                    }
+                  />
+                  <span>
+                    {!automation.enabled
+                      ? t("automations.off")
+                      : q.data.paused
+                        ? t("automations.pausedShort")
+                        : view?.nextDueAt
+                          ? dateTime(view.nextDueAt, t.locale, automation.schedule.timeZone)
+                          : "—"}
+                  </span>
                 </dd>
               </div>
               <div>
@@ -587,20 +604,23 @@ function RunBody({
         </div>
       ) : null}
 
-      <section className="section" aria-label={t("run.items")}>
-        <h3 className="section-title">
-          {run.items.length === 0 && run.status === "succeeded"
-            ? t("run.noItems")
-            : t.plural("run.itemsCount", run.items.length)}
-        </h3>
-        {run.items.length > 0 ? (
-          <ul className="item-summaries">
-            {run.items.map((entry) => (
-              <ItemSummary key={entry.item.id} entry={entry} trial={run.trigger === "dry-run"} />
-            ))}
-          </ul>
-        ) : null}
-      </section>
+      {/* "0 items found" while it is still running (or after it failed) reads like a result. */}
+      {run.items.length > 0 || run.status === "succeeded" ? (
+        <section className="section" aria-label={t("run.items")}>
+          <h3 className="section-title">
+            {run.items.length === 0
+              ? t("run.noItems")
+              : t.plural("run.itemsCount", run.items.length)}
+          </h3>
+          {run.items.length > 0 ? (
+            <ul className="item-summaries">
+              {run.items.map((entry) => (
+                <ItemSummary key={entry.item.id} entry={entry} trial={run.trigger === "dry-run"} />
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
 
       {trial && run.status !== "running" ? (
         <div className="first-try trial-done" role="note">
