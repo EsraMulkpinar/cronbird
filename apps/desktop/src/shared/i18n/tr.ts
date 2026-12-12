@@ -67,6 +67,7 @@ export const tr: Messages = {
   "approval.dismiss": "Vazgeç",
   "approval.executing": "Yeniden kontrol ediliyor ve gönderiliyor…",
   "approval.done": "Gönderildi.",
+  "approval.openIn": "{name} aç",
   "approval.stale": "Taslaktan bu yana kaynak değişti; hiçbir şey gönderilmedi.",
   "approval.failed": "İşlem tamamlanamadı. Hiçbir şey gönderilmedi.",
   "approval.retry": "Yeniden dene",

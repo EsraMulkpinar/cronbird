@@ -65,6 +65,7 @@ export const en = {
   "approval.dismiss": "Dismiss",
   "approval.executing": "Checking again and sending…",
   "approval.done": "Sent.",
+  "approval.openIn": "Open in {name}",
   "approval.stale": "The source changed since the draft; nothing was sent.",
   "approval.failed": "It didn't go through. Nothing was sent.",
   "approval.retry": "Retry",

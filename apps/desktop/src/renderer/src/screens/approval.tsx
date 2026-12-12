@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Action, InboxEntryView } from "../../../shared/api.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
-import { cx, dateTime, fieldLabel, relativeTime } from "../format.js";
+import { cx, dateTime, fieldLabel, relativeTime, resultLink, trLocative } from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
@@ -502,16 +502,7 @@ function Outcome({
         </div>
       );
     case "done":
-      return (
-        <div className="outcome tone-ok" role="status">
-          <div className="outcome-title">
-            <Icon name="check" />
-            {t("approval.done")}
-          </div>
-          {action.result ? <LongText text={action.result} /> : null}
-          <div className="button-row">{back}</div>
-        </div>
-      );
+      return <Done action={action} back={back} />;
     case "stale":
       return (
         <div className="outcome tone-neutral" role="status">
@@ -544,6 +535,59 @@ function Outcome({
           <div className="button-row">{back}</div>
         </div>
       );
+  }
+}
+
+/**
+ * Sent: one line, a link to what was made when the answer has one on a host
+ * the user allowed for that app, and the raw answer under Details.
+ */
+function Done({ action, back }: { readonly action: Action; readonly back: ReactNode }) {
+  const t = useT();
+  const open = useMutation();
+  const q = useQuery(["integrations"], () => api().integrations.list());
+  const integration = q.data?.find(
+    (v) => v.integration.id === action.tool.integrationId,
+  )?.integration;
+  const link =
+    action.result && integration ? resultLink(action.result, integration.allowedLinkHosts) : null;
+  const name = integration?.name ?? action.tool.integrationId;
+  return (
+    <div className="outcome tone-ok" role="status">
+      <div className="outcome-title">
+        <Icon name="check" />
+        {t("approval.done")}
+      </div>
+      <div className="button-row">
+        {link ? (
+          <Button
+            small
+            variant="primary"
+            icon="external"
+            busy={open.busy}
+            onClick={() => void open.run(() => api().app.openExternal(link))}
+          >
+            {t("approval.openIn", { name: t.locale === "tr" ? trLocative(name) : name })}
+          </Button>
+        ) : null}
+        {back}
+      </div>
+      <ErrorText error={open.error} />
+      {action.result ? (
+        <Disclosure className="outcome-details" summary={t("common.details")}>
+          <pre className="code-box">{prettyResult(action.result)}</pre>
+        </Disclosure>
+      ) : null}
+    </div>
+  );
+}
+
+/** A JSON answer, indented; any other text as it is. */
+function prettyResult(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
   }
 }
 

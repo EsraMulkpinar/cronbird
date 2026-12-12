@@ -44,6 +44,30 @@ describe("approval screen", () => {
     expect(await screen.findByRole("heading", { name: "Inbox" })).toBeTruthy();
   });
 
+  it("links to what was sent when the answer points to an allowed host", async () => {
+    const { api } = await renderApp();
+    await openReview("#482 Add retry with backoff to webhook delivery");
+    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    expect(await screen.findByText("Sent.")).toBeTruthy();
+    // The raw answer waits under Details.
+    expect(screen.queryByText(/"html_url"/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Open in GitHub" }));
+    expect(api.opened).toEqual([
+      "https://github.com/acme/webhooks/pull/482#issuecomment-2481993201",
+    ]);
+    const outcome = screen.getByText("Sent.").closest(".outcome") as HTMLElement;
+    await userEvent.click(within(outcome).getByRole("button", { name: "Details" }));
+    expect(within(outcome).getByText(/"html_url"/)).toBeTruthy();
+  });
+
+  it("offers no link when the answer has none on an allowed host", async () => {
+    await renderApp();
+    await openReview("Dana asked when the 2.4 release goes out");
+    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    expect(await screen.findByText("Sent.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Open in/ })).toBeNull();
+  });
+
   it("sends no edits when nothing changed", async () => {
     const { api } = await renderApp();
     const approve = vi.spyOn(api.actions, "approve");

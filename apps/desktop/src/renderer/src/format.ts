@@ -592,3 +592,42 @@ export function trDative(name: string): string {
   const front = "eiöü".includes(lastVowel);
   return `${name}'${endsVowel ? "y" : ""}${front ? "e" : "a"}`;
 }
+
+/** True if `host` is one of `allowed` or a subdomain of one (like core's hostAllowed). */
+function hostAllowed(host: string, allowed: readonly string[]): boolean {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  return allowed.some((a) => {
+    const base = a.toLowerCase().trim().replace(/^\*\./, "").replace(/\.$/, "");
+    return base.length > 0 && (h === base || h.endsWith(`.${base}`));
+  });
+}
+
+/**
+ * The first web link in a tool's answer that points to a host the user
+ * allowed for that integration, e.g. the page a write just made. Null when
+ * there is none; the main process checks the host again before opening it.
+ */
+export function resultLink(result: string, allowedHosts: readonly string[]): string | null {
+  for (const match of result.matchAll(/https?:\/\/[^\s"'<>()[\]{}\\]+/g)) {
+    const raw = match[0].replace(/[.,;:!?]+$/, "");
+    let url: URL;
+    try {
+      url = new URL(raw);
+    } catch {
+      continue;
+    }
+    if (url.username || url.password) continue;
+    if (hostAllowed(url.hostname, allowedHosts)) return url.toString();
+  }
+  return null;
+}
+
+/** "Notion'da", "GitHub'da", "Linear'da", "Sentry'de": a name with the Turkish locative ending. */
+export function trLocative(name: string): string {
+  const lower = name.toLocaleLowerCase("tr");
+  const vowels = [...lower].filter((c) => "aeıioöuü".includes(c));
+  const lastVowel = vowels.at(-1) ?? "e";
+  const front = "eiöü".includes(lastVowel);
+  const hard = /[çfhkpsşt]$/.test(lower);
+  return `${name}'${hard ? "t" : "d"}${front ? "e" : "a"}`;
+}

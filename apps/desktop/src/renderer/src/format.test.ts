@@ -8,9 +8,11 @@ import {
   humanizeToolName,
   plainErrorKey,
   presetCron,
+  resultLink,
   scheduleText,
   slugFromName,
   trDative,
+  trLocative,
 } from "./format.js";
 import { translator } from "./i18n.js";
 
@@ -233,5 +235,37 @@ describe("dateTime", () => {
     expect(dateTime(iso, "en", "Europe/London")).toMatch(/17:00/);
     expect(dateTime(iso, "en", "Europe/London")).not.toMatch(/PM/);
     expect(dateTime(iso, "tr", "Europe/Istanbul")).toMatch(/20:00/);
+  });
+});
+
+describe("resultLink", () => {
+  it("finds the first link on an allowed host in a tool's answer", () => {
+    const answer = JSON.stringify({
+      pages: [{ id: "1", url: "https://www.notion.so/What-is-Claude-Duet-2c1b0a99" }],
+      icon: "https://cdn.example.com/x.png",
+    });
+    expect(resultLink(answer, ["notion.so", "notion.site"])).toBe(
+      "https://www.notion.so/What-is-Claude-Duet-2c1b0a99",
+    );
+    expect(resultLink("Created: https://github.com/a/b/pull/1#c2.", ["github.com"])).toBe(
+      "https://github.com/a/b/pull/1#c2",
+    );
+  });
+
+  it("ignores other hosts, look-alikes and sign-in parts", () => {
+    expect(resultLink("https://evil.example/notion.so", ["notion.so"])).toBeNull();
+    expect(resultLink("https://notion.so.evil.example/x", ["notion.so"])).toBeNull();
+    expect(resultLink("https://user:pw@notion.so/x", ["notion.so"])).toBeNull();
+    expect(resultLink("javascript:alert(1)", ["notion.so"])).toBeNull();
+    expect(resultLink("Comment posted.", ["github.com"])).toBeNull();
+  });
+});
+
+describe("trLocative", () => {
+  it("adds the Turkish locative ending", () => {
+    expect(trLocative("Notion")).toBe("Notion'da");
+    expect(trLocative("GitHub")).toBe("GitHub'da");
+    expect(trLocative("Sentry")).toBe("Sentry'de");
+    expect(trLocative("Slack")).toBe("Slack'ta");
   });
 });
