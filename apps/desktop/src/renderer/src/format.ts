@@ -430,6 +430,9 @@ const FIELD_KEYS: Readonly<Record<string, MessageKey>> = {
   description: "field.description",
   state: "field.state",
   reason: "field.reason",
+  content: "field.content",
+  pages: "field.pages",
+  name: "field.name",
 };
 
 /** "body" → "Body" / "Metin"; any other name made readable: "issue_number" → "Issue number". */

@@ -52,31 +52,69 @@ describe("approval screen", () => {
     expect(approve).toHaveBeenCalledWith("a1", {});
   });
 
-  it("validates JSON fields before sending", async () => {
+  it("shows true or false as a switch", async () => {
     const { api } = await renderApp();
     const approve = vi.spyOn(api.actions, "approve");
     await openReview("Dana asked when the 2.4 release goes out");
-    const field = screen.getByRole("textbox", { name: "Unfurl links" });
+    expect(screen.queryByText("JSON. Checked before sending.")).toBeNull();
+    await userEvent.click(screen.getByRole("switch", { name: "Unfurl links" }));
+    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    expect(approve).toHaveBeenCalledWith("a2", { unfurl_links: true });
+  });
+
+  it("validates number fields before sending, pointing at the field", async () => {
+    const { api } = await renderApp({}, (mock) => {
+      const get = mock.inbox.get;
+      mock.inbox.get = async () => {
+        const view = await get();
+        return {
+          ...view,
+          entries: view.entries.map((e) => ({
+            ...e,
+            actions: e.actions.map((a) =>
+              a.id === "a1" ? { ...a, editable: [...a.editable, "issue_number"] } : a,
+            ),
+          })),
+        };
+      };
+    });
+    const approve = vi.spyOn(api.actions, "approve");
+    await openReview("#482 Add retry with backoff to webhook delivery");
+    const field = screen.getByRole("textbox", { name: "Issue number" });
     await userEvent.clear(field);
     await userEvent.type(field, "nope");
     await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
-    expect(screen.getByText("Enter true or false.")).toBeTruthy();
+    expect(screen.getByText("Enter a number, like 3.")).toBeTruthy();
     expect(approve).not.toHaveBeenCalled();
-    // The field with the problem is shown and focused, wherever it is on the page.
     expect(document.activeElement).toBe(field);
     expect(field.getAttribute("aria-invalid")).toBe("true");
 
-    // Valid JSON of another kind is refused too, in plain words.
     await userEvent.clear(field);
-    await userEvent.type(field, "[[1,2]");
+    await userEvent.type(field, "483");
     await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
-    expect(screen.getByText("Enter true or false.")).toBeTruthy();
-    expect(approve).not.toHaveBeenCalled();
+    expect(approve).toHaveBeenCalledWith("a1", { issue_number: 483 });
+  });
 
-    await userEvent.clear(field);
-    await userEvent.type(field, "true");
+  it("shows a list of pages as readable fields and sends exactly what is shown", async () => {
+    const { api } = await renderApp({ heavy: true });
+    const approve = vi.spyOn(api.actions, "approve");
+    await openReview("New page: What is Claude Duet?");
+    expect(screen.queryByText(/JSON\. Checked before sending/)).toBeNull();
+    const title = screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement;
+    expect(title.value).toBe("What is Claude Duet?");
+    const content = screen.getByRole("textbox", { name: "Content" }) as HTMLTextAreaElement;
+    expect(content.value).toMatch(/^Claude Duet is a way of working/);
+    await userEvent.clear(title);
+    await userEvent.type(title, "Claude Duet in short");
+
+    // The raw arguments wait under Details, with the edit in place.
+    await userEvent.click(screen.getByRole("button", { name: "Details" }));
+    expect(screen.getByText(/"title": "Claude Duet in short"/)).toBeTruthy();
+
     await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
-    expect(approve).toHaveBeenCalledWith("a2", { unfurl_links: true });
+    expect(approve).toHaveBeenCalledWith("notion-act", {
+      pages: [{ properties: { title: "Claude Duet in short" }, content: content.value }],
+    });
   });
 
   it("disables the button while in flight, so a double click approves once", async () => {

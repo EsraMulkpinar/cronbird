@@ -60,6 +60,7 @@ export const tr: Messages = {
   "approval.precondition": "Göndermeden önce {tool} ile yeniden kontrol edilir.",
   "approval.editableHint": "Onaylamadan önce değiştirebilirsin.",
   "approval.jsonHint": "JSON biçiminde. Göndermeden önce kontrol edilir.",
+  "approval.raw": "Tam olarak bu gönderilir (JSON):",
   "approval.noArgs": "Bunun için doldurulacak bir şey yok.",
   "approval.approve": "Onayla ve gönder",
   "approval.sending": "Gönderiliyor…",
@@ -702,4 +703,7 @@ export const tr: Messages = {
   "field.description": "Açıklama",
   "field.state": "Durum",
   "field.reason": "Neden",
+  "field.content": "İçerik",
+  "field.pages": "Sayfalar",
+  "field.name": "Ad",
 };

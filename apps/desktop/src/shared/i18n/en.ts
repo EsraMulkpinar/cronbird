@@ -58,6 +58,7 @@ export const en = {
   "approval.precondition": "Checked again with {tool} before sending.",
   "approval.editableHint": "You can change this before approving.",
   "approval.jsonHint": "JSON. Checked before sending.",
+  "approval.raw": "Sent exactly like this (JSON):",
   "approval.noArgs": "Nothing to fill in for this one.",
   "approval.approve": "Approve & send",
   "approval.sending": "Sending…",
@@ -699,6 +700,9 @@ export const en = {
   "field.description": "Description",
   "field.state": "State",
   "field.reason": "Reason",
+  "field.content": "Content",
+  "field.pages": "Pages",
+  "field.name": "Name",
 } as const;
 
 export type MessageKey = keyof typeof en;

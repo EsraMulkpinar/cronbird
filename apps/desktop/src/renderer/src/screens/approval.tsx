@@ -18,6 +18,16 @@ import {
   Page,
   Spinner,
 } from "../ui/ui.js";
+import {
+  ArgFields,
+  type ArgKind,
+  finalize,
+  isStructured,
+  kindOf,
+  type Path,
+  pathKey,
+  setAt,
+} from "./arg-fields.js";
 import { ItemContent } from "./inbox.js";
 
 function findEntry(
@@ -31,16 +41,8 @@ function findEntry(
   return null;
 }
 
-/** JSON kind of a value, as the main process checks it: an edit keeps the kind. */
-export type ArgKind = "string" | "number" | "boolean" | "array" | "object" | "null";
-export function kindOf(v: unknown): ArgKind {
-  if (v === null) return "null";
-  if (Array.isArray(v)) return "array";
-  if (typeof v === "number") return "number";
-  if (typeof v === "boolean") return "boolean";
-  if (typeof v === "object") return "object";
-  return "string";
-}
+export type { ArgKind } from "./arg-fields.js";
+export { kindOf };
 
 /**
  * Reads an edited non-text field. Returns the parsed value, or the kind the
@@ -197,7 +199,10 @@ function ApprovalBody({
   const t = useT();
   const nav = useNav();
   const mutation = useMutation();
+  // Fields shown as JSON text (too deep or too large to show as fields).
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  // Fields shown as fields: the edited value, same shape as the original.
+  const [values, setValues] = useState<Record<string, unknown>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [failedApproves, setFailedApproves] = useState(0);
   const boxRef = useRef<HTMLElement>(null);
@@ -222,24 +227,44 @@ function ApprovalBody({
   const toolName = `${action.tool.integrationId}/${action.tool.tool}`;
   const editKeys = keys.filter((key) => canEdit && editable.has(key));
   const fixedKeys = keys.filter((key) => !(canEdit && editable.has(key)));
+  const asFields = (key: string) => isStructured(action.args[key]);
 
   const draftOf = (key: string) => drafts[key] ?? toText(action.args[key]);
+  const editedValue = (key: string) => (key in values ? values[key] : action.args[key]);
 
-  const approve = async () => {
+  /**
+   * The edits to send, or the fields that cannot be read. What the user sees
+   * in the fields is exactly what is sent; nothing else changes.
+   */
+  const collect = (): { edits: Record<string, unknown>; errors: Record<string, string> } => {
     const edits: Record<string, unknown> = {};
     const errors: Record<string, string> = {};
+    const mustBe = (kind: ArgKind) => t(`approval.mustBe.${kind}`);
     for (const key of action.editable) {
-      const draft = drafts[key];
-      if (draft === undefined) continue;
       const original = action.args[key];
-      if (typeof original === "string" || original === undefined) {
-        if (draft !== (original ?? "")) edits[key] = draft;
+      if (asFields(key)) {
+        if (!(key in values)) continue;
+        const read = finalize(original, values[key], [key]);
+        if (!read.ok) errors[pathKey(read.path)] = mustBe(read.kind);
+        else if (
+          original === undefined
+            ? read.value !== ""
+            : JSON.stringify(read.value) !== JSON.stringify(original)
+        )
+          edits[key] = read.value;
         continue;
       }
+      const draft = drafts[key];
+      if (draft === undefined) continue;
       const parsed = parseEdit(draft, original);
-      if (!parsed.ok) errors[key] = t(`approval.mustBe.${parsed.kind}`);
+      if (!parsed.ok) errors[pathKey([key])] = mustBe(parsed.kind);
       else if (JSON.stringify(parsed.value) !== JSON.stringify(original)) edits[key] = parsed.value;
     }
+    return { edits, errors };
+  };
+
+  const approve = async () => {
+    const { edits, errors } = collect();
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
       setFailedApproves((n) => n + 1);
@@ -248,6 +273,15 @@ function ApprovalBody({
     const result = await mutation.run(() => api().actions.approve(action.id, edits));
     if (result) onResult(result);
   };
+
+  const onFieldChange = (path: Path, value: unknown) => {
+    const [key] = path as [string, ...Path];
+    setValues((v) => ({ ...v, [key]: setAt(editedValue(key), path.slice(1), value) }));
+    setFieldErrors(({ [pathKey(path)]: _gone, ...rest }) => rest);
+  };
+
+  // The arguments as they will be sent, with the edits so far.
+  const outgoing = canEdit ? { ...action.args, ...collect().edits } : action.args;
 
   const dismiss = async () => {
     const result = await mutation.run(() => api().actions.dismiss(action.id));
@@ -258,6 +292,7 @@ function ApprovalBody({
     const result = await mutation.run(() => api().actions.retry(action.id));
     if (result) {
       setDrafts({});
+      setValues({});
       onResult(result);
     }
   };
@@ -315,21 +350,34 @@ function ApprovalBody({
           </div>
           {canEdit ? null : <ActionStateChip state={action.state} />}
         </div>
+        {editKeys.length > 0 ? <p className="hint">{t("approval.editableHint")}</p> : null}
 
-        {editKeys.map((key) => (
-          <EditableArg
-            key={key}
-            name={key}
-            value={draftOf(key)}
-            json={typeof action.args[key] !== "string" && action.args[key] !== undefined}
-            disabled={inFlight}
-            error={fieldErrors[key] ?? null}
-            onChange={(v) => {
-              setDrafts((d) => ({ ...d, [key]: v }));
-              setFieldErrors(({ [key]: _gone, ...rest }) => rest);
-            }}
-          />
-        ))}
+        {editKeys.map((key) =>
+          asFields(key) ? (
+            <ArgFields
+              key={key}
+              name={key}
+              original={action.args[key]}
+              value={editedValue(key)}
+              path={[key]}
+              disabled={inFlight}
+              errors={fieldErrors}
+              onChange={onFieldChange}
+            />
+          ) : (
+            <EditableArg
+              key={key}
+              name={key}
+              value={draftOf(key)}
+              disabled={inFlight}
+              error={fieldErrors[pathKey([key])] ?? null}
+              onChange={(v) => {
+                setDrafts((d) => ({ ...d, [key]: v }));
+                setFieldErrors(({ [pathKey([key])]: _gone, ...rest }) => rest);
+              }}
+            />
+          ),
+        )}
         {keys.length === 0 ? <p className="muted">{t("approval.noArgs")}</p> : null}
         {/* Where it goes and how it is re-checked: one click away, and open when
             there is nothing to edit, so what is sent is always in view. */}
@@ -355,6 +403,12 @@ function ApprovalBody({
               ))}
             </dl>
           ) : null}
+          {editKeys.length > 0 ? (
+            <div className="action-raw">
+              <span className="hint">{t("approval.raw")}</span>
+              <pre className="code-box">{JSON.stringify(outgoing, null, 2)}</pre>
+            </div>
+          ) : null}
           {action.precondition ? (
             <div className="hint">
               {t("approval.precondition", {
@@ -378,17 +432,16 @@ function ApprovalBody({
   );
 }
 
+/** An argument too deep or too large for fields, edited as JSON text. */
 function EditableArg({
   name,
   value,
-  json,
   disabled,
   error,
   onChange,
 }: {
   readonly name: string;
   readonly value: string;
-  readonly json: boolean;
   readonly disabled: boolean;
   readonly error: string | null;
   readonly onChange: (value: string) => void;
@@ -398,7 +451,7 @@ function EditableArg({
     <Field
       label={fieldLabel(name, t)}
       className="arg-editable"
-      hint={json ? t("approval.jsonHint") : t("approval.editableHint")}
+      hint={t("approval.jsonHint")}
       error={error}
     >
       {(id, describedBy) => (
@@ -406,7 +459,7 @@ function EditableArg({
           id={id}
           aria-describedby={describedBy}
           aria-invalid={error ? true : undefined}
-          className={cx("input", json && "mono")}
+          className="input mono"
           rows={Math.min(
             14,
             Math.max(4, value.split("\n").length + 1, Math.ceil(value.length / 70) + 1),
