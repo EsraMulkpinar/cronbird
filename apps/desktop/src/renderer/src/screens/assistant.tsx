@@ -31,7 +31,7 @@ import {
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
 import { Icon, type IconName } from "../ui/icons.js";
-import { Button, ErrorText, InlineConfirm, Page, Spinner } from "../ui/ui.js";
+import { Button, ErrorText, InlineConfirm, Page, PlainError, Spinner } from "../ui/ui.js";
 import { CatalogConnect } from "./connect.js";
 
 type Entry =
@@ -352,7 +352,11 @@ function Reply({
     case "cancelled":
       return <p className="chat-bubble is-muted">{t("chat.cancelled")}</p>;
     case "error":
-      return <p className="chat-bubble is-fail">{t.message(result.error)}</p>;
+      return (
+        <div className="chat-bubble is-fail">
+          <PlainError error={result.error} />
+        </div>
+      );
   }
 }
 

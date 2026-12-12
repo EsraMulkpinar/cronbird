@@ -1,5 +1,5 @@
 import type { AutomationInput, ProviderKind } from "../../shared/api.js";
-import type { Locale, Translator } from "./i18n.js";
+import type { Locale, MessageKey, Translator } from "./i18n.js";
 
 const UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 365 * 24 * 3600],
@@ -384,6 +384,26 @@ export function humanizeToolName(name: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Common argument names of a drafted change, in the UI language. */
+const FIELD_KEYS: Readonly<Record<string, MessageKey>> = {
+  body: "field.body",
+  title: "field.title",
+  text: "field.text",
+  message: "field.message",
+  comment: "field.comment",
+  labels: "field.labels",
+  assignees: "field.assignees",
+  description: "field.description",
+  state: "field.state",
+  reason: "field.reason",
+};
+
+/** "body" → "Body" / "Metin"; any other name made readable: "issue_number" → "Issue number". */
+export function fieldLabel(name: string, t: Translator): string {
+  const key = FIELD_KEYS[name.toLowerCase()];
+  return key ? t(key) : humanizeToolName(name);
+}
+
 /** What fixes a failed run, so the error can carry its fix as a button. */
 export type ErrorFix =
   | { readonly kind: "settings" }
@@ -406,6 +426,42 @@ export function errorFix(error: string): ErrorFix {
     return { kind: "integrations" };
   if (/no read tools|Choose at least one read tool/i.test(error)) return { kind: "edit" };
   return { kind: "retry" };
+}
+
+/**
+ * A known kind of run or AI error, as one plain sentence. The raw text from
+ * the provider stays available under Details; unknown errors are shown as
+ * they are (main-process messages are already plain and translated).
+ */
+const PLAIN_ERRORS: readonly (readonly [RegExp, MessageKey])[] = [
+  [
+    /usage limit|rate.?limit|too many requests|\b429\b|quota|out of credits|credit balance|billing|overloaded|\b529\b/i,
+    "error.plain.limit",
+  ],
+  [
+    /not signed in|not logged in|sign-in expired|key was refused|unauthori[sz]ed|\b401\b|invalid api key|authentication/i,
+    "error.plain.signedOut",
+  ],
+  [
+    /ENOENT|command not found|Could not start|Install (Claude Code|the Codex CLI)/i,
+    "error.plain.notFound",
+  ],
+  [
+    /ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|getaddrinfo|fetch failed|socket hang up|network/i,
+    "error.plain.network",
+  ],
+  [/time limit|timed out|timeout|ETIMEDOUT/i, "error.plain.timeout"],
+];
+
+export function plainErrorKey(error: string): MessageKey | null {
+  for (const [pattern, key] of PLAIN_ERRORS) if (pattern.test(error)) return key;
+  return null;
+}
+
+/** The error in one plain sentence when it is a known kind, else as it is. */
+export function plainError(error: string, t: Translator): string {
+  const key = plainErrorKey(error);
+  return key ? t(key) : t.message(error);
 }
 
 export interface DiffRow {

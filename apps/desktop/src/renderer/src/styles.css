@@ -3461,3 +3461,15 @@ textarea.input.chat-input {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* A known run error: one sentence, the provider's own text under Details. */
+.plain-error {
+  display: grid;
+  gap: 4px;
+}
+
+.first-run-missing {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}

@@ -763,6 +763,31 @@ describe("next steps", () => {
     expect(runNow).toHaveBeenCalled();
   });
 
+  it("words a failed run plainly, names tools, and keeps Try it now in view", async () => {
+    const { api } = await renderApp();
+    const dryRun = vi.spyOn(api.automations, "dryRun");
+    await openTab("Automations");
+    await userEvent.click(await screen.findByText("Broken builds"));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText(/usage limit or is busy/)).toBeTruthy();
+    // The provider's own words wait under Details.
+    expect(within(alert).queryByText(/exited with code 1/)).toBeNull();
+    await userEvent.click(within(alert).getByRole("button", { name: "Details" }));
+    expect(within(alert).getByText(/exited with code 1/)).toBeTruthy();
+    expect(screen.getByText("Add labels")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Try it now" }));
+    expect(dryRun).toHaveBeenCalled();
+  });
+
+  it("shows the Assistant's examples in the app's language", async () => {
+    await renderApp({}, (api) => {
+      void api.settings.update({ language: "tr" });
+    });
+    await openTab("Asistan");
+    expect(await screen.findByRole("button", { name: "Yanıtlanmamış bahsetmeler" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Unanswered mentions" })).toBeNull();
+  });
+
   it("offers Try it now right after a new automation is saved", async () => {
     const { api } = await renderApp();
     const dryRun = vi.spyOn(api.automations, "dryRun");

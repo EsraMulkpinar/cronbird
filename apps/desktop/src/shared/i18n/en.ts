@@ -670,6 +670,22 @@ export const en = {
   "approval.backToInbox": "Back to inbox",
   "settings.advanced": "Advanced",
   "openai.addOther": "Add another AI",
+  "error.plain.notFound": "The AI isn't installed on this computer, or Cronbird can't find it.",
+  "error.plain.signedOut": "The AI isn't signed in, or its sign-in expired.",
+  "error.plain.limit": "The AI hit its usage limit or is busy. Try again later.",
+  "error.plain.network": "Couldn't reach the internet. Check your connection.",
+  "error.plain.timeout": "It took too long, so it was stopped.",
+  "firstRun.installSteps": "Open the install steps",
+  "field.body": "Body",
+  "field.title": "Title",
+  "field.text": "Text",
+  "field.message": "Message",
+  "field.comment": "Comment",
+  "field.labels": "Labels",
+  "field.assignees": "Assignees",
+  "field.description": "Description",
+  "field.state": "State",
+  "field.reason": "Reason",
 } as const;
 
 export type MessageKey = keyof typeof en;

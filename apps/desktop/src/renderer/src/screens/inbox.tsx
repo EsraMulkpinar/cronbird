@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 import type { InboxEntryView, InboxView } from "../../../shared/api.js";
 import { waitingCount } from "../../../shared/inbox.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
-import { cx, dateTime, relativeTime } from "../format.js";
+import { cx, dateTime, plainError, relativeTime } from "../format.js";
 import { useT } from "../locale.js";
 import { type Nav, useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
@@ -134,7 +134,7 @@ function InboxHeader({ view }: { readonly view: InboxView }) {
             <span className="banner-title">{t.plural("inbox.failing", failing.length)}</span>
             {failing.length === 1 && failing[0] ? (
               <span className="banner-detail">
-                {failing[0].name}: {t.message(failing[0].error ?? "")}
+                {failing[0].name}: {plainError(failing[0].error ?? "", t)}
               </span>
             ) : null}
           </span>

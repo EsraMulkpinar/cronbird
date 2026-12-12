@@ -3,7 +3,9 @@ import type { AutomationInput } from "../../shared/api.js";
 import {
   automationDiff,
   detectPreset,
+  fieldLabel,
   humanizeToolName,
+  plainErrorKey,
   presetCron,
   scheduleText,
   slugFromName,
@@ -184,5 +186,30 @@ describe("trDative", () => {
       "Sentry'ye",
       "Vercel'e",
     ]);
+  });
+});
+
+describe("plainErrorKey", () => {
+  it("names the known kinds of provider errors in one plain sentence", () => {
+    expect(plainErrorKey("claude exited with code 1: usage limit reached")).toBe(
+      "error.plain.limit",
+    );
+    expect(plainErrorKey("codex exited with code 2: not logged in.")).toBe("error.plain.signedOut");
+    expect(plainErrorKey("Could not start claude: spawn claude ENOENT")).toBe(
+      "error.plain.notFound",
+    );
+    expect(plainErrorKey("request failed: getaddrinfo ENOTFOUND api.example.com")).toBe(
+      "error.plain.network",
+    );
+    expect(plainErrorKey("The run hit its time limit.")).toBe("error.plain.timeout");
+    expect(plainErrorKey("The automation has no read tools.")).toBeNull();
+  });
+});
+
+describe("fieldLabel", () => {
+  it("names common fields in the UI language and makes others readable", () => {
+    expect(fieldLabel("body", translator("tr"))).toBe("Metin");
+    expect(fieldLabel("body", translator("en"))).toBe("Body");
+    expect(fieldLabel("issue_number", translator("en"))).toBe("Issue number");
   });
 });

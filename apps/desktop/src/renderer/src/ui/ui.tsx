@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { cx } from "../format.js";
+import { cx, plainErrorKey } from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
 import { Icon, type IconName } from "./icons.js";
@@ -677,5 +677,68 @@ export function LeaveConfirm({
         {t("editor.leave")}
       </Button>
     </div>
+  );
+}
+
+/**
+ * A run or AI error. A known kind (not installed, not signed in, usage limit,
+ * no network, too slow) reads as one plain sentence, with the provider's own
+ * text under Details; anything else is shown as it is.
+ */
+export function PlainError({ error }: { readonly error: string }) {
+  const t = useT();
+  const key = plainErrorKey(error);
+  if (!key) return <LongText text={t.message(error)} />;
+  return (
+    <div className="plain-error">
+      <p>{t(key)}</p>
+      <Disclosure summary={t("common.details")}>
+        <LongText text={t.message(error)} className="hint" />
+      </Disclosure>
+    </div>
+  );
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+/** Every quarter hour of the day, "00:00" … "23:45". */
+const QUARTERS: readonly string[] = Array.from(
+  { length: 96 },
+  (_, i) => `${pad2(Math.floor(i / 4))}:${pad2((i % 4) * 15)}`,
+);
+
+/**
+ * A time of day as a 24-hour "HH:MM" list. The native time input follows the
+ * system's 12/24-hour setting rather than the app's language, so it could show
+ * AM/PM in a Turkish window. A time off the quarter hours (from a file) stays
+ * selectable.
+ */
+export function TimeSelect({
+  id,
+  value,
+  onChange,
+  describedBy,
+}: {
+  readonly id: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly describedBy?: string | undefined;
+}) {
+  const times =
+    QUARTERS.includes(value) || !/^\d\d:\d\d$/.test(value) ? QUARTERS : [...QUARTERS, value].sort();
+  return (
+    <select
+      id={id}
+      aria-describedby={describedBy}
+      className="input"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      {times.map((time) => (
+        <option key={time} value={time}>
+          {time}
+        </option>
+      ))}
+    </select>
   );
 }

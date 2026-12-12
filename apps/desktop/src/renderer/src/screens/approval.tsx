@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Action, InboxEntryView } from "../../../shared/api.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
-import { cx, dateTime, humanizeToolName, relativeTime } from "../format.js";
+import { cx, dateTime, fieldLabel, relativeTime } from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
@@ -343,7 +343,7 @@ function ApprovalBody({
             <dl className="args">
               {fixedKeys.map((key) => (
                 <div key={key} className="arg">
-                  <dt>{key}</dt>
+                  <dt title={key}>{fieldLabel(key, t)}</dt>
                   <dd className={cx(typeof action.args[key] !== "string" && "mono")}>
                     {typeof action.args[key] === "string" ? (
                       <LongText text={action.args[key]} />
@@ -396,7 +396,7 @@ function EditableArg({
   const t = useT();
   return (
     <Field
-      label={humanizeToolName(name)}
+      label={fieldLabel(name, t)}
       className="arg-editable"
       hint={json ? t("approval.jsonHint") : t("approval.editableHint")}
       error={error}

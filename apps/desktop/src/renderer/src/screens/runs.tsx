@@ -5,7 +5,9 @@ import {
   dateTime,
   duration,
   errorFix,
+  humanizeToolName,
   money,
+  plainError,
   providerLabel,
   relativeTime,
   runDuration,
@@ -23,9 +25,8 @@ import {
   ErrorText,
   LoadError,
   Loading,
-  LongText,
-  Menu,
   Page,
+  PlainError,
   ShowMore,
   useShowMore,
 } from "../ui/ui.js";
@@ -58,7 +59,7 @@ function RunRow({ run, name }: { readonly run: RunSummary; readonly name?: strin
           <span className="row-line">{t.plural("runs.items", run.itemCount)}</span>
         </span>
         {run.status === "failed" && run.error ? (
-          <span className="row-line is-fail">{t.message(run.error)}</span>
+          <span className="row-line is-fail">{plainError(run.error, t)}</span>
         ) : null}
       </button>
       <div className="row-end">
@@ -189,17 +190,16 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
           >
             {t("automations.runNow")}
           </Button>
+          {/* Before the first run, the page itself offers the try. */}
           {noRuns ? null : (
-            <Menu
-              label={t("item.more")}
-              items={[
-                {
-                  label: t("automations.dryRun"),
-                  icon: "flask",
-                  onSelect: () => void run("dryRun"),
-                },
-              ]}
-            />
+            <Button
+              icon="flask"
+              disabled={broken || view?.running}
+              busy={start.busy}
+              onClick={() => run("dryRun")}
+            >
+              {t("automations.dryRun")}
+            </Button>
           )}
         </>
       }
@@ -242,7 +242,7 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
           ) : null}
           {status?.fail && view?.lastRun?.status === "failed" && view.lastRun.error ? (
             <div className="outcome tone-fail" role="alert">
-              <LongText text={t.message(view.lastRun.error)} />
+              <PlainError error={view.lastRun.error} />
               <RunFixActions automationId={automationId} error={view.lastRun.error} />
             </div>
           ) : null}
@@ -269,7 +269,10 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
                   <li key={`${p.tool}:${p.problem}`} className="warning-line">
                     <Icon name="warning" />
                     <span>
-                      <code>{p.tool}</code> {t(`toolProblem.${p.problem}`)}
+                      <strong title={p.tool}>
+                        {humanizeToolName(p.tool.slice(p.tool.indexOf("/") + 1))}
+                      </strong>{" "}
+                      {t(`toolProblem.${p.problem}`)}
                     </span>
                     <Button
                       small
@@ -566,7 +569,7 @@ function RunBody({
       {run.error ? (
         <div className="outcome tone-fail" role="alert">
           <div className="outcome-title">{t("run.error")}</div>
-          <LongText text={t.message(run.error)} />
+          <PlainError error={run.error} />
           {run.status === "failed" ? (
             <RunFixActions
               automationId={run.automationId}
