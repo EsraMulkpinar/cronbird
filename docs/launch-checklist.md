@@ -106,13 +106,14 @@ If both are configured, the `.pfx` is used.
 
 ## 4b. GitHub OAuth App (for "Sign in with GitHub")
 
-- [ ] Create an **OAuth App** named **Cronbird** under the project's account or
+- [x] Create an **OAuth App** named **Cronbird** under the project's account or
       organization: Settings → Developer settings → OAuth Apps → New OAuth App.
       Homepage: the project site or repository. Callback URL: the homepage (the
-      device flow does not use it).
-- [ ] On the app's page, tick **Enable Device Flow** and save. Do not create a
+      device flow does not use it). Leave **Expire user access tokens** unticked:
+      refreshing an expiring token needs a client secret, which Cronbird does not have.
+- [x] On the app's page, tick **Enable Device Flow** and save. Do not create a
       client secret; Cronbird does not use one.
-- [ ] Put the **Client ID** in `GITHUB_OAUTH_CLIENT_ID` in
+- [x] Put the **Client ID** in `GITHUB_OAUTH_CLIENT_ID` in
       `apps/desktop/src/main/github-oauth.ts` (or set `CRONBIRD_GITHUB_CLIENT_ID`
       in the release build). Until then "Sign in with GitHub" stays hidden.
 - [ ] Try it: Integrations → Add → GitHub → Sign in with GitHub, enter the code,

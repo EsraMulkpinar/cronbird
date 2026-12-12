@@ -3,11 +3,11 @@
  * GitHub's remote MCP server (docs/adr/0010-github-sign-in.md). A device-flow
  * client id is public by design; there is no client secret.
  *
- * Empty until the OAuth App is registered (docs/launch-checklist.md). While it
- * is empty, "Sign in with GitHub" is hidden. A build can set it with the
+ * Registered as "Cronbird" (docs/launch-checklist.md). If it is ever emptied,
+ * "Sign in with GitHub" is hidden. A build can override it with the
  * CRONBIRD_GITHUB_CLIENT_ID environment variable (electron.vite.config.ts).
  */
-export const GITHUB_OAUTH_CLIENT_ID = "";
+export const GITHUB_OAUTH_CLIENT_ID = "Ov23ctRelmrtEp0Lzrt0";
 
 declare const __CRONBIRD_GITHUB_CLIENT_ID__: string | undefined;
 
