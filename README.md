@@ -80,6 +80,7 @@ pnpm install
 pnpm dev        # start the desktop app
 pnpm check      # lint, typecheck, test
 pnpm build      # build every package
+pnpm --filter @cronbird/desktop e2e        # build the app and run the Playwright end-to-end tests
 
 pnpm --filter @cronbird/desktop dist:dir   # package an unpacked app into apps/desktop/release
 pnpm --filter @cronbird/desktop dist       # build installers for this OS (unsigned without secrets)

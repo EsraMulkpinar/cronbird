@@ -16,6 +16,7 @@ pnpm dev
 
 ```sh
 pnpm check   # biome lint + format check, typecheck, vitest
+pnpm --filter @cronbird/desktop e2e   # the end-to-end tests, against the built app
 ```
 
 CI runs the same on macOS, Windows and Linux.
