@@ -1,4 +1,4 @@
-import type { AutomationView, TemplateView } from "../../../shared/api.js";
+import type { AutomationView, IntegrationView, TemplateView } from "../../../shared/api.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
 import { cx, relativeTime, scheduleText } from "../format.js";
 import { useT } from "../locale.js";
@@ -202,21 +202,32 @@ function AutomationRow({
   );
 }
 
-export function TemplatesScreen() {
-  const t = useT();
-  const nav = useNav();
-  return (
-    <Page
-      title={t("templates.title")}
-      onBack={nav.pop}
-      wide
-      actions={
-        <Button onClick={() => nav.replace({ screen: "editor" })}>{t("automations.blank")}</Button>
-      }
-    >
-      <TemplatePicker onPick={(template) => nav.replace({ screen: "editor", template })} />
-    </Page>
+/**
+ * Templates with the ready ones first. A template is ready when a reviewed
+ * read tool it names is connected, or when it names none.
+ */
+export function byReadiness(
+  templates: readonly TemplateView[],
+  integrations: readonly IntegrationView[],
+): { readonly list: readonly TemplateView[]; readonly ready: ReadonlySet<string> } {
+  const readable = new Set(
+    integrations.flatMap(({ integration }) =>
+      integration.tools
+        .filter((tool) => tool.class === "read" && tool.reviewedHash === tool.hash)
+        .map((tool) => tool.name),
+    ),
   );
+  const ready = new Set(
+    templates
+      .filter(
+        (template) =>
+          template.suggestedReadTools.length === 0 ||
+          template.suggestedReadTools.some((ref) => readable.has(ref.slice(ref.indexOf("/") + 1))),
+      )
+      .map((template) => template.id),
+  );
+  const list = [...templates].sort((a, b) => Number(ready.has(b.id)) - Number(ready.has(a.id)));
+  return { list, ready };
 }
 
 export function TemplatePicker({
@@ -235,22 +246,12 @@ export function TemplatePicker({
     return { templates, integrations };
   });
   if (!q.data) return q.error ? <LoadError error={q.error} onRetry={q.reload} /> : <Loading />;
-  // A template is ready when a reviewed read tool it names is connected.
-  const readable = new Set(
-    q.data.integrations.flatMap(({ integration }) =>
-      integration.tools
-        .filter((tool) => tool.class === "read" && tool.reviewedHash === tool.hash)
-        .map((tool) => tool.name),
-    ),
-  );
-  const isReady = (template: TemplateView) =>
-    template.suggestedReadTools.length === 0 ||
-    template.suggestedReadTools.some((ref) => readable.has(ref.slice(ref.indexOf("/") + 1)));
-  const sorted = [...q.data.templates].sort((a, b) => Number(isReady(b)) - Number(isReady(a)));
+  const sorted = byReadiness(q.data.templates, q.data.integrations);
+  const isReady = (template: TemplateView) => sorted.ready.has(template.id);
   return (
     <div>
       <ul className="list template-list">
-        {sorted.map((template) => {
+        {sorted.list.map((template) => {
           const schedule = scheduleText(template.schedule.cron, t);
           const ready = isReady(template);
           return (

@@ -63,7 +63,7 @@ export function EditorScreen({
   );
 }
 
-interface EditorData {
+export interface EditorData {
   readonly settings: Settings;
   readonly providers: readonly ProviderInfo[];
   readonly integrations: readonly IntegrationView[];
@@ -132,7 +132,7 @@ export function AutomationEditor({
   );
 }
 
-interface Form {
+export interface Form {
   name: string;
   description: string;
   enabled: boolean;
@@ -159,7 +159,7 @@ interface Form {
 
 const refKey = (r: { integrationId: string; tool: string }) => `${r.integrationId}/${r.tool}`;
 
-function usable(integrations: readonly IntegrationView[], cls: "read" | "write") {
+export function usable(integrations: readonly IntegrationView[], cls: "read" | "write") {
   const keys: { key: string; tool: string }[] = [];
   for (const { integration } of integrations) {
     for (const tool of integration.tools) {
@@ -171,7 +171,7 @@ function usable(integrations: readonly IntegrationView[], cls: "read" | "write")
   return keys;
 }
 
-function initialForm(
+export function initialForm(
   data: EditorData,
   template: TemplateView | undefined,
   locale: string,
@@ -269,7 +269,7 @@ function timeZones(current: string): readonly string[] {
   return zones.includes(current) ? zones : [current, ...zones];
 }
 
-type FieldErrors = Partial<Record<keyof Form | "general", string>>;
+export type FieldErrors = Partial<Record<keyof Form | "general", string>>;
 
 /** Fields under "More options": an error in one opens it. */
 const HIDDEN_FIELDS = [
@@ -283,7 +283,7 @@ const HIDDEN_FIELDS = [
   "maxToolCalls",
 ] as const satisfies readonly (keyof Form)[];
 
-const scheduleCron = (f: Form) =>
+export const scheduleCron = (f: Form) =>
   presetCron(
     {
       preset: f.preset,
@@ -307,7 +307,7 @@ const SCHEDULE_FIELDS: readonly (keyof Form)[] = [
   "cron",
 ];
 
-const NUMBER_FIELDS = {
+export const NUMBER_FIELDS = {
   timeoutSeconds: "timeout",
   maxBudgetUsd: "budget",
   maxItems: "maxItems",
@@ -315,8 +315,38 @@ const NUMBER_FIELDS = {
   catchUpMinutes: "catchUp",
 } as const;
 
+/** The form as the main process takes it. */
+export function formInput(form: Form): AutomationInput {
+  const toRef = (key: string) => {
+    const slash = key.indexOf("/");
+    return { integrationId: key.slice(0, slash), tool: key.slice(slash + 1) };
+  };
+  return {
+    name: form.name.trim(),
+    description: form.description.trim(),
+    enabled: form.enabled,
+    provider: form.provider,
+    model: form.model.trim(),
+    schedule: {
+      cron: scheduleCron(form),
+      timeZone: form.timeZone,
+      catchUpMinutes: Number(form.catchUp),
+    },
+    readTools: form.readTools.map(toRef),
+    actionTools: form.actionTools.map(toRef),
+    limits: {
+      timeoutSeconds: Number(form.timeout),
+      maxBudgetUsd: Number(form.budget),
+      maxItems: Number(form.maxItems),
+      maxToolCalls: Number(form.maxToolCalls),
+    },
+    language: form.language,
+    prompt: form.prompt,
+  };
+}
+
 /** Turns the main process's "path: message" errors into friendly messages next to fields. */
-function serverErrors(errors: readonly string[], t: ReturnType<typeof useT>): FieldErrors {
+export function serverErrors(errors: readonly string[], t: ReturnType<typeof useT>): FieldErrors {
   const out: FieldErrors = {};
   const unmapped: string[] = [];
   for (const raw of errors) {
@@ -463,28 +493,7 @@ function EditorForm({
       setFailedSaves((n) => n + 1);
       return;
     }
-    const toRef = (key: string) => {
-      const slash = key.indexOf("/");
-      return { integrationId: key.slice(0, slash), tool: key.slice(slash + 1) };
-    };
-    const input: AutomationInput = {
-      name: form.name.trim(),
-      description: form.description.trim(),
-      enabled: form.enabled,
-      provider: form.provider,
-      model: form.model.trim(),
-      schedule: { cron, timeZone: form.timeZone, catchUpMinutes: numbers.catchUpMinutes },
-      readTools: form.readTools.map(toRef),
-      actionTools: form.actionTools.map(toRef),
-      limits: {
-        timeoutSeconds: numbers.timeoutSeconds,
-        maxBudgetUsd: numbers.maxBudgetUsd,
-        maxItems: numbers.maxItems,
-        maxToolCalls: numbers.maxToolCalls,
-      },
-      language: form.language,
-      prompt: form.prompt,
-    };
+    const input = formInput(form);
     setErrors({});
     const result = await save.run(() => api().automations.save(input, id));
     if (!result) return;
@@ -1105,7 +1114,7 @@ function ProviderPicker({
   );
 }
 
-function useSchedulePreview(cron: string, timeZone: string): SchedulePreview | null {
+export function useSchedulePreview(cron: string, timeZone: string): SchedulePreview | null {
   const [preview, setPreview] = useState<SchedulePreview | null>(null);
   useEffect(() => {
     let live = true;
@@ -1162,7 +1171,7 @@ const SEARCH_FROM = 8;
  * integration. Off tools are not listed; for reads, one line per integration
  * says how many are off and turns on the read-only ones (never write tools).
  */
-function ToolPicker({
+export function ToolPicker({
   integrations,
   cls,
   title,

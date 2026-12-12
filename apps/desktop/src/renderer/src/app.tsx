@@ -7,7 +7,7 @@ import { LocaleProvider, useT } from "./locale.js";
 import { NavProvider, type Route, type Tab, useNav } from "./nav.js";
 import { ApprovalScreen, ItemScreen } from "./screens/approval.js";
 import { AssistantScreen, AssistantSessionProvider } from "./screens/assistant.js";
-import { AutomationsScreen, TemplatesScreen } from "./screens/automations.js";
+import { AutomationsScreen } from "./screens/automations.js";
 import { EditorScreen } from "./screens/editor.js";
 import { FirstRun } from "./screens/first-run.js";
 import { HandoffScreen } from "./screens/handoff.js";
@@ -21,6 +21,7 @@ import {
 import { Onboarding } from "./screens/onboarding.js";
 import { AllRunsScreen, RunScreen, RunsScreen } from "./screens/runs.js";
 import { SettingsScreen } from "./screens/settings.js";
+import { NewAutomationScreen } from "./screens/wizard.js";
 import { Icon, type IconName } from "./ui/icons.js";
 import { Button, ErrorBoundary, Loading } from "./ui/ui.js";
 
@@ -220,7 +221,7 @@ function RouteView({ route }: { readonly route: Route }) {
     case "editor":
       return <EditorScreen id={route.id} template={route.template} draft={route.draft} />;
     case "templates":
-      return <TemplatesScreen />;
+      return <NewAutomationScreen />;
     case "runs":
       return <RunsScreen automationId={route.automationId} />;
     case "run":

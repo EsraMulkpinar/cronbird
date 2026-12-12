@@ -13,7 +13,7 @@ describe("automation editor", () => {
   async function openBlankEditor() {
     await openTab("Automations");
     await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Create blank" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Use the full form" }));
     await screen.findByRole("heading", { name: "New automation" });
   }
 
@@ -113,24 +113,6 @@ describe("automation editor", () => {
     );
   });
 
-  it("shows only what a template leaves to decide", async () => {
-    await renderApp();
-    await openTab("Automations");
-    await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
-    const template = (
-      await screen.findByText("Unanswered mentions", { selector: ".template-name" })
-    ).closest("li") as HTMLElement;
-    await userEvent.click(within(template).getByRole("button", { name: "Use" }));
-    await screen.findByRole("heading", { name: "New automation" });
-    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Unanswered mentions");
-    // Its instructions, description, AI and limits wait under More options.
-    expect(screen.queryByLabelText("What to look for")).toBeNull();
-    expect(screen.queryByLabelText("Description")).toBeNull();
-    expect(screen.queryByRole("switch", { name: "Run on its schedule" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "More options" }));
-    expect(screen.getByLabelText("What to look for")).toBeTruthy();
-  });
-
   it("offers only tools that are on, of the right class, as chips and a picker", async () => {
     const { api } = await renderApp();
     const enableRead = vi.spyOn(api.integrations, "enableReadTools");
@@ -166,17 +148,33 @@ describe("automation editor", () => {
     expect(write.queryByText("Search pull requests")).toBeNull();
     expect(write.queryByText(/read tool/)).toBeNull();
   });
+});
 
-  it("saves a new automation from a template", async () => {
-    const { api } = await renderApp();
-    const save = vi.spyOn(api.automations, "save");
+describe("new automation wizard", () => {
+  async function openWizard() {
     await openTab("Automations");
     await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
-    const template = (
-      await screen.findByText("Unanswered mentions", { selector: ".template-name" })
-    ).closest("li") as HTMLElement;
-    await userEvent.click(within(template).getByRole("button", { name: "Use" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await screen.findByRole("heading", { name: "What should it do?" });
+  }
+  const next = () => userEvent.click(screen.getByRole("button", { name: "Next" }));
+
+  it("saves a template in four steps, one question each", async () => {
+    const { api } = await renderApp();
+    const save = vi.spyOn(api.automations, "save");
+    await openWizard();
+    expect(screen.getByText("1/4")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /^Unanswered mentions/ }));
+    // Where: the template's tools on the integration it names.
+    expect(await screen.findByRole("heading", { name: "Where should it look?" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Team chat", pressed: true })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove Search mentions" })).toBeTruthy();
+    await next();
+    expect(screen.getByRole("heading", { name: "How often?" })).toBeTruthy();
+    await next();
+    expect(screen.getByRole("heading", { name: "Summary" })).toBeTruthy();
+    // Suggesting changes waits behind its own question.
+    expect(screen.queryByRole("group", { name: "Changes it can suggest" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(save).toHaveBeenCalledWith(
       expect.objectContaining({
         name: "Unanswered mentions",
@@ -186,8 +184,59 @@ describe("automation editor", () => {
         ],
         actionTools: [{ integrationId: "chat", tool: "post_reply" }],
       }),
-      undefined,
     );
+    expect(await screen.findByRole("heading", { name: "Unanswered mentions" })).toBeTruthy();
+  });
+
+  it("asks for a name and what to look for when written by hand", async () => {
+    await renderApp();
+    await openWizard();
+    const nextButton = screen.getByRole("button", { name: "Next" }) as HTMLButtonElement;
+    expect(nextButton.disabled).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: /^I'll write it myself/ }));
+    await next();
+    expect(screen.getByText("Give the automation a name.")).toBeTruthy();
+    expect(screen.getByText("Write what the AI should look for.")).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("Name"), "Mine");
+    await userEvent.type(screen.getByLabelText("What to look for"), "Look.");
+    await next();
+    // Nothing picked yet: at least one read tool before going on.
+    expect(await screen.findByRole("heading", { name: "Where should it look?" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "GitHub", pressed: false }));
+    expect(screen.getAllByRole("button", { name: /^Remove / }).length).toBeGreaterThan(0);
+    await next();
+    expect(screen.getByRole("heading", { name: "How often?" })).toBeTruthy();
+  });
+
+  it("turns a schedule choice into its cron and shows the next runs", async () => {
+    const { api } = await renderApp();
+    const preview = vi.spyOn(api.automations, "previewSchedule");
+    const save = vi.spyOn(api.automations, "save");
+    const dryRun = vi.spyOn(api.automations, "dryRun");
+    await openWizard();
+    await userEvent.click(screen.getByRole("button", { name: /^Unanswered mentions/ }));
+    await next();
+    await userEvent.click(screen.getByRole("button", { name: "Once a week" }));
+    await userEvent.selectOptions(screen.getByLabelText("Day"), "5");
+    await vi.waitFor(() =>
+      expect(preview).toHaveBeenLastCalledWith("0 9 * * 5", expect.any(String)),
+    );
+    expect(await screen.findByText(/^Next: /)).toBeTruthy();
+    await next();
+    await userEvent.click(screen.getByRole("button", { name: "Save and try now" }));
+    expect(save.mock.calls[0]?.[0].schedule.cron).toBe("0 9 * * 5");
+    await vi.waitFor(() => expect(dryRun).toHaveBeenCalled());
+  });
+
+  it("lists ready templates first", async () => {
+    await renderApp();
+    await openWizard();
+    const tags = [...document.querySelectorAll(".wizard-card-tag")].map((e) => e.textContent ?? "");
+    const firstNotReady = tags.findIndex((l) => l.startsWith("Needs"));
+    const lastReady = tags.lastIndexOf("Ready to use");
+    expect(lastReady).toBeGreaterThanOrEqual(0);
+    if (firstNotReady >= 0) expect(lastReady).toBeLessThan(firstNotReady);
   });
 });
 
@@ -504,7 +553,7 @@ describe("editor guards", () => {
     await renderApp();
     await openTab("Automations");
     await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Create blank" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Use the full form" }));
     await screen.findByRole("heading", { name: "New automation" });
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Name")));
@@ -517,7 +566,7 @@ describe("editor guards", () => {
     await renderApp();
     await openTab("Automations");
     await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Create blank" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Use the full form" }));
     await screen.findByRole("heading", { name: "New automation" });
     await userEvent.type(screen.getByLabelText("Name"), "Draft");
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
@@ -700,7 +749,7 @@ describe("next steps", () => {
     const dryRun = vi.spyOn(api.automations, "dryRun");
     await openTab("Automations");
     await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Create blank" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Use the full form" }));
     await userEvent.type(await screen.findByLabelText("Name"), "Mine");
     await userEvent.type(screen.getByLabelText("What to look for"), "Look.");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -710,18 +759,6 @@ describe("next steps", () => {
     expect(document.querySelectorAll(".btn-primary")).toHaveLength(1);
     await userEvent.click(tryNow);
     expect(dryRun).toHaveBeenCalled();
-  });
-
-  it("says which templates are ready and lists them first", async () => {
-    await renderApp();
-    await openTab("Automations");
-    await userEvent.click(await screen.findByRole("button", { name: "New automation" }));
-    const rows = await screen.findAllByRole("listitem");
-    const labels = rows.map((r) => r.querySelector(".row-line")?.textContent ?? "");
-    const firstNotReady = labels.findIndex((l) => l.startsWith("Needs"));
-    const lastReady = labels.lastIndexOf("Ready to use");
-    expect(lastReady).toBeGreaterThanOrEqual(0);
-    if (firstNotReady >= 0) expect(lastReady).toBeLessThan(firstNotReady);
   });
 
   it("only offers an AI that is set up as the default", async () => {

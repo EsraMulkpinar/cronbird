@@ -3250,3 +3250,189 @@ textarea.input.chat-input {
   padding: 6px 10px;
   font-size: 13px;
 }
+
+/* New automation, one question per screen. */
+.wizard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wizard-progress {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.wizard-question {
+  margin: 0 0 14px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.wizard-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wizard-cards.is-stacked {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.wizard-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wizard-card:hover {
+  background: var(--hover);
+}
+
+.wizard-card.is-picked {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.wizard-card.is-custom {
+  border-style: dashed;
+}
+
+.wizard-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.wizard-card-body {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 13px;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.wizard-card-tag {
+  margin-top: auto;
+  padding-top: 4px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.wizard-card-tag.is-ready {
+  color: var(--accent-text);
+}
+
+.wizard-place {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wizard-place.is-picked .tool-picker {
+  margin: 0 0 6px 16px;
+}
+
+.wizard-check {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--input);
+  border-radius: 4px;
+}
+
+.wizard-check.is-on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.wizard-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.wizard-aside {
+  margin-top: 18px;
+}
+
+.wizard-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.wizard-choice {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wizard-choice:hover {
+  background: var(--hover);
+}
+
+.wizard-choice.is-picked {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.wizard-when-fields {
+  margin-top: 16px;
+}
+
+.wizard-next {
+  margin: 12px 0 0;
+  color: var(--muted);
+}
+
+.wizard-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.wizard-summary-line {
+  margin: 0;
+  color: var(--muted);
+}
+
+.wizard-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .wizard-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
