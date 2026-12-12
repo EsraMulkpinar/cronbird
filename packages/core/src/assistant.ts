@@ -209,7 +209,7 @@ Reply with ONE JSON object, no Markdown, in one of these shapes:
 - Something essential is missing or ambiguous: one short question:
   {"kind":"question","text":"<one short question>"}
 - A new automation:
-  {"kind":"create","name":"<at most 60 characters>","summary":"<one short sentence>",
+  {"kind":"create","name":"<at most 60 characters>","summary":"<one short sentence on what it does; no days or times, the schedule is shown next to it and can change>",
    "cron":"<minute hour day-of-month month day-of-week>","timeZone":"<IANA, normally ${ctx.timeZone}>",
    "instructions":"<what to look for and report, a few plain sentences>",
    "readTools":["<integration>/<tool>", ...],"needs":["<integration name it needs that is not connected or has no read tools on>", ...]}
