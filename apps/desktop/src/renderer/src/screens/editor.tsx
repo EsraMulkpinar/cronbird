@@ -15,7 +15,6 @@ import {
   dateTime,
   detectPreset,
   errorMessage,
-  humanizeToolName,
   presetCron,
   providerLabel,
   type ScheduleDays,
@@ -38,6 +37,7 @@ import {
   Section,
   Toggle,
 } from "../ui/ui.js";
+import { readToolsOff, toolLabel } from "./integrations.js";
 
 export function EditorScreen({
   id,
@@ -383,6 +383,7 @@ function EditorForm({
   const summaryRef = useRef<HTMLDivElement>(null);
   const [failedSaves, setFailedSaves] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [suggestOpen, setSuggestOpen] = useState(form.actionTools.length > 0);
   const clearError = (keys: readonly (keyof Form)[]) =>
     setErrors((e) => {
       if (!keys.some((k) => k in e)) return e;
@@ -645,14 +646,22 @@ function EditorForm({
           selected={form.readTools}
           onChange={(v) => set("readTools", v)}
         />
-        <ToolPicker
-          integrations={data.integrations}
-          cls="write"
-          title={t("editor.actionTools")}
-          error={errors.actionTools ?? null}
-          selected={form.actionTools}
-          onChange={(v) => set("actionTools", v)}
-        />
+        {/* Most automations only read; suggesting changes is a step further. */}
+        <Disclosure
+          className="suggest-changes"
+          summary={t("editor.suggestChanges")}
+          open={suggestOpen || errors.actionTools !== undefined}
+          onOpenChange={setSuggestOpen}
+        >
+          <ToolPicker
+            integrations={data.integrations}
+            cls="write"
+            title={t("editor.actionTools")}
+            error={errors.actionTools ?? null}
+            selected={form.actionTools}
+            onChange={(v) => set("actionTools", v)}
+          />
+        </Disclosure>
       </Section>
 
       <Disclosure
@@ -1144,6 +1153,15 @@ function SchedulePreviewBox({
   );
 }
 
+/** Above this many tools to add, the picker gets a search field. */
+const SEARCH_FROM = 8;
+
+/**
+ * The tools of one class the automation uses: small chips, and "Add a tool"
+ * for a searchable list of the tools that are on with that class, grouped by
+ * integration. Off tools are not listed; for reads, one line per integration
+ * says how many are off and turns on the read-only ones (never write tools).
+ */
 function ToolPicker({
   integrations,
   cls,
@@ -1160,70 +1178,158 @@ function ToolPicker({
   readonly onChange: (next: readonly string[]) => void;
 }) {
   const t = useT();
-  const rows: { key: string; label: string; description: string; reason: string | null }[] = [];
+  const nav = useNav();
+  const enable = useMutation();
+  const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState("");
+  const listId = useId();
+
+  type Row = { key: string; label: string; description: string; reason: string | null };
+  const byKey = new Map<string, Row>();
+  const groups: { id: string; name: string; rows: Row[]; off: readonly string[] }[] = [];
   for (const { integration } of integrations) {
+    const rows: Row[] = [];
     for (const tool of integration.tools) {
-      const needsReview = tool.reviewedHash !== tool.hash;
-      const reason = needsReview
-        ? tool.reviewedHash === null
-          ? t("tools.new")
-          : t("editor.reason.review")
+      const reviewed = tool.reviewedHash === tool.hash;
+      const reason = !reviewed
+        ? t(tool.reviewedHash === null ? "editor.reason.blocked" : "editor.reason.review")
         : tool.class === "blocked"
           ? t("editor.reason.blocked")
           : tool.class !== cls
             ? t(cls === "read" ? "editor.reason.isWrite" : "editor.reason.isRead")
             : null;
-      rows.push({
+      const row = {
         key: `${integration.id}/${tool.name}`,
-        label: `${integration.name} · ${humanizeToolName(tool.name)}`,
+        label: toolLabel(tool),
         description: tool.description,
         reason,
-      });
+      };
+      byKey.set(row.key, row);
+      if (reason === null) rows.push(row);
     }
+    const off = cls === "read" ? readToolsOff(integration.tools).map((x) => x.name) : [];
+    groups.push({ id: integration.id, name: integration.name, rows, off });
   }
-  for (const key of selected) {
-    if (!rows.some((r) => r.key === key)) {
-      rows.push({ key, label: key, description: "", reason: t("editor.reason.missing") });
-    }
-  }
-  rows.sort((a, b) => Number(a.reason !== null) - Number(b.reason !== null));
-
-  const toggle = (key: string, on: boolean) =>
-    onChange(on ? [...selected, key] : selected.filter((k) => k !== key));
+  const chips = selected.map(
+    (key) =>
+      byKey.get(key) ?? { key, label: key, description: "", reason: t("editor.reason.missing") },
+  );
+  const q = query.trim().toLowerCase();
+  const addable = groups.map((g) => ({
+    ...g,
+    rows: g.rows.filter(
+      (r) =>
+        !selected.includes(r.key) &&
+        (!q || [r.key, r.label, r.description].some((x) => x.toLowerCase().includes(q))),
+    ),
+  }));
+  const addableCount = groups.reduce(
+    (n, g) => n + g.rows.filter((r) => !selected.includes(r.key)).length,
+    0,
+  );
+  const usableCount = groups.reduce((n, g) => n + g.rows.length, 0);
 
   return (
     <fieldset className="tool-picker" aria-invalid={error ? true : undefined}>
       <legend>{title}</legend>
       {error ? <p className="field-error">{error}</p> : null}
-      {rows.length === 0 ? <p className="muted">{t("editor.noTools")}</p> : null}
-      <ul>
-        {rows.map((row) => {
-          const checked = selected.includes(row.key);
-          // A selected tool that became unusable can still be unticked.
-          const disabled = row.reason !== null && !checked;
-          return (
-            <li key={row.key} className={cx("tool-option", row.reason && "is-disabled")}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  disabled={disabled}
-                  onChange={(e) => toggle(row.key, e.target.checked)}
-                />
-                <span className="choice-text">
-                  <span title={row.key}>{row.label}</span>
-                  {row.description && !row.reason ? (
-                    <span className="hint tool-option-desc" title={row.description}>
-                      {row.description}
-                    </span>
-                  ) : null}
-                  {row.reason ? <span className="hint reason">{row.reason}</span> : null}
-                </span>
-              </label>
-            </li>
-          );
-        })}
-      </ul>
+      {integrations.length === 0 ? <p className="muted">{t("editor.noTools")}</p> : null}
+      <div className="tool-chips">
+        {chips.map((chip) => (
+          <span
+            key={chip.key}
+            className={cx("tool-chip", chip.reason && "is-off")}
+            title={chip.reason ? `${chip.key}: ${chip.reason}` : chip.key}
+          >
+            {chip.label}
+            {chip.reason ? <span className="reason">{chip.reason}</span> : null}
+            <button
+              type="button"
+              className="tool-chip-x"
+              aria-label={t("editor.removeTool", { tool: chip.label })}
+              onClick={() => onChange(selected.filter((k) => k !== chip.key))}
+            >
+              <Icon name="x" size={12} />
+            </button>
+          </span>
+        ))}
+        {usableCount > 0 ? (
+          <button
+            type="button"
+            className="btn btn-default btn-small"
+            aria-expanded={adding}
+            aria-controls={listId}
+            onClick={() => setAdding(!adding)}
+          >
+            <Icon name="plus" size={14} />
+            {t("editor.addTool")}
+          </button>
+        ) : null}
+      </div>
+      {adding ? (
+        <div id={listId} className="tool-add">
+          {addableCount > SEARCH_FROM ? (
+            <input
+              type="search"
+              className="input"
+              aria-label={t("editor.searchTools")}
+              placeholder={t("editor.searchTools")}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          ) : null}
+          {addable.map((g) =>
+            g.rows.length === 0 ? null : (
+              <div key={g.id} className="tool-add-group">
+                <div className="tool-add-title">{g.name}</div>
+                <ul>
+                  {g.rows.map((r) => (
+                    <li key={r.key}>
+                      <button
+                        type="button"
+                        className="tool-add-item"
+                        title={r.description || r.key}
+                        onClick={() => onChange([...selected, r.key])}
+                      >
+                        <Icon name="plus" size={12} />
+                        {r.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ),
+          )}
+          {addable.every((g) => g.rows.length === 0) ? (
+            <p className="muted">{q ? t("tools.noMatch") : t("editor.noneToAdd")}</p>
+          ) : null}
+        </div>
+      ) : null}
+      {groups.map((g) =>
+        g.off.length === 0 ? null : (
+          <p key={g.id} className="hint tool-off-line">
+            {t.plural("editor.readOff", g.off.length, { name: g.name })}
+            {" · "}
+            <button
+              type="button"
+              className="link-btn"
+              disabled={enable.busy}
+              onClick={() => enable.run(() => api().integrations.enableReadTools(g.id, g.off))}
+            >
+              {t("editor.turnOn")}
+            </button>
+            {" · "}
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => nav.push({ screen: "integration", id: g.id })}
+            >
+              {t("editor.seeTools")}
+            </button>
+          </p>
+        ),
+      )}
+      <ErrorText error={enable.error} />
     </fieldset>
   );
 }

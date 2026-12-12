@@ -3137,3 +3137,108 @@ textarea.input.chat-input {
 .integration-advanced {
   margin-top: 24px;
 }
+
+/* Editor tools: chips for what it uses, "Add a tool" for the rest. */
+.tool-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 13px;
+}
+
+.tool-chip.is-off {
+  color: var(--muted);
+  border-style: dashed;
+}
+
+.tool-chip-x {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tool-chip-x:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.tool-add {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 320px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.tool-add-title {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.tool-add-group ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 4px;
+}
+
+.tool-add-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tool-add-item:hover {
+  border-color: var(--accent);
+}
+
+.tool-off-line {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.suggest-changes {
+  margin-top: 16px;
+}
+
+.suggest-changes .tool-picker legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

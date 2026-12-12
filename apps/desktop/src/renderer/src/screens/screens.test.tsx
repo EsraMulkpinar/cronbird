@@ -23,12 +23,10 @@ describe("automation editor", () => {
     const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
     // A blank automation starts with the few reviewed read tools ticked.
     const read = screen.getByRole("group", { name: "Tools it can read" });
-    const ticked = within(read)
-      .getAllByRole("checkbox")
-      .filter((b) => (b as HTMLInputElement).checked);
-    expect(ticked.length).toBeGreaterThan(0);
+    const chips = within(read).getAllByRole("button", { name: /^Remove / });
+    expect(chips.length).toBeGreaterThan(0);
     expect(save.disabled).toBe(false);
-    for (const box of ticked) await userEvent.click(box);
+    for (const x of chips) await userEvent.click(x);
     expect(save.disabled).toBe(true);
     expect(screen.getAllByText(/Pick at least one tool it can read/).length).toBeGreaterThan(0);
     // Turning off the schedule (under More options) allows saving without one.
@@ -42,7 +40,7 @@ describe("automation editor", () => {
     const save = vi.spyOn(api.automations, "save");
     await openBlankEditor();
     const read = within(screen.getByRole("group", { name: "Tools it can read" }));
-    expect((read.getByLabelText(/Search pull requests/) as HTMLInputElement).checked).toBe(true);
+    expect(read.getByRole("button", { name: "Remove Search pull requests" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(save).not.toHaveBeenCalled();
     expect(await screen.findByText("Some fields need a fix before saving.")).toBeTruthy();
@@ -133,18 +131,40 @@ describe("automation editor", () => {
     expect(screen.getByLabelText("What to look for")).toBeTruthy();
   });
 
-  it("only offers reviewed tools of the right class", async () => {
-    await renderApp();
+  it("offers only tools that are on, of the right class, as chips and a picker", async () => {
+    const { api } = await renderApp();
+    const enableRead = vi.spyOn(api.integrations, "enableReadTools");
     await openBlankEditor();
     const read = within(screen.getByRole("group", { name: "Tools it can read" }));
+    // No long list and no integration prefix: chips, then "Add a tool".
+    expect(read.queryByRole("checkbox")).toBeNull();
+    expect(read.queryByText(/GitHub ·/)).toBeNull();
+    await userEvent.click(read.getByRole("button", { name: "Add a tool" }));
+    // Every read tool that is on is already a chip; write and off tools are never offered.
+    expect(read.getByText("No other tools are on.")).toBeTruthy();
+    expect(read.queryByText("Create issue comment")).toBeNull();
+    expect(read.queryByText("Merge pull request")).toBeNull();
+    await userEvent.click(read.getByRole("button", { name: "Remove Get pull request" }));
+    await userEvent.click(read.getByRole("button", { name: "Get pull request" }));
+    expect(read.getByRole("button", { name: "Remove Get pull request" })).toBeTruthy();
+
+    // Off read tools: one line per integration that turns on only the read-only ones.
+    expect(read.getByText(/GitHub: 5 read tools are off/)).toBeTruthy();
+    await userEvent.click(read.getByRole("button", { name: "Turn on" }));
+    expect(enableRead.mock.calls[0]?.[0]).toBe("github");
+    expect(enableRead.mock.calls[0]?.[1]).toHaveLength(5);
+    expect(enableRead.mock.calls[0]?.[1]).not.toContain("merge_pull_request");
+
+    // Suggesting changes waits behind its own question.
+    expect(screen.queryByRole("group", { name: "Changes it can suggest" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Should it suggest changes?" }));
     const write = within(screen.getByRole("group", { name: "Changes it can suggest" }));
-    const box = (scope: typeof read, label: string) =>
-      scope.getByText(label).closest("label")?.querySelector("input") as HTMLInputElement;
-    expect(box(read, "GitHub · Search pull requests").disabled).toBe(false);
-    expect(box(read, "GitHub · Create issue comment").disabled).toBe(true);
-    expect(box(write, "GitHub · Create issue comment").disabled).toBe(false);
-    // Changed since review: blocked for both.
-    expect(box(write, "GitHub · Add labels").disabled).toBe(true);
+    await userEvent.click(write.getByRole("button", { name: "Add a tool" }));
+    expect(write.getByRole("button", { name: "Create issue comment" })).toBeTruthy();
+    // Changed since review, or a read tool: not offered for changes.
+    expect(write.queryByText("Add labels")).toBeNull();
+    expect(write.queryByText("Search pull requests")).toBeNull();
+    expect(write.queryByText(/read tool/)).toBeNull();
   });
 
   it("saves a new automation from a template", async () => {

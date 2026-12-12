@@ -234,6 +234,14 @@ const isOn = (tool: Tool) => !needsReview(tool) && tool.class !== "blocked";
 /** Changed since the user turned it on: off until they look again. */
 const isChanged = (tool: Tool) => tool.reviewedHash !== null && needsReview(tool);
 
+/**
+ * Read-only tools that are Off and would turn on as Read: what "Turn on read
+ * tools" turns on. Changed tools wait for their own "Turn back on", and a tool
+ * the user set to "asks first" stays that way.
+ */
+export const readToolsOff = (tools: readonly Tool[]): Tool[] =>
+  tools.filter((x) => readsOnly(x) && !isOn(x) && !isChanged(x) && x.class !== "write");
+
 type Group = "read" | "write";
 const groupOf = (tool: Tool): Group => (readsOnly(tool) ? "read" : "write");
 
@@ -261,10 +269,7 @@ export function ToolTable({
     [tool.name, toolLabel(tool), tool.description].some((text) =>
       text.toLowerCase().includes(query),
     );
-  // Changed tools are left to their own "Turn back on", so the user looks first.
-  const readOff = tools.filter(
-    (x) => readsOnly(x) && !isOn(x) && !isChanged(x) && x.class !== "write",
-  );
+  const readOff = readToolsOff(tools);
   const changed = tools.filter(isChanged);
   const turnOnReads = () =>
     bulk.run(async () => {
