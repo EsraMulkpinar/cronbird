@@ -18,8 +18,10 @@ vendor that requires a pre-registered client cannot be in this path.
 
 - Keep the catalog as data in `apps/desktop/src/shared/catalog.ts`: id, name,
   a 3–5 word description (EN, TR), the Streamable HTTP endpoint from the
-  vendor's own docs, `auth`, and default link hosts. Tiles show a neutral
-  monogram; no third-party logos.
+  vendor's own docs, `auth`, and default link hosts. Tiles show the brand's
+  mark from Simple Icons (CC0), embedded as one monochrome path drawn in the
+  text color (`renderer/src/ui/brand-icons.ts`); a brand Simple Icons does not
+  carry keeps a neutral letter. Nothing is fetched at runtime.
 - An entry with `auth: "oauth"` is listed only after a live check of all three:
   1. `POST` an MCP `initialize` without a token answers `401` with
      `WWW-Authenticate: Bearer resource_metadata=...`;

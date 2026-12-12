@@ -113,3 +113,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 ## License
 
 [Apache-2.0](LICENSE)
+
+### Credits
+
+App icons in the catalog come from [Simple Icons](https://simpleicons.org) (CC0 1.0).
+Brand names and logos are trademarks of their respective owners; their use does not
+imply endorsement.

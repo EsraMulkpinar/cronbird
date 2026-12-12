@@ -135,7 +135,7 @@ export function catalogEntryFor(url: string): CatalogEntry | undefined {
   return CATALOG.find((e) => e.url === url);
 }
 
-/** A one- or two-letter monogram for a tile (no third-party logos). */
+/** A one-letter monogram, for a tile with no brand mark. */
 export function monogram(name: string): string {
   const words = name
     .replace(/\.[a-z]+$/i, "")
