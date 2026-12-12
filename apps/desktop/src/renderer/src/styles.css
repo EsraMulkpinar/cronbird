@@ -2989,6 +2989,11 @@ button.row-main::before {
   color: var(--text);
 }
 
+/* The spinner is a span too: keep it a 12px circle, not a stretched line. */
+.chat-missing-row > .spinner {
+  flex: none;
+}
+
 .chat-card-actions {
   display: flex;
   gap: 8px;
