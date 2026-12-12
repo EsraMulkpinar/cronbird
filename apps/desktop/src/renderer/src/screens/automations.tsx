@@ -15,7 +15,6 @@ import {
   Page,
   Toggle,
 } from "../ui/ui.js";
-import { AssistantChat } from "./assistant.js";
 
 export function AutomationsScreen() {
   const t = useT();
@@ -65,7 +64,6 @@ export function AutomationsScreen() {
             </div>
           ) : null}
           <ErrorText error={q.error ?? folder.error} />
-          <AssistantChat />
           {q.data.list.length === 0 ? (
             <EmptyState
               icon="clock"

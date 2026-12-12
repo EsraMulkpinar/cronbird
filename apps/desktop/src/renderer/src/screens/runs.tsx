@@ -337,7 +337,7 @@ export function RunScreen({ runId }: { readonly runId: string }) {
       }
       onBack={nav.pop}
     >
-      <RunDetail runId={runId} />
+      <RunDetail runId={runId} linkAutomation />
     </Page>
   );
 }
@@ -512,17 +512,36 @@ function RunWarnings({
   );
 }
 
-export function RunDetail({ runId }: { readonly runId: string }) {
+export function RunDetail({
+  runId,
+  linkAutomation = false,
+}: {
+  readonly runId: string;
+  /** After a test, offer the automation's screen as the next step. */
+  readonly linkAutomation?: boolean;
+}) {
   const t = useT();
   const q = useQuery(["runs", "inbox"], () => api().runs.get(runId), runId);
   if (q.data === undefined)
     return q.error ? <LoadError error={q.error} onRetry={q.reload} /> : <Loading />;
   if (q.data === null) return <p className="muted">{t("run.missing")}</p>;
-  return <RunBody run={q.data} />;
+  return <RunBody run={q.data} linkAutomation={linkAutomation} />;
 }
 
-function RunBody({ run }: { readonly run: RunView }) {
+function RunBody({
+  run,
+  linkAutomation,
+}: {
+  readonly run: RunView;
+  readonly linkAutomation: boolean;
+}) {
   const t = useT();
+  const nav = useNav();
+  const trial = run.trigger === "dry-run";
+  // Inside the automation's own screen, Back already leads there.
+  const fromAutomation = nav.stack.some(
+    (r) => r.screen === "runs" && r.automationId === run.automationId,
+  );
   const cancel = useMutation();
   const ms = runDuration(run.startedAt, run.finishedAt);
   return (
@@ -566,7 +585,11 @@ function RunBody({ run }: { readonly run: RunView }) {
       ) : null}
 
       <section className="section" aria-label={t("run.items")}>
-        <h3 className="section-title">{t.plural("run.itemsCount", run.items.length)}</h3>
+        <h3 className="section-title">
+          {run.items.length === 0 && run.status === "succeeded"
+            ? t("run.noItems")
+            : t.plural("run.itemsCount", run.items.length)}
+        </h3>
         {run.items.length > 0 ? (
           <ul className="item-summaries">
             {run.items.map((entry) => (
@@ -575,6 +598,20 @@ function RunBody({ run }: { readonly run: RunView }) {
           </ul>
         ) : null}
       </section>
+
+      {trial && run.status !== "running" ? (
+        <div className="first-try trial-done" role="note">
+          <p>{t("run.trialDone")}</p>
+          {fromAutomation || !linkAutomation ? null : (
+            <Button
+              icon="clock"
+              onClick={() => nav.replace({ screen: "runs", automationId: run.automationId })}
+            >
+              {t("run.openAutomation")}
+            </Button>
+          )}
+        </div>
+      ) : null}
 
       {/* How it ran: for when something looks off. */}
       <Disclosure className="section run-details" summary={t("common.details")}>

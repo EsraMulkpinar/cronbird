@@ -10,7 +10,7 @@ async function openReview(title: string) {
   const row = (await screen.findByText(title)).closest("li");
   if (!row) throw new Error("no row");
   await userEvent.click(within(row).getByRole("button", { name: "Review" }));
-  await screen.findByRole("heading", { name: "Review the suggested change" });
+  await screen.findByRole("heading", { name: "Review the draft" });
 }
 
 describe("approval screen", () => {
@@ -39,6 +39,9 @@ describe("approval screen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
     expect(approve).toHaveBeenCalledWith("a1", { body: "Thanks, fixed." });
     expect(await screen.findByText("Sent.")).toBeTruthy();
+    // Nothing left to do here: one click back to what is waiting.
+    await userEvent.click(screen.getByRole("button", { name: "Back to inbox" }));
+    expect(await screen.findByRole("heading", { name: "Inbox" })).toBeTruthy();
   });
 
   it("sends no edits when nothing changed", async () => {

@@ -45,18 +45,18 @@ test("first run: pick Claude, one sentence, turn on only read tools, create, the
   await box.press("Enter");
 
   const card = page.locator(".chat-card").filter({ hasText: "Chat mentions" });
-  await expect(card.getByText("Chat has no read tool turned on.")).toBeVisible();
-  await card.getByRole("button", { name: "Turn on tools" }).click();
+  await expect(card.getByText("Chat needs your permission.")).toBeVisible();
+  await card.getByRole("button", { name: "Show what it needs" }).click();
 
   // Only the read-only tool is offered; nothing is on until the click.
-  await expect(card.getByText("It will use these read tools:")).toBeVisible();
-  await expect(card.getByText("read_thread", { exact: true })).toBeVisible();
-  await expect(card.getByText("post_reply", { exact: true })).toHaveCount(0);
+  await expect(card.getByText("You will let it read:")).toBeVisible();
+  await expect(card.getByText("Read thread", { exact: true })).toBeVisible();
+  await expect(card.getByText("Post reply", { exact: true })).toHaveCount(0);
   const before = await page.evaluate(() => window.cronbird.integrations.list());
   expect(before[0]?.integration.tools.every((t) => t.class === "blocked")).toBe(true);
 
-  await card.getByRole("button", { name: "Turn on these read tools and create" }).click();
-  await expect(page.getByRole("button", { name: "Try now" })).toBeVisible();
+  await card.getByRole("button", { name: "Allow and create" }).click();
+  await expect(page.getByRole("button", { name: "Try it now" })).toBeVisible();
 
   const after = await page.evaluate(async () => ({
     tools: (await window.cronbird.integrations.list())[0]?.integration.tools.map((t) => [

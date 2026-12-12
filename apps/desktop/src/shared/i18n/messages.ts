@@ -26,7 +26,7 @@ const TR: readonly Rule[] = [
   // Integrations
   [
     /^An integration with the id "(.+)" already exists\.$/,
-    (m) => `"${m[1]}" kimliğiyle bir entegrasyon zaten var.`,
+    (m) => `"${m[1]}" kimliğiyle bir uygulama zaten var.`,
   ],
   [
     /^The server changed, so enter the value of (.+) again\.$/,
@@ -37,7 +37,7 @@ const TR: readonly Rule[] = [
   [/^Invalid URL\.$/, () => "Geçersiz adres."],
   [
     /^Remote integrations must use https \(http only for localhost\)\.$/,
-    () => "Uzak entegrasyonlar https kullanmalı (http yalnızca localhost için).",
+    () => "Uzak uygulamalar https kullanmalı (http yalnızca localhost için).",
   ],
   [
     /^Put credentials in the sign-in, not the URL\.$/,
@@ -51,7 +51,7 @@ const TR: readonly Rule[] = [
   [/^Invalid value for header (.+)\.$/, (m) => `${m[1]} header'ı için geçersiz değer.`],
   [/^Invalid variable name: (.+)$/, (m) => `Geçersiz değişken adı: ${m[1]}`],
   [/^Not a host name: (.+)$/, (m) => `Alan adı değil: ${m[1]}`],
-  [/^No such integration\.$/, () => "Böyle bir entegrasyon yok."],
+  [/^No such integration\.$/, () => "Böyle bir uygulama yok."],
   [
     /^The GitHub CLI is not signed in\. Run gh auth login, then try again\.$/,
     () => "GitHub CLI'da oturum açık değil. gh auth login çalıştır, sonra tekrar dene.",

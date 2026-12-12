@@ -4,7 +4,7 @@ import { localizeMessage } from "./messages.js";
 describe("localizeMessage", () => {
   it("translates known main-process messages to Turkish, keeping the details", () => {
     expect(localizeMessage('An integration with the id "chat" already exists.', "tr")).toBe(
-      '"chat" kimliğiyle bir entegrasyon zaten var.',
+      '"chat" kimliğiyle bir uygulama zaten var.',
     );
     expect(localizeMessage("Tools are not ready: chat/read_thread (needs-review)", "tr")).toBe(
       "Araçlar hazır değil: chat/read_thread (needs-review)",

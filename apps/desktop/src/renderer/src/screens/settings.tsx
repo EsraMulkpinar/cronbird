@@ -66,6 +66,7 @@ export function SettingsScreen() {
                 </select>
               )}
             </Field>
+            <TimeZoneField settings={q.data} onPatch={patch} />
             <Toggle
               label={t("settings.launchAtLogin")}
               checked={q.data.launchAtLogin}
@@ -85,29 +86,31 @@ export function SettingsScreen() {
             />
           </Section>
 
-          <Section title={t("settings.defaults")}>
-            <DefaultsFields settings={q.data} onPatch={patch} />
+          <Section title={t("settings.providers")} description={t("settings.providersHint")}>
+            <DefaultProviderField settings={q.data} onPatch={patch} />
+            <ProviderList collapseExtra current={q.data.defaultProvider} />
           </Section>
-
-          <ProvidersSection />
           <UpdatesSection settings={q.data} onPatch={patch} />
-          <UndoSection />
-
-          <Section title={t("settings.onboarding")}>
-            <div className="box-row">
-              <Button icon="bird" onClick={nav.openOnboarding}>
-                {t("settings.onboardingOpen")}
-              </Button>
-            </div>
-          </Section>
           <AboutSection />
+
+          {/* Rarely needed, so one click away. */}
+          <Disclosure className="section settings-advanced" summary={t("settings.advanced")}>
+            <UndoSection />
+            <Section title={t("settings.onboarding")}>
+              <div className="box-row">
+                <Button icon="bird" onClick={nav.openOnboarding}>
+                  {t("settings.onboardingOpen")}
+                </Button>
+              </div>
+            </Section>
+          </Disclosure>
         </>
       )}
     </Page>
   );
 }
 
-function DefaultsFields({
+function TimeZoneField({
   settings,
   onPatch,
 }: {
@@ -115,7 +118,6 @@ function DefaultsFields({
   readonly onPatch: (p: Partial<Settings>) => void;
 }) {
   const t = useT();
-  const providers = useQuery(["providers"], () => api().providers.status());
   const zones = useMemo(() => {
     let list: string[] = [];
     try {
@@ -126,68 +128,103 @@ function DefaultsFields({
     return list.includes(settings.defaultTimeZone) ? list : [settings.defaultTimeZone, ...list];
   }, [settings.defaultTimeZone]);
   return (
-    <div className="grid2">
-      <Field label={t("settings.defaultProvider")}>
-        {(id) => (
-          <select
-            id={id}
-            className="input"
-            value={settings.defaultProvider}
-            onChange={(e) =>
-              onPatch({ defaultProvider: e.target.value as Settings["defaultProvider"] })
-            }
-          >
-            {(["claude-cli", "codex-cli", "openai-api"] as const).map((kind) => {
-              // Only an AI that is set up can be the default; the current one stays listed.
-              const ready =
-                providers.data?.find((p) => p.kind === kind)?.status.state === "ready" ||
-                providers.data === undefined;
-              const name = providerLabel(kind, t);
-              return (
-                <option
-                  key={kind}
-                  value={kind}
-                  disabled={!ready && settings.defaultProvider !== kind}
-                >
-                  {ready ? name : t("settings.notReady", { name })}
-                </option>
-              );
-            })}
-          </select>
-        )}
-      </Field>
-      <Field label={t("settings.defaultTimeZone")}>
-        {(id) => (
-          <select
-            id={id}
-            className="input"
-            value={settings.defaultTimeZone}
-            onChange={(e) => onPatch({ defaultTimeZone: e.target.value })}
-          >
-            {zones.map((z) => (
-              <option key={z} value={z}>
-                {z}
+    <Field label={t("settings.defaultTimeZone")}>
+      {(id) => (
+        <select
+          id={id}
+          className="input"
+          value={settings.defaultTimeZone}
+          onChange={(e) => onPatch({ defaultTimeZone: e.target.value })}
+        >
+          {zones.map((z) => (
+            <option key={z} value={z}>
+              {z}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
+  );
+}
+
+function DefaultProviderField({
+  settings,
+  onPatch,
+}: {
+  readonly settings: Settings;
+  readonly onPatch: (p: Partial<Settings>) => void;
+}) {
+  const t = useT();
+  const providers = useQuery(["providers"], () => api().providers.status());
+  return (
+    <Field label={t("settings.defaultProvider")}>
+      {(id) => (
+        <select
+          id={id}
+          className="input"
+          value={settings.defaultProvider}
+          onChange={(e) =>
+            onPatch({ defaultProvider: e.target.value as Settings["defaultProvider"] })
+          }
+        >
+          {(["claude-cli", "codex-cli", "openai-api"] as const).map((kind) => {
+            // Only an AI that is set up can be the default; the current one stays listed.
+            const ready =
+              providers.data?.find((p) => p.kind === kind)?.status.state === "ready" ||
+              providers.data === undefined;
+            const name = providerLabel(kind, t);
+            return (
+              <option
+                key={kind}
+                value={kind}
+                disabled={!ready && settings.defaultProvider !== kind}
+              >
+                {ready ? name : t("settings.notReady", { name })}
               </option>
-            ))}
-          </select>
-        )}
-      </Field>
-    </div>
+            );
+          })}
+        </select>
+      )}
+    </Field>
   );
 }
 
 /** Provider status with install hints. Reused by onboarding. */
-export function ProviderList() {
+export function ProviderList({
+  collapseExtra = false,
+  current,
+}: {
+  /** Tuck the OpenAI key away while another AI is ready and no key is stored. */
+  readonly collapseExtra?: boolean;
+  readonly current?: Settings["defaultProvider"];
+} = {}) {
+  const t = useT();
   const q = useQuery(["providers"], () => api().providers.status());
   if (!q.data) return q.error ? <LoadError error={q.error} onRetry={q.reload} /> : <Loading />;
+  const otherReady = q.data.some((p) => p.kind !== "openai-api" && p.status.state === "ready");
+  const tucked = (p: ProviderInfo) =>
+    collapseExtra &&
+    p.kind === "openai-api" &&
+    p.hasKey !== true &&
+    current !== "openai-api" &&
+    otherReady;
   return (
-    <ul className="provider-list">
-      {q.data.map((p) => (
-        <li key={p.kind}>
+    <>
+      <ul className="provider-list">
+        {q.data
+          .filter((p) => !tucked(p))
+          .map((p) => (
+            <li key={p.kind}>
+              <ProviderRow info={p} />
+            </li>
+          ))}
+      </ul>
+      {q.data.filter(tucked).map((p) => (
+        <Disclosure key={p.kind} summary={t("openai.addOther")}>
           <ProviderRow info={p} />
-        </li>
+        </Disclosure>
       ))}
-    </ul>
+    </>
   );
 }
 
@@ -287,15 +324,6 @@ export function OpenAiKey({ hasKey }: { readonly hasKey: boolean }) {
       )}
       <ErrorText error={mutation.error} />
     </div>
-  );
-}
-
-function ProvidersSection() {
-  const t = useT();
-  return (
-    <Section title={t("settings.providers")} description={t("settings.providersHint")}>
-      <ProviderList />
-    </Section>
   );
 }
 

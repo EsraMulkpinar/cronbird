@@ -156,7 +156,6 @@ describe("assistant", () => {
     );
     expect(ask).toHaveBeenCalledWith([{ role: "user", text: "What's waiting for me today?" }]);
     expect(await screen.findByText(/items are waiting for you/)).toBeTruthy();
-    expect(screen.getByText("The assistant uses your AI provider.")).toBeTruthy();
     await userEvent.click(
       screen.getByRole("button", { name: "#482 Add retry with backoff to webhook delivery" }),
     );

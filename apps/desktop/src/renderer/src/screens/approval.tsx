@@ -430,6 +430,13 @@ function Outcome({
   readonly busy: boolean;
 }) {
   const t = useT();
+  const nav = useNav();
+  // Once it is settled there is nothing left to do here.
+  const back = (
+    <Button small icon="inbox" onClick={() => nav.setTab("inbox")}>
+      {t("approval.backToInbox")}
+    </Button>
+  );
   switch (action.state) {
     case "proposed":
       return null;
@@ -449,12 +456,14 @@ function Outcome({
             {t("approval.done")}
           </div>
           {action.result ? <LongText text={action.result} /> : null}
+          <div className="button-row">{back}</div>
         </div>
       );
     case "stale":
       return (
         <div className="outcome tone-neutral" role="status">
           <div className="outcome-title">{t("approval.stale")}</div>
+          <div className="button-row">{back}</div>
         </div>
       );
     case "failed":
@@ -479,6 +488,7 @@ function Outcome({
       return (
         <div className="outcome tone-neutral" role="status">
           {t("approval.dismissed")}
+          <div className="button-row">{back}</div>
         </div>
       );
   }

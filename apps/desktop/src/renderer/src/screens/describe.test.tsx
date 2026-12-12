@@ -4,9 +4,9 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderApp } from "../test/render.js";
 
-async function openAutomations() {
-  await userEvent.click(screen.getByRole("tab", { name: /^Automations/ }));
-  return screen.findByRole("textbox", { name: "Describe an automation" });
+async function openAssistant() {
+  await userEvent.click(screen.getByRole("tab", { name: /^Assistant/ }));
+  return screen.findByRole("textbox", { name: "Ask the assistant" });
 }
 
 describe("describe it", () => {
@@ -14,7 +14,7 @@ describe("describe it", () => {
     const { api } = await renderApp();
     const ask = vi.spyOn(api.assistant, "ask");
     const save = vi.spyOn(api.automations, "save");
-    const box = await openAutomations();
+    const box = await openAssistant();
 
     await userEvent.type(box, "look at comments on my PRs{Enter}");
     expect(await screen.findByText(/When should it run\?/)).toBeTruthy();
@@ -45,10 +45,10 @@ describe("describe it", () => {
 
   it("offers to connect a missing integration from the catalog", async () => {
     await renderApp();
-    const box = await openAutomations();
+    const box = await openAssistant();
     await userEvent.type(box, "every Friday 5pm summarize my unanswered Linear mentions{Enter}");
     expect(await screen.findByText("Linear isn't connected.")).toBeTruthy();
-    expect(screen.getByText(/saved off until it has a read tool/)).toBeTruthy();
+    expect(screen.getByText(/saved off until it has an app to read/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Connect Linear" }));
     expect(screen.getByRole("button", { name: "Sign in with Linear" })).toBeTruthy();
   });
@@ -56,7 +56,7 @@ describe("describe it", () => {
   it("opens the editor with the draft, unsaved", async () => {
     const { api } = await renderApp();
     const save = vi.spyOn(api.automations, "save");
-    const box = await openAutomations();
+    const box = await openAssistant();
     await userEvent.type(box, "every morning at 9 check my PRs{Enter}");
     const card = (await screen.findByText("New PR comments")).closest(".chat-card") as HTMLElement;
     await userEvent.click(within(card).getByRole("button", { name: "Edit" }));
@@ -69,7 +69,7 @@ describe("describe it", () => {
     await renderApp({}, (api) => {
       api.assistant.ask = async () => ({ kind: "no-provider" });
     });
-    const box = await openAutomations();
+    const box = await openAssistant();
     await userEvent.type(box, "check my PRs at 9{Enter}");
     expect(await screen.findByText("Set up an AI provider first.")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Set up" }));

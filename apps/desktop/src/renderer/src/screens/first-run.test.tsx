@@ -30,18 +30,16 @@ describe("first run", () => {
     await userEvent.click(within(card).getByRole("button", { name: "Connect Linear" }));
     await userEvent.click(within(card).getByRole("button", { name: "Sign in with Linear" }));
 
-    // Connected: the read tools it will use, by exact name; nothing on yet.
-    expect(await within(card).findByText("It will use these read tools:")).toBeTruthy();
-    expect(within(card).getByText("list_items")).toBeTruthy();
-    expect(within(card).getByText("get_item")).toBeTruthy();
-    expect(within(card).queryByText("add_comment")).toBeNull();
+    // Connected: the read tools it will use, named after the tools themselves; nothing on yet.
+    expect(await within(card).findByText("You will let it read:")).toBeTruthy();
+    expect(within(card).getByText("List items")).toBeTruthy();
+    expect(within(card).getByText("Get item")).toBeTruthy();
+    expect(within(card).queryByText("Add comment")).toBeNull();
     const linear = (await api.integrations.list()).find((v) => v.integration.id === "linear");
     expect(linear?.integration.tools.every((t) => t.class === "blocked")).toBe(true);
     expect(save).not.toHaveBeenCalled();
 
-    await userEvent.click(
-      within(card).getByRole("button", { name: "Turn on these read tools and create" }),
-    );
+    await userEvent.click(within(card).getByRole("button", { name: "Allow and create" }));
     expect(enable).toHaveBeenCalledWith("linear", ["list_items", "get_item"]);
     expect(save.mock.lastCall?.[0]).toMatchObject({
       name: "Linear mentions",
@@ -61,7 +59,7 @@ describe("first run", () => {
 
     // Then a test run, then the inbox.
     expect(await screen.findByRole("heading", { name: "Created." })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Try now" }));
+    await userEvent.click(screen.getByRole("button", { name: "Try it now" }));
     expect(await screen.findByText("Dry run: nothing was added to the inbox.")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Go to inbox" }));
     expect(update).toHaveBeenCalledWith({ onboardingDone: true });

@@ -20,7 +20,14 @@ import type {
 } from "../../../shared/api.js";
 import { CATALOG, type CatalogEntry } from "../../../shared/catalog.js";
 import { api, useMutation, useQuery } from "../data.js";
-import { automationDiff, cx, errorMessage, scheduleText, trDative } from "../format.js";
+import {
+  automationDiff,
+  cx,
+  errorMessage,
+  humanizeToolName,
+  scheduleText,
+  trDative,
+} from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
 import { Icon, type IconName } from "../ui/icons.js";
@@ -239,7 +246,13 @@ export function AssistantChat({
             ),
           )}
         </ol>
-      ) : page && examples.length > 0 ? (
+      ) : page ? (
+        <div className="chat-intro">
+          {askExamples ? <h2 className="chat-intro-title">{t("assistant.heading")}</h2> : null}
+          <p className="chat-intro-lead">{t("assistant.lead")}</p>
+        </div>
+      ) : null}
+      {entries.length === 0 && page && examples.length > 0 ? (
         <ul className="chat-examples" aria-label={t("assistant.examples")}>
           {examples.map((example) => (
             <li key={example}>
@@ -286,7 +299,6 @@ export function AssistantChat({
           <Icon name="next" />
         </button>
       </form>
-      <p className="hint chat-provider">{t("assistant.provider")}</p>
     </section>
   );
 }
@@ -384,7 +396,13 @@ function AnswerBubble({
 
 type Pick =
   | { readonly state: "loading" }
-  | { readonly state: "ready"; readonly name: string; readonly tools: readonly string[] }
+  | {
+      readonly state: "ready";
+      readonly name: string;
+      readonly tools: readonly string[];
+      /** The same names made readable; never the server's own title for a tool. */
+      readonly labels: readonly string[];
+    }
   | { readonly state: "failed"; readonly error: string };
 
 const missingKey = (m: DraftMissing) =>
@@ -433,11 +451,16 @@ function CreateCard({
         prompt: draft.prompt,
       });
       const list = await api().integrations.list();
-      const name =
-        list.find((v) => v.integration.id === integrationId)?.integration.name ?? integrationId;
+      const integration = list.find((v) => v.integration.id === integrationId)?.integration;
+      const name = integration?.name ?? integrationId;
       pick =
         answer.kind === "tools"
-          ? { state: "ready", name, tools: answer.tools.map((x) => x.name) }
+          ? {
+              state: "ready",
+              name,
+              tools: answer.tools.map((x) => x.name),
+              labels: answer.tools.map((x) => humanizeToolName(x.name)),
+            }
           : answer.kind === "error"
             ? { state: "failed", error: answer.error }
             : {
@@ -610,9 +633,9 @@ function MissingRow({
           {t("chat.toolsToTurnOn")} <span className="muted">({pick.name})</span>
         </span>
         <ul>
-          {pick.tools.map((tool) => (
-            <li key={tool} className="mono">
-              {tool}
+          {pick.tools.map((tool, i) => (
+            <li key={tool} title={tool}>
+              {pick.labels[i] ?? tool}
             </li>
           ))}
         </ul>
