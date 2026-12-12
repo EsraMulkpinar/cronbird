@@ -75,6 +75,16 @@ export type IntegrationTransport =
        * "gh-cli": read from the GitHub CLI at connection time, never stored.
        */
       readonly auth?: "github-device" | "gh-cli";
+      /**
+       * An OAuth client the user registered with the server's authorization
+       * server, for servers without Dynamic Client Registration. The client
+       * secret, if any, lives in the OS keychain; only the id is stored here.
+       */
+      readonly oauthClient?: {
+        readonly clientId: string;
+        /** Scopes to ask for, space-separated; unset: what the server advertises. */
+        readonly scope?: string;
+      };
     };
 
 /** An MCP server the user connected. */

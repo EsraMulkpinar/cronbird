@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { DiscoveredTool, Integration, ToolAnnotations } from "@cronbird/core";
 import { canonicalJson } from "@cronbird/core";
+import { auth } from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -14,7 +15,7 @@ import {
   sendFailureIsDefinite,
 } from "./classify.js";
 import { stdioEnv } from "./env.js";
-import { type OAuthStorage, StoredOAuthProvider } from "./oauth.js";
+import { type OAuthStorage, type PreRegisteredClient, StoredOAuthProvider } from "./oauth.js";
 import { startRedirectServer } from "./redirect-server.js";
 import { errorMessage, resultText } from "./result.js";
 
@@ -48,6 +49,8 @@ export interface UpstreamPoolOptions {
   ): Promise<Record<string, string>>;
   /** Persists OAuth client registration and tokens for HTTP integrations. */
   readonly oauthStorage: OAuthStorage;
+  /** The secret of an integration's pre-registered OAuth client (OS keychain), if it has one. */
+  oauthClientSecret?(integrationId: string): Promise<string | null>;
   /** Opens the authorization URL in the user's browser. */
   openBrowser(url: string): Promise<void>;
   /**
@@ -175,11 +178,19 @@ export class UpstreamPool {
         const { clientInformation: _c, tokens: _t, redirectUrl: _r, ...rest } = stored;
         stored = rest;
       }
+      const ownClient = await this.preRegisteredClient(integration);
+      if (ownClient && stored) {
+        // Signing in again with the user's own client starts from fresh tokens.
+        const { tokens: _t, ...rest } = stored;
+        stored = rest;
+      }
       const provider = new StoredOAuthProvider({
         integrationId: integration.id,
         clientName: this.options.clientInfo.name,
         storage: this.options.oauthStorage,
         initial: stored,
+        ...(ownClient ? { client: ownClient } : {}),
+        ...(transport.oauthClient?.scope ? { scope: transport.oauthClient.scope } : {}),
         interactive: {
           redirectUrl: redirect.redirectUrl,
           state,
@@ -187,6 +198,21 @@ export class UpstreamPool {
         },
       });
       this.states.set(integration.id, { state: "connecting" });
+      if (ownClient) {
+        // Some servers (Gmail's) answer initialize and tools/list without a
+        // token and ask for one only on a tool call, so the sign-in is started
+        // here rather than waiting for a 401.
+        const serverUrl = new URL(transport.url);
+        const result = await auth(provider, { serverUrl });
+        if (signal?.aborted) throw new Error("authorization cancelled");
+        if (result === "REDIRECT") {
+          const code = await redirect.code;
+          await auth(provider, { serverUrl, authorizationCode: code });
+          this.log(`${integration.id}: authorized`);
+        }
+        await this.connect(integration);
+        return;
+      }
       const first = this.httpTransport(
         transport.url,
         provider,
@@ -271,7 +297,12 @@ export class UpstreamPool {
     try {
       transport = await this.createTransport(integration);
     } catch (error) {
-      this.states.set(integration.id, { state: "error", error: errorMessage(error) });
+      this.states.set(
+        integration.id,
+        error instanceof NeedsAuthError
+          ? { state: "needs-auth" }
+          : { state: "error", error: errorMessage(error) },
+      );
       throw error;
     }
     const sendErrors = trackSendErrors(transport);
@@ -366,13 +397,28 @@ export class UpstreamPool {
       return transport;
     }
     const stored = await this.options.oauthStorage.load(integration.id);
+    const client = await this.preRegisteredClient(integration);
+    // Not signed in yet: say so, even where the server would list its tools anyway.
+    if (client && !stored?.tokens) throw new NeedsAuthError();
     const provider = new StoredOAuthProvider({
       integrationId: integration.id,
       clientName: this.options.clientInfo.name,
       storage: this.options.oauthStorage,
       initial: stored,
+      ...(client ? { client } : {}),
+      ...(t.oauthClient?.scope ? { scope: t.oauthClient.scope } : {}),
     });
     return this.httpTransport(t.url, provider, await this.secretHeaders(integration));
+  }
+
+  /** The user's own OAuth client for an integration that has one; the secret from the keychain. */
+  private async preRegisteredClient(
+    integration: Integration,
+  ): Promise<PreRegisteredClient | undefined> {
+    const t = integration.transport;
+    if (t.type !== "http" || !t.oauthClient) return undefined;
+    const secret = (await this.options.oauthClientSecret?.(integration.id)) ?? null;
+    return { client_id: t.oauthClient.clientId, ...(secret ? { client_secret: secret } : {}) };
   }
 
   /** Header values for an HTTP integration's secretHeaders (from the OS keychain). */

@@ -31,11 +31,25 @@ export interface OAuthStorage {
 /** Used only so non-interactive connections have a redirect URL; never listened on. */
 const PLACEHOLDER_REDIRECT = "http://127.0.0.1/callback";
 
+/**
+ * An OAuth client the user registered with the authorization server
+ * themselves, for servers without Dynamic Client Registration. The secret is
+ * optional (public clients have none) and comes from the OS keychain.
+ */
+export interface PreRegisteredClient {
+  readonly client_id: string;
+  readonly client_secret?: string;
+}
+
 export interface StoredOAuthProviderOptions {
   readonly integrationId: string;
   readonly clientName: string;
   readonly storage: OAuthStorage;
   readonly initial: StoredOAuth | null;
+  /** Use this client instead of registering one. Never written to `storage`. */
+  readonly client?: PreRegisteredClient;
+  /** Scopes to ask for (space-separated) instead of everything the server lists. */
+  readonly scope?: string;
   /**
    * Set for an interactive sign-in the user started: the loopback redirect, the
    * expected `state` and how to open the browser. Without it the provider never
@@ -79,6 +93,13 @@ export class StoredOAuthProvider implements OAuthClientProvider {
   }
 
   clientInformation(): OAuthClientInformationMixed | undefined {
+    const client = this.options.client;
+    if (client) {
+      return {
+        client_id: client.client_id,
+        ...(client.client_secret ? { client_secret: client.client_secret } : {}),
+      };
+    }
     if (!this.data.clientInformation && !this.options.interactive) {
       // Registering a client is part of signing in; a background connection does not do it.
       throw new NeedsAuthError();
@@ -87,6 +108,8 @@ export class StoredOAuthProvider implements OAuthClientProvider {
   }
 
   async saveClientInformation(clientInformation: OAuthClientInformationMixed): Promise<void> {
+    // A pre-registered client (and its secret) stays where the user put it.
+    if (this.options.client) return;
     await this.update({ clientInformation, redirectUrl: this.redirectUrl });
   }
 
@@ -100,7 +123,9 @@ export class StoredOAuthProvider implements OAuthClientProvider {
 
   async redirectToAuthorization(authorizationUrl: URL): Promise<void> {
     if (!this.options.interactive) throw new NeedsAuthError();
-    await this.options.interactive.openBrowser(authorizationUrl);
+    await this.options.interactive.openBrowser(
+      withAuthorizationParams(authorizationUrl, this.options.scope),
+    );
   }
 
   saveCodeVerifier(codeVerifier: string): void {
@@ -150,4 +175,20 @@ export class StoredOAuthProvider implements OAuthClientProvider {
     );
     return this.saving;
   }
+}
+
+/**
+ * The authorization URL as Cronbird opens it: `scope` replaces the SDK's choice
+ * (which is every scope the server lists), and Google's authorization endpoint
+ * gets `access_type=offline` and `prompt=consent`, without which Google issues
+ * no refresh token and the sign-in would expire within the hour.
+ */
+export function withAuthorizationParams(url: URL, scope?: string): URL {
+  const next = new URL(url);
+  if (scope) next.searchParams.set("scope", scope);
+  if (next.protocol === "https:" && next.hostname === "accounts.google.com") {
+    next.searchParams.set("access_type", "offline");
+    next.searchParams.set("prompt", "consent");
+  }
+  return next;
 }
