@@ -22,7 +22,7 @@ const out = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
 
 // A text-only call (the assistant, or picking read tools): no MCP config.
 if (!argv.includes("--mcp-config")) {
-  const reply = prompt.includes("Pick the few tools")
+  const reply = prompt.includes("Pick the few read tools")
     ? { tools: ["read_thread"] }
     : {
         kind: "create",

@@ -1412,7 +1412,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         ],
       };
     }
-    const write = mockWriteRequest(last);
+    const write = mockWriteRequest(messages.at(-1)?.text ?? "");
     if (write) return write;
     if (automation && /only|sadece|change|değiştir|instead/.test(last)) {
       const { id, ...before } = automation;
@@ -1457,7 +1457,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
    * a one-off draft whose change tool the card offers to allow, like the
    * main process does with the tools the integration really has.
    */
-  const mockWriteRequest = (text: string): AssistantResult | null => {
+  const mockWriteRequest = (said: string): AssistantResult | null => {
+    const text = said.toLocaleLowerCase("tr");
     const tr = /[çğıöşü]|oluştur|hazırla|incele/.test(text);
     const notion = /notion/.test(text) && /oluştur|create|not\b|note|sayfa|page/.test(text);
     const review =
@@ -1478,7 +1479,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       : ["add_issue_comment", "create_issue_comment", "pull_request_review_write"];
     const allowed = new Set(writeCandidates(tools).map((t) => t.name));
     const writeTools = wanted.filter((n) => allowed.has(n)).map((n) => ref(integrationId, n));
-    const title = /"([^"]{1,80})"|“([^”]{1,80})”/.exec(text);
+    const title = /"([^"]{1,80})"|“([^”]{1,80})”/.exec(said);
     const quoted = title?.[1] ?? title?.[2];
     const pr = /#(\d+)/.exec(text)?.[1] ?? "512";
     const tomorrow = new Date(Date.now() + 24 * 3600_000);

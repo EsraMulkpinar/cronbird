@@ -418,6 +418,17 @@ export function humanizeToolName(name: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** A tool's readable name without its app's prefix: notion/"notion-create-pages" → "Create pages". */
+export function toolLabel(integrationId: string, tool: string): string {
+  const prefix = `${integrationId.toLowerCase()}`;
+  const lower = tool.toLowerCase();
+  const bare =
+    lower.startsWith(prefix) && /[-_.]/.test(tool.charAt(prefix.length))
+      ? tool.slice(prefix.length + 1)
+      : tool;
+  return humanizeToolName(bare || tool);
+}
+
 /** Common argument names of a drafted change, in the UI language. */
 const FIELD_KEYS: Readonly<Record<string, MessageKey>> = {
   body: "field.body",

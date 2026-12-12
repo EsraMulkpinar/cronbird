@@ -11,6 +11,7 @@ import {
   resultLink,
   scheduleText,
   slugFromName,
+  toolLabel,
   trDative,
   trLocative,
 } from "./format.js";
@@ -267,5 +268,13 @@ describe("trLocative", () => {
     expect(trLocative("GitHub")).toBe("GitHub'da");
     expect(trLocative("Sentry")).toBe("Sentry'de");
     expect(trLocative("Slack")).toBe("Slack'ta");
+  });
+});
+
+describe("toolLabel", () => {
+  it("drops the app's own prefix from a tool name", () => {
+    expect(toolLabel("notion", "notion-create-pages")).toBe("Create pages");
+    expect(toolLabel("github", "add_issue_comment")).toBe("Add issue comment");
+    expect(toolLabel("github", "github")).toBe("Github");
   });
 });

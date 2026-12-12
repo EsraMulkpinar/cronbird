@@ -27,6 +27,7 @@ import {
   errorMessage,
   humanizeToolName,
   scheduleText,
+  toolLabel,
   trDative,
 } from "../format.js";
 import { useT } from "../locale.js";
@@ -668,7 +669,7 @@ function ChangesToAllow({ refs }: { readonly refs: readonly ToolRef[] }) {
       <ul>
         {refs.map((r) => (
           <li key={`${r.integrationId}/${r.tool}`} title={`${r.integrationId}/${r.tool}`}>
-            {humanizeToolName(r.tool)}
+            {toolLabel(r.integrationId, r.tool)}
           </li>
         ))}
       </ul>
