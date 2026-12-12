@@ -232,6 +232,8 @@ export const en = {
   "integrations.empty.title": "No integrations yet",
   "integrations.empty.body": "Connect an app like GitHub.",
   "integrations.usedBy": "Used by {names}",
+  "integrations.usedByMore_one": "Used by {names} and {n} more",
+  "integrations.usedByMore_other": "Used by {names} and {n} more",
   "integrations.toReview_one": "{n} tool to check",
   "integrations.toReview_other": "{n} tools to check",
   "integrations.missing": "This integration no longer exists.",

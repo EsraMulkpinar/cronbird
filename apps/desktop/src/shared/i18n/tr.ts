@@ -233,6 +233,8 @@ export const tr: Messages = {
   "integrations.empty.title": "Henüz entegrasyon yok",
   "integrations.empty.body": "GitHub gibi bir uygulama bağla.",
   "integrations.usedBy": "Kullanan: {names}",
+  "integrations.usedByMore_one": "Kullanan: {names} ve {n} otomasyon daha",
+  "integrations.usedByMore_other": "Kullanan: {names} ve {n} otomasyon daha",
   "integrations.toReview_one": "Bakman gereken {n} araç",
   "integrations.toReview_other": "Bakman gereken {n} araç",
   "integrations.missing": "Bu entegrasyon artık yok.",

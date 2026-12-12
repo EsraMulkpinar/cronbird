@@ -83,14 +83,11 @@ export function IntegrationsScreen() {
                   onClick={() => nav.push({ screen: "integration", id: view.integration.id })}
                 >
                   <span className="row-title">{view.integration.name}</span>
-                  <span className="row-sub">
-                    <span className="row-source is-command mono">{transportSummary(view)}</span>
-                    {view.usedBy.length > 0 ? (
-                      <span className="row-line">
-                        {t("integrations.usedBy", { names: view.usedBy.join(", ") })}
-                      </span>
-                    ) : null}
-                  </span>
+                  {view.usedBy.length > 0 ? (
+                    <span className="row-sub">
+                      <span className="row-line">{usedBy(view.usedBy, t)}</span>
+                    </span>
+                  ) : null}
                 </button>
                 <div className="row-end">
                   {view.connection.state === "needs-auth" &&
@@ -116,10 +113,16 @@ export function IntegrationsScreen() {
   );
 }
 
-function transportSummary(view: IntegrationView): string {
-  const tr = view.integration.transport;
-  return tr.type === "http" ? tr.url : [tr.command, ...tr.args].join(" ");
+/** "Used by A, B and 3 more": a long list of names reads as a count. */
+function usedBy(names: readonly string[], t: ReturnType<typeof useT>): string {
+  if (names.length <= 2) return t("integrations.usedBy", { names: names.join(", ") });
+  return t.plural("integrations.usedByMore", names.length - 2, {
+    names: names.slice(0, 2).join(", "),
+  });
 }
+
+/** A refused token reads as a sign-in to redo, not as an error to study. */
+const SIGN_IN_ERROR = /\b401\b|unauthori[sz]ed|invalid_token|token (expired|was revoked)/i;
 
 export function IntegrationScreen({
   id,
@@ -172,11 +175,7 @@ export function IntegrationScreen({
         <>
           <div className="status-bar">
             <ConnectionChip connection={view.connection} />
-            {view.usedBy.length > 0 ? (
-              <span className="hint">
-                {t("integrations.usedBy", { names: view.usedBy.join(", ") })}
-              </span>
-            ) : null}
+            {view.usedBy.length > 0 ? <span className="hint">{usedBy(view.usedBy, t)}</span> : null}
           </div>
           {view.integration.transport.type === "http" &&
           (view.integration.transport.secretHeaders?.length ?? 0) > 0 ? (
@@ -189,7 +188,14 @@ export function IntegrationScreen({
           {view.connection.state === "needs-auth" ? (
             <SignInAgain view={view} autoStart={signIn} />
           ) : null}
-          {view.connection.state === "error" ? <ErrorText error={view.connection.error} /> : null}
+          {view.connection.state === "error" ? (
+            <>
+              {SIGN_IN_ERROR.test(view.connection.error) ? <SignInAgain view={view} /> : null}
+              <Disclosure className="connection-error" summary={t("common.details")}>
+                <ErrorText error={view.connection.error} />
+              </Disclosure>
+            </>
+          ) : null}
           <ErrorText error={ops.error} />
 
           <ToolTable view={view} />
