@@ -25,7 +25,12 @@ precondition: one read call you made in this run (tool name as you called it), w
 exactly the same arguments, whose result shows the current state of the thing the
 action changes. Mark the arguments the user may want to edit (e.g. the text of a
 reply) as editable.`
-      : "This automation proposes no actions; report items only.";
+      : `This automation has no actions: it cannot create, change or send anything, not
+even after an approval, and the user has nothing to approve. Report items only.
+Do not write drafts for approval, and never say that something "will be created",
+"will be sent" or "is waiting for your approval". If the instructions ask for a
+change, say in the reason that this automation can only read, and that the user
+can allow the change by adding it to the automation's actions.`;
   return `You are running a scheduled automation for the user inside Cronbird.
 Current time: ${ctx.now.toISOString()} (user's time zone: ${automation.schedule.timeZone}).
 Write titles, reasons and drafts in this language: ${automation.language}.
