@@ -7,9 +7,9 @@
  * drafts it from one sentence, and its items arrive once the card is confirmed.
  */
 
-export type DemoName = "sentry" | "ci" | "mentions" | "weekly";
+export type DemoName = "sentry" | "ci" | "mentions" | "weekly" | "today";
 
-export const DEMO_NAMES: readonly DemoName[] = ["sentry", "ci", "mentions", "weekly"];
+export const DEMO_NAMES: readonly DemoName[] = ["sentry", "ci", "mentions", "weekly", "today"];
 
 /** An app and a tool of it, e.g. ["linear", "create_issue"]. */
 export type DemoToolRef = readonly [app: string, tool: string];
