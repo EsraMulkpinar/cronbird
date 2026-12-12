@@ -15,7 +15,7 @@ import {
   Page,
   TimeSelect,
 } from "../ui/ui.js";
-import { byReadiness } from "./automations.js";
+import { byReadiness, readinessText } from "./automations.js";
 import {
   type EditorData,
   type FieldErrors,
@@ -28,6 +28,7 @@ import {
   usable,
   useSchedulePreview,
 } from "./editor.js";
+import { readToolsOff, toolLabel } from "./integrations.js";
 
 const STEPS = 4;
 
@@ -246,9 +247,7 @@ function WhatStep({
                 <span className="wizard-card-title">{tpl.name}</span>
                 <span className="wizard-card-body">{tpl.description}</span>
                 <span className={cx("wizard-card-tag", ready && "is-ready")}>
-                  {ready
-                    ? t("templates.ready")
-                    : t("templates.needs", { needs: tpl.needs.join(", ") })}
+                  {readinessText(tpl, sorted, t)}
                 </span>
               </button>
             </li>
@@ -336,11 +335,24 @@ function WhereStep({
 }) {
   const t = useT();
   const nav = useNav();
+  const enable = useMutation();
   const inUse = (id: string) => form.readTools.some((k) => k.startsWith(`${id}/`));
-  const [picked, setPicked] = useState<ReadonlySet<string>>(
-    () => new Set(connected.map((v) => v.integration.id).filter(inUse)),
+  const named = new Set(
+    (template?.suggestedReadTools ?? []).map((ref) => ref.slice(ref.indexOf("/") + 1)),
   );
-  const toggle = (id: string) => {
+  // The template's tools this app has, on or off.
+  const namedHere = (view: IntegrationView) =>
+    view.integration.tools.filter((tool) => named.has(tool.name));
+  const [picked, setPicked] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        connected
+          .filter((v) => inUse(v.integration.id) || namedHere(v).length > 0)
+          .map((v) => v.integration.id),
+      ),
+  );
+  const toggle = (view: IntegrationView) => {
+    const id = view.integration.id;
     const next = new Set(picked);
     const others = form.readTools.filter((k) => !k.startsWith(`${id}/`));
     if (next.has(id)) {
@@ -348,15 +360,20 @@ function WhereStep({
       onSet("readTools", others);
     } else {
       next.add(id);
-      // The template's tools when it names some here, else every read tool that is on.
+      // The template's tools when it names some here (even if they are still
+      // off: unrelated tools would not do its job), else every read tool that is on.
       const on = readsOf(data, id);
-      const named = new Set(
-        (template?.suggestedReadTools ?? []).map((ref) => ref.slice(ref.indexOf("/") + 1)),
-      );
       const fromTemplate = on.filter((k) => named.has(k.slice(k.indexOf("/") + 1)));
-      onSet("readTools", [...others, ...(fromTemplate.length > 0 ? fromTemplate : on)]);
+      onSet("readTools", [...others, ...(namedHere(view).length > 0 ? fromTemplate : on)]);
     }
     setPicked(next);
+  };
+  /** Turns on only the template's read tools that are off here, then uses them. */
+  const turnOn = async (id: string, names: readonly string[]) => {
+    const enabled = await enable.run(() => api().integrations.enableReadTools(id, names));
+    if (!enabled) return;
+    const keys = enabled.map((name) => `${id}/${name}`);
+    onSet("readTools", [...form.readTools, ...keys.filter((k) => !form.readTools.includes(k))]);
   };
   return (
     <section aria-labelledby="wizard-where">
@@ -385,7 +402,7 @@ function WhereStep({
                   type="button"
                   className={cx("wizard-card", on && "is-picked")}
                   aria-pressed={on}
-                  onClick={() => toggle(id)}
+                  onClick={() => toggle(view)}
                 >
                   <span className="wizard-card-title">
                     <span className={cx("wizard-check", on && "is-on")} aria-hidden="true">
@@ -394,6 +411,14 @@ function WhereStep({
                     {view.integration.name}
                   </span>
                 </button>
+                {on ? (
+                  <TemplateToolsOff
+                    view={view}
+                    named={named}
+                    busy={enable.busy}
+                    onTurnOn={turnOn}
+                  />
+                ) : null}
                 {on ? (
                   <ToolPicker
                     integrations={[view]}
@@ -414,11 +439,50 @@ function WhereStep({
           })}
         </ul>
       )}
+      <ErrorText error={enable.error} />
       {error ? <p className="field-error">{error}</p> : null}
       {connected.length > 0 && form.readTools.length === 0 ? (
         <p className="hint">{t("editor.needsReadTool")}</p>
       ) : null}
     </section>
+  );
+}
+
+/** "This automation reads with A and B, which are off here · Turn them on". */
+function TemplateToolsOff({
+  view,
+  named,
+  busy,
+  onTurnOn,
+}: {
+  readonly view: IntegrationView;
+  readonly named: ReadonlySet<string>;
+  readonly busy: boolean;
+  readonly onTurnOn: (id: string, names: readonly string[]) => void;
+}) {
+  const t = useT();
+  const off = readToolsOff(view.integration.tools).filter((tool) => named.has(tool.name));
+  if (off.length === 0) return null;
+  return (
+    <p className="hint tool-off-line">
+      {t.plural("wizard.templateToolsOff", off.length, {
+        tools: off.map((tool) => toolLabel(tool)).join(", "),
+      })}
+      {" · "}
+      <button
+        type="button"
+        className="link-btn"
+        disabled={busy}
+        onClick={() =>
+          onTurnOn(
+            view.integration.id,
+            off.map((tool) => tool.name),
+          )
+        }
+      >
+        {t("wizard.turnOnThese")}
+      </button>
+    </p>
   );
 }
 

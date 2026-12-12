@@ -201,31 +201,50 @@ function AutomationRow({
 }
 
 /**
- * Templates with the ready ones first. A template is ready when a reviewed
- * read tool it names is connected, or when it names none.
+ * Templates with the ready ones first. A template is ready when every read
+ * tool it names is on (reviewed as read) in a connected app, or when it names none.
  */
 export function byReadiness(
   templates: readonly TemplateView[],
   integrations: readonly IntegrationView[],
-): { readonly list: readonly TemplateView[]; readonly ready: ReadonlySet<string> } {
+): {
+  readonly list: readonly TemplateView[];
+  readonly ready: ReadonlySet<string>;
+  /** Templates whose app is connected but some of whose read tools are still off. */
+  readonly toolsOff: ReadonlySet<string>;
+} {
+  const all = integrations.flatMap(({ integration }) => integration.tools);
   const readable = new Set(
-    integrations.flatMap(({ integration }) =>
-      integration.tools
-        .filter((tool) => tool.class === "read" && tool.reviewedHash === tool.hash)
-        .map((tool) => tool.name),
-    ),
+    all
+      .filter((tool) => tool.class === "read" && tool.reviewedHash === tool.hash)
+      .map((tool) => tool.name),
   );
+  const present = new Set(all.map((tool) => tool.name));
+  const names = (template: TemplateView) =>
+    template.suggestedReadTools.map((ref) => ref.slice(ref.indexOf("/") + 1));
+  // Ready only when every read tool it names is on: one of them on (say "get_me")
+  // is not enough to do the job.
   const ready = new Set(
+    templates.filter((template) => names(template).every((n) => readable.has(n))).map((x) => x.id),
+  );
+  const toolsOff = new Set(
     templates
-      .filter(
-        (template) =>
-          template.suggestedReadTools.length === 0 ||
-          template.suggestedReadTools.some((ref) => readable.has(ref.slice(ref.indexOf("/") + 1))),
-      )
-      .map((template) => template.id),
+      .filter((template) => !ready.has(template.id) && names(template).every((n) => present.has(n)))
+      .map((x) => x.id),
   );
   const list = [...templates].sort((a, b) => Number(ready.has(b.id)) - Number(ready.has(a.id)));
-  return { list, ready };
+  return { list, ready, toolsOff };
+}
+
+/** The tag under a template: ready, which tools to turn on, or which app to connect. */
+export function readinessText(
+  template: TemplateView,
+  sorted: ReturnType<typeof byReadiness>,
+  t: ReturnType<typeof useT>,
+): string {
+  if (sorted.ready.has(template.id)) return t("templates.ready");
+  if (sorted.toolsOff.has(template.id)) return t("templates.toolsOff");
+  return t("templates.needs", { needs: template.needs.join(", ") });
 }
 
 export function TemplatePicker({
@@ -262,9 +281,7 @@ export function TemplatePicker({
                 <span className="row-sub">
                   <span className={cx("row-source", schedule.mono && "mono")}>{schedule.text}</span>
                   <span className={cx("row-line", ready && "is-ready")}>
-                    {ready
-                      ? t("templates.ready")
-                      : t("templates.needs", { needs: template.needs.join(", ") })}
+                    {readinessText(template, sorted, t)}
                   </span>
                 </span>
               </div>
