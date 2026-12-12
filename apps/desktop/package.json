@@ -1,5 +1,6 @@
 {
   "name": "@cronbird/desktop",
+  "productName": "Cronbird",
   "version": "0.1.0",
   "private": true,
   "description": "Cronbird desktop app.",

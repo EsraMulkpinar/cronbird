@@ -48,7 +48,11 @@ const startHidden =
   (process.platform === "darwin" && app.getLoginItemSettings().wasOpenedAtLogin === true);
 
 // Tests and side-by-side development can point the app at another data folder.
+// Development runs keep their own folder, so they never share data (or the
+// single-instance lock) with an installed Cronbird, whose folder is "Cronbird".
 if (process.env.CRONBIRD_USER_DATA) app.setPath("userData", process.env.CRONBIRD_USER_DATA);
+else if (!app.isPackaged)
+  app.setPath("userData", join(app.getPath("appData"), "@cronbird", "desktop"));
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
