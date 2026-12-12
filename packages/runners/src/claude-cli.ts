@@ -171,8 +171,10 @@ export class ClaudeCliRunner implements Runner {
       names: ["CLAUDE_CONFIG_DIR", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT"],
       // Set when Cronbird itself was started from inside Claude Code.
       drop: ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"],
-      // A scheduled run should not update the CLI under the user's feet.
-      set: { DISABLE_AUTOUPDATER: "1" },
+      // A scheduled run should not update the CLI under the user's feet, and
+      // should not send the CLI's own telemetry or error reports either: Cronbird
+      // collects nothing and does not let a run phone home for it.
+      set: { DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
       ...(executable ? { executable } : {}),
     });
   }
