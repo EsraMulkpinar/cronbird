@@ -366,7 +366,8 @@ export interface CronbirdApi {
      */
     pickReadTools(
       integrationId: string,
-      automation: { readonly name: string; readonly prompt: string },
+      /** `changes`: the card asked for changes there, so change tools are picked too. */
+      automation: { readonly name: string; readonly prompt: string; readonly changes?: boolean },
     ): Promise<ToolPickResult>;
   };
 

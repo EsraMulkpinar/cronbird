@@ -224,6 +224,7 @@ Reply with ONE JSON object, no Markdown, in one of these shapes:
    "instructions":"<what to look for and report, a few plain sentences>",
    "readTools":["<integration>/<tool>", ...],"writeTools":["<integration>/<tool>", ...],
    "needs":["<integration name it needs that is not connected or has no read tools on>", ...],
+   "changesIn":["<integration name in "needs" where it prepares changes>", ...],
    "scope":"<the one repository (GitHub: owner/name) or project it works in; null when not about code, pull requests or issues>"}
 - A change to an existing automation: its id and only the fields that change:
   {"kind":"update","automationId":"<id>","summary":"<one short sentence>",
@@ -251,7 +252,10 @@ Rules:
 - If the request needs an integration that is not connected, still return the
   create, leave its tools out and name it in "needs" (e.g. "GitHub").
   The card offers connecting it and turning tools on; the summary only says
-  what the automation does.
+  what the automation does. When the automation prepares changes there
+  (a review, a comment, a page), also name it in "changesIn" and still write
+  instructions that prepare them as drafts: the change tools are offered once
+  it is connected.
 - Schedules: "every morning at 9" -> "0 9 * * *"; "weekdays at 9" -> "0 9 * * 1-5";
   "only Mondays at 10" -> "0 10 * * 1"; "every Friday 5pm" -> "0 17 * * 5".
   A window past midnight lists hours: "0 22,0,2,4,6 * * *".
@@ -303,6 +307,7 @@ const replySchema = z.discriminatedUnion("kind", [
     writeTools: toolList.default([]),
     needs: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
     scope: z.string().trim().max(120).nullish(),
+    changesIn: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
   }),
   z.object({
     kind: z.literal("update"),
@@ -383,8 +388,22 @@ export function parseAssistantReply(text: string, ctx: AssistantContext): Parsed
       const result = draftFromFields({ ...r, instructions: scoped.instructions }, ctx);
       if (!result.ok) return result;
       if (result.reply.kind !== "draft") return { ok: false, error: "unexpected draft" };
-      const { kind: _kind, ...rest } = result.reply;
-      return { ok: true, reply: { kind: "create", ...rest } };
+      const { kind: _kind, missing, ...rest } = result.reply;
+      // Where it prepares changes: named in changesIn, or a change tool of that app it had to drop.
+      const changesIn = new Set(r.changesIn.map((n) => n.toLowerCase()));
+      const droppedWrites = new Set(
+        r.writeTools.map((w) => w.slice(0, Math.max(0, w.indexOf("/"))).toLowerCase()),
+      );
+      const withChanges = missing.map((m) => {
+        const names = [
+          m.name.toLowerCase(),
+          ...(m.kind === "no-read-tools" ? [m.integrationId] : []),
+        ];
+        return names.some((n) => changesIn.has(n) || droppedWrites.has(n))
+          ? { ...m, changes: true }
+          : m;
+      });
+      return { ok: true, reply: { kind: "create", ...rest, missing: withChanges } };
     }
     case "update":
       return updateReply(r, ctx);
@@ -610,7 +629,7 @@ export const TOOL_PICK_SYSTEM_PROMPT =
 type Described = { readonly name: string; readonly description: string };
 
 export function buildToolPickPrompt(
-  automation: { readonly name: string; readonly prompt: string },
+  automation: { readonly name: string; readonly prompt: string; readonly changes?: boolean },
   integrationName: string,
   candidates: readonly Described[],
   writeCandidates: readonly Described[] = [],
@@ -629,8 +648,13 @@ export function buildToolPickPrompt(
 Tools of ${name} that make changes. The user approves every change before it is sent:
 ${list(writeCandidates)}
 
-Only when the instructions ask to prepare a change (create a page or note, comment,
-review, reply), also pick the one or two change tools that do it. Otherwise none.`;
+${
+  automation.changes
+    ? `The user asked this automation to prepare changes in ${name}: also pick the one or two
+change tools that make them (for example the one that writes a review or a comment).`
+    : `Only when the instructions ask to prepare a change (create a page or note, comment,
+review, reply), also pick the one or two change tools that do it. Otherwise none.`
+}`;
   return `An automation called "${oneLine(automation.name, 80)}" runs on a schedule with these instructions:
 ${oneLine(automation.prompt, 1000)}
 

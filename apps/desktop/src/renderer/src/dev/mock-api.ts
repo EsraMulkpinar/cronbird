@@ -2114,11 +2114,12 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           .slice(0, candidates.length <= 3 ? 3 : 2)
           .map((t) => ({ name: t.name, description: t.description }));
         // A draft that prepares a change also gets one change tool, never a destructive one.
-        const changes = /draft|propose|tasla[kğ]/i.test(automation.prompt)
-          ? writeCandidates(view.integration.tools)
-              .slice(0, 1)
-              .map((t) => ({ name: t.name, description: t.description }))
-          : [];
+        const changes =
+          automation.changes === true || /draft|propose|tasla[kğ]/i.test(automation.prompt)
+            ? writeCandidates(view.integration.tools)
+                .slice(0, 1)
+                .map((t) => ({ name: t.name, description: t.description }))
+            : [];
         return wait({ kind: "tools" as const, tools, writeTools: changes }, latency * 3);
       },
     },

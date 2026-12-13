@@ -463,7 +463,7 @@ function CreateCard({
     (id) => names.data?.get(id) ?? id,
   );
 
-  const pickTools = async (key: string, integrationId: string) => {
+  const pickTools = async (key: string, integrationId: string, changes = false) => {
     setResolved((r) => ({ ...r, [key]: integrationId }));
     setPicks((p) => ({ ...p, [integrationId]: { state: "loading" } }));
     let pick: Pick;
@@ -471,6 +471,7 @@ function CreateCard({
       const answer: ToolPickResult = await api().assistant.pickReadTools(integrationId, {
         name: draft.name,
         prompt: draft.prompt,
+        ...(changes ? { changes: true } : {}),
       });
       const list = await api().integrations.list();
       const integration = list.find((v) => v.integration.id === integrationId)?.integration;
@@ -591,7 +592,8 @@ function CreateCard({
             onBack={() => setConnecting(null)}
             onConnected={(id) => {
               setConnecting(null);
-              void pickTools(missingKey(connectEntry as DraftMissing), id);
+              const m = connectEntry as DraftMissing;
+              void pickTools(missingKey(m), id, m.changes === true);
             }}
           />
         </div>
@@ -607,7 +609,7 @@ function CreateCard({
                 pick={id ? picks[id] : undefined}
                 integrationId={id}
                 onConnect={() => setConnecting(key)}
-                onPick={(integrationId) => void pickTools(key, integrationId)}
+                onPick={(integrationId) => void pickTools(key, integrationId, m.changes === true)}
               />
             );
           })}

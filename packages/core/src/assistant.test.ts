@@ -356,6 +356,26 @@ describe("parseAssistantReply", () => {
       expect(result.reply.draft.prompt).toBe("Summarize yesterday's notes.");
     });
 
+    it("marks an app to connect where it prepares changes, so the pick offers them", () => {
+      const result = parse(
+        {
+          ...prReview,
+          readTools: [],
+          writeTools: ["gitlab/create_note"],
+          needs: ["GitHub", "GitLab", "Notion"],
+          changesIn: ["github"],
+          scope: "acme/web",
+        },
+        context({ integrations: [] }),
+      );
+      if (!result.ok || result.reply.kind !== "create") throw new Error("expected a create");
+      expect(result.reply.missing).toEqual([
+        { kind: "not-connected", name: "GitHub", changes: true },
+        { kind: "not-connected", name: "GitLab", changes: true },
+        { kind: "not-connected", name: "Notion" },
+      ]);
+    });
+
     it("is part of the prompt contract", () => {
       const prompt = buildAssistantPrompt([{ role: "user", text: "x" }], context());
       expect(prompt).toContain('"scope"');
@@ -599,5 +619,14 @@ describe("read tools after a connect", () => {
     expect(prompt).toContain("- create_issue:");
     expect(prompt).not.toContain("delete_repo");
     expect(prompt).toContain('"writeTools"');
+    expect(prompt).toContain("Only when the instructions ask");
+    // The card asked for changes there: the pick must offer them.
+    const asked = buildToolPickPrompt(
+      { name: "Issue", prompt: "Look at issues", changes: true },
+      "GitHub",
+      reads,
+      writes,
+    );
+    expect(asked).toContain("The user asked this automation to prepare changes in GitHub");
   });
 });

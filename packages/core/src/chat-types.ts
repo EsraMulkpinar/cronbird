@@ -13,9 +13,17 @@ export type DraftAutomation = Omit<Automation, "id">;
 /** What a draft needs that the user has not set up. */
 export type DraftMissing =
   /** An integration that is not connected; `name` is what the model called it. */
-  | { readonly kind: "not-connected"; readonly name: string }
-  /** A connected integration without a read tool turned on that the draft needs. */
-  | { readonly kind: "no-read-tools"; readonly integrationId: string; readonly name: string };
+  (
+    | { readonly kind: "not-connected"; readonly name: string }
+    /** A connected integration without a read tool turned on that the draft needs. */
+    | { readonly kind: "no-read-tools"; readonly integrationId: string; readonly name: string }
+  ) & {
+    /**
+     * The draft prepares changes there too: once it is connected, the tool pick
+     * offers its change tools as "asks first" with the read tools.
+     */
+    readonly changes?: boolean;
+  };
 
 export type DraftReply =
   | { readonly kind: "question"; readonly text: string }

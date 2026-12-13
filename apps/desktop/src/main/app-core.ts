@@ -563,8 +563,12 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
 
   async #pickReadTools(id: unknown, automation: unknown) {
     const integration = this.#requireIntegration(str(id, 100));
-    const a = automation as { name?: unknown; prompt?: unknown } | null;
-    const request = { name: str(a?.name ?? "", 200), prompt: str(a?.prompt ?? "", 4000) };
+    const a = automation as { name?: unknown; prompt?: unknown; changes?: unknown } | null;
+    const request = {
+      name: str(a?.name ?? "", 200),
+      prompt: str(a?.prompt ?? "", 4000),
+      changes: a?.changes === true,
+    };
     const candidates = readToolCandidates(integration.tools);
     // Change tools the card may offer as "asks first"; never destructive ones.
     const writeCandidates = writeToolCandidates(integration.tools);
