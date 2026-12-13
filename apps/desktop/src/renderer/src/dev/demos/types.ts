@@ -139,8 +139,8 @@ export const GMAIL: DemoApp = {
     ["search_threads", "Searches the user's mail threads.", "read"],
     ["get_thread", "Gets one thread with its messages.", "read"],
     ["list_labels", "Lists the user's labels.", "read"],
-    ["create_draft", "Creates a new draft email.", "write"],
     ["reply", "Replies to a message.", "write"],
+    ["create_draft", "Creates a new draft email.", "write"],
     ["send_message", "Sends an email.", "write"],
   ],
 };

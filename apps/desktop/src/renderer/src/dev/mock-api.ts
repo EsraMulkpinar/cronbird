@@ -1776,10 +1776,12 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     for (const app of new Set(drafted.reads.filter((r) => !isOn(r)).map(([id]) => id))) {
       const view = integrations.find((v) => v.integration.id === app);
       const name = view?.integration.name ?? d.apps.find((a) => a.id === app)?.name ?? app;
+      // Like the main process: where the demo prepares changes, the pick offers them.
+      const changes = drafted.asks.some(([a]) => a === app) ? { changes: true } : {};
       missing.push(
         view
-          ? { kind: "no-read-tools", integrationId: app, name }
-          : { kind: "not-connected", name },
+          ? { kind: "no-read-tools", integrationId: app, name, ...changes }
+          : { kind: "not-connected", name, ...changes },
       );
     }
     const off = new Set(missing.map((m) => (m.kind === "no-read-tools" ? m.integrationId : "")));
@@ -2230,8 +2232,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
               read("search_threads", "Searches the user's mail threads."),
               read("get_thread", "Gets one thread with its messages."),
               read("list_labels", "Lists the user's labels."),
-              tool("create_draft", "Creates a new draft email.", "blocked", "new"),
               tool("reply", "Replies to a message.", "blocked", "new"),
+              tool("create_draft", "Creates a new draft email.", "blocked", "new"),
               tool("send_message", "Sends an email.", "blocked", "new"),
             ],
           };
