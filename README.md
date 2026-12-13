@@ -8,12 +8,12 @@ the tools you connected, and everything that needs you lands in one inbox, often
 a draft ready. **Nothing leaves your computer on your behalf until you click.**
 
 <p>
-  <img src="docs/images/approve-draft.png" alt="Reviewing a drafted reply before sending it" width="49%">
-  <img src="docs/images/tool-catalog.png" alt="Picking a tool to connect from the catalog" width="49%">
+  <img src="docs/images/assistant-card.png" alt="The Assistant turns a sentence into an automation card: when it runs, what it reads and what it asks first" width="49%">
+  <img src="docs/images/app-catalog.png" alt="The catalog of apps to connect, with their icons" width="49%">
 </p>
 <p>
-  <img src="docs/images/tool-switches.png" alt="Switching each tool on or off" width="49%">
-  <img src="docs/images/automation-editor.png" alt="Choosing a schedule for an automation" width="49%">
+  <img src="docs/images/approve-reply.png" alt="A daily email digest with a Gmail reply waiting for approval" width="49%">
+  <img src="docs/images/inbox-report.png" alt="A weekly report in the inbox" width="49%">
 </p>
 
 ## Install
@@ -30,10 +30,10 @@ cd apps/desktop && pnpm dev
 ## How to use it
 
 Mostly by typing. On first launch Cronbird asks which AI to use (only if none is
-ready), then "What should I do?". Say it in a sentence; it shows a card and does
-nothing until you click. Later, the **Assistant** at the top of the sidebar
-answers "what is waiting for me today?" and changes, pauses or deletes an
-automation the same way. The steps below are what it does for you, and how to do
+ready), then "What should I do?". Say it in a sentence; the **Assistant** shows a
+card with when it runs, what it reads and what it asks you first, and does nothing
+until you click. Later it answers "what is waiting for me today?" and changes,
+pauses or deletes an automation the same way. The steps below are what it does for you, and how to do
 them by hand:
 
 1. **Connect an AI.** Use the `claude` or `codex` CLI you already signed in to, or an
@@ -41,20 +41,24 @@ them by hand:
 2. **Connect your tools.** Pick one from the catalog and sign in in your browser:
    Linear, Notion, Sentry, Atlassian, Stripe, Vercel, Cloudflare, Intercom, Square,
    Zapier, Webflow or monday.com. GitHub signs in with a one-time code or uses your
-   existing `gh` login. Gmail needs a sign-in client you create once in Google Cloud
-   ([setup](docs/integrations/gmail.md)). Any other [MCP](https://modelcontextprotocol.io) server can be
+   existing `gh` login. Gmail signs in with Google; a build without a bundled Google
+   client uses one you create once ([setup](docs/integrations/gmail.md)). Any other [MCP](https://modelcontextprotocol.io) server can be
    added by hand.
 3. **Choose what the AI may do.** Each tool has an on/off switch. New and changed
    tools start Off. A tool you turn on can only read if its server marks it
    read-only; otherwise it asks first.
-4. **Describe it**, for example "every Friday at 5pm, summarize my unanswered Linear
-   mentions". Your AI asks if something is unclear, then shows a draft; nothing is
-   saved until you click Create. Or pick a template, or start blank. Schedules are
-   presets like "Weekdays" or "A few times a day"; a cron expression is under Advanced.
+4. **Describe it**, for example "every morning at 9, review the open PRs in
+   acme/todo-api and draft a review comment if the code has problems". Name a
+   repository and it stays within it. Your AI asks if something is unclear, then
+   shows a card; nothing is saved until you click Create. Or pick a template, or
+   start blank. Schedules are presets like "Weekdays" or "A few times a day", or a
+   single date and time, which runs once and then turns the automation off; a cron
+   expression is under Advanced.
 5. **Try it.** A test run shows what the AI looked at and what it would report. It
    never sends anything.
 6. **Work through the inbox.** It counts what is waiting and marks what needs a
-   look. Drafts are shown with the exact text; edit and approve, or dismiss.
+   look. Drafts (a review comment, a Gmail reply, a task) are shown with the exact
+   text; edit and approve, or dismiss.
 
 Cronbird is available in English and Turkish, with light and dark mode.
 
