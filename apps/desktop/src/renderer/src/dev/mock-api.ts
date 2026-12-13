@@ -1537,15 +1537,24 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     }
   }
 
+  // A demo shows a computer with only Claude installed, so its settings stay plain.
   const providers = (): ProviderInfo[] => [
     {
       kind: "claude-cli",
       status: { state: "ready", version: "2.1.3", path: "/usr/local/bin/claude" },
     },
-    {
-      kind: "codex-cli",
-      status: { state: "ready", version: "0.71.0", warning: "Newer than the tested range." },
-    },
+    ...(demo
+      ? []
+      : [
+          {
+            kind: "codex-cli" as const,
+            status: {
+              state: "ready" as const,
+              version: "0.71.0",
+              warning: "Newer than the tested range.",
+            },
+          },
+        ]),
     {
       kind: "openai-api",
       status: openAiKey
