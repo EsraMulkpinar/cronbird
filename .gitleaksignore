@@ -1,2 +1,4 @@
 # Fake key used by the OpenAI runner tests.
 79f079f867a72ce9a0f38d433e47ffb0e8c6b30b:packages/runners/test/openai-api.test.ts:generic-api-key:9
+# GitHub OAuth App client id for the device flow: public by design (ADR 10).
+90329d8c426b3389affba5b6fe986c9d02361ca1:apps/desktop/src/main/github-oauth.ts:generic-api-key:10
