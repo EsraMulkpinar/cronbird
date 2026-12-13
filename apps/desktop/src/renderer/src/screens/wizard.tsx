@@ -466,7 +466,7 @@ function TemplateToolsOff({
   return (
     <p className="hint tool-off-line">
       {t.plural("wizard.templateToolsOff", off.length, {
-        tools: off.map((tool) => toolLabel(tool)).join(", "),
+        tools: off.map((tool) => toolLabel(tool, t.locale)).join(", "),
       })}
       {" · "}
       <button

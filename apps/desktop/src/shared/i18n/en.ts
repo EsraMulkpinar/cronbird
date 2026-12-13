@@ -62,6 +62,12 @@ export const en = {
   "approval.noArgs": "Nothing to fill in for this one.",
   "approval.approve": "Approve & send",
   "approval.sending": "Sending…",
+  "approval.approveDraft": "Create draft",
+  "approval.creatingDraft": "Creating…",
+  "approval.executingDraft": "Checking again and creating the draft…",
+  "approval.draftDone": "Draft created.",
+  "approval.promiseDraft":
+    "Approving checks once more, then creates this draft once. Nothing is sent.",
   "approval.dismiss": "Dismiss",
   "approval.executing": "Checking again and sending…",
   "approval.done": "Sent.",

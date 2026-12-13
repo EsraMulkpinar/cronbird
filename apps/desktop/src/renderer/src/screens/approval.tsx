@@ -1,7 +1,15 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Action, InboxEntryView } from "../../../shared/api.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
-import { cx, dateTime, fieldLabel, relativeTime, resultLink, trLocative } from "../format.js";
+import {
+  actionLink,
+  cx,
+  dateTime,
+  fieldLabel,
+  isDraftTool,
+  relativeTime,
+  trLocative,
+} from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
@@ -306,6 +314,7 @@ function ApprovalBody({
   };
 
   const inFlight = mutation.busy || action.state === "approved" || action.state === "executing";
+  const draft = isDraftTool(action.tool.tool);
   const replacedBy = entry?.replacedBy;
 
   const footer = canEdit ? (
@@ -314,7 +323,13 @@ function ApprovalBody({
         {t("approval.dismiss")}
       </Button>
       <Button variant="primary" icon="check" busy={inFlight} onClick={approve}>
-        {inFlight ? t("approval.sending") : t("approval.approve")}
+        {draft
+          ? inFlight
+            ? t("approval.creatingDraft")
+            : t("approval.approveDraft")
+          : inFlight
+            ? t("approval.sending")
+            : t("approval.approve")}
       </Button>
     </>
   ) : action.state === "stale" ? (
@@ -421,7 +436,9 @@ function ApprovalBody({
           ) : null}
         </Disclosure>
       </section>
-      {canEdit ? <p className="promise">{t("approval.promise")}</p> : null}
+      {canEdit ? (
+        <p className="promise">{t(draft ? "approval.promiseDraft" : "approval.promise")}</p>
+      ) : null}
 
       <Outcome action={action} onRetry={retry} busy={mutation.busy} />
       <div ref={errorRef}>
@@ -498,7 +515,7 @@ function Outcome({
       return (
         <div className="outcome tone-busy" role="status">
           <Spinner />
-          {t("approval.executing")}
+          {t(isDraftTool(action.tool.tool) ? "approval.executingDraft" : "approval.executing")}
         </div>
       );
     case "done":
@@ -549,14 +566,15 @@ function Done({ action, back }: { readonly action: Action; readonly back: ReactN
   const integration = q.data?.find(
     (v) => v.integration.id === action.tool.integrationId,
   )?.integration;
-  const link =
-    action.result && integration ? resultLink(action.result, integration.allowedLinkHosts) : null;
+  const link = integration
+    ? actionLink(action.result, action.args, integration.allowedLinkHosts)
+    : null;
   const name = integration?.name ?? action.tool.integrationId;
   return (
     <div className="outcome tone-ok" role="status">
       <div className="outcome-title">
         <Icon name="check" />
-        {t("approval.done")}
+        {t(isDraftTool(action.tool.tool) ? "approval.draftDone" : "approval.done")}
       </div>
       <div className="button-row">
         {link ? (

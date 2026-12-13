@@ -407,26 +407,156 @@ export function slugFromName(value: string, fallback = "integration"): string {
   return slug || (value.trim() ? fallback : "");
 }
 
-/** "read_thread" → "Read thread", "listPullRequests" → "List pull requests". */
-export function humanizeToolName(name: string): string {
+/**
+ * "read_thread" → "Read thread", "listPullRequests" → "List pull requests".
+ * In Turkish, a name made only of words we know reads in Turkish
+ * ("create_draft" → "Taslak oluştur"); any other name stays as the tool's own
+ * name rather than English words dressed up as a label.
+ */
+export function humanizeToolName(name: string, locale: Locale = "en"): string {
   const words = name
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .split(/[\s_./-]+/)
     .filter(Boolean);
   if (words.length === 0) return name;
+  if (locale === "tr") return trToolName(words.map((w) => w.toLowerCase())) ?? name;
   const text = words.join(" ").toLowerCase();
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+const TR_VERBS: Readonly<Record<string, string>> = {
+  add: "ekle",
+  archive: "arşivle",
+  assign: "ata",
+  close: "kapat",
+  create: "oluştur",
+  delete: "sil",
+  edit: "düzenle",
+  fetch: "getir",
+  find: "bul",
+  forward: "ilet",
+  get: "getir",
+  label: "etiketle",
+  list: "listele",
+  mark: "işaretle",
+  merge: "birleştir",
+  move: "taşı",
+  post: "gönder",
+  query: "sorgula",
+  read: "oku",
+  remove: "kaldır",
+  reply: "yanıtla",
+  request: "iste",
+  run: "çalıştır",
+  search: "ara",
+  send: "gönder",
+  submit: "gönder",
+  trash: "çöpe at",
+  update: "güncelle",
+  write: "yaz",
+};
+
+/** Nouns in the nominative; a second noun takes the possessive ("issue yorumu"). */
+const TR_NOUNS: Readonly<Record<string, string>> = {
+  branch: "dal",
+  branches: "dallar",
+  channel: "kanal",
+  channels: "kanallar",
+  comment: "yorum",
+  comments: "yorumlar",
+  database: "veritabanı",
+  document: "belge",
+  documents: "belgeler",
+  draft: "taslak",
+  drafts: "taslaklar",
+  email: "e-posta",
+  emails: "e-postalar",
+  event: "etkinlik",
+  events: "etkinlikler",
+  file: "dosya",
+  files: "dosyalar",
+  issue: "issue",
+  issues: "issue'lar",
+  label: "etiket",
+  labels: "etiketler",
+  mail: "e-posta",
+  message: "mesaj",
+  messages: "mesajlar",
+  notification: "bildirim",
+  notifications: "bildirimler",
+  page: "sayfa",
+  pages: "sayfalar",
+  pr: "PR",
+  prs: "PR'lar",
+  project: "proje",
+  projects: "projeler",
+  repo: "depo",
+  repos: "depolar",
+  repository: "depo",
+  repositories: "depolar",
+  review: "inceleme",
+  reviews: "incelemeler",
+  task: "görev",
+  tasks: "görevler",
+  team: "ekip",
+  teams: "ekipler",
+  thread: "ileti dizisi",
+  threads: "ileti dizileri",
+  user: "kullanıcı",
+  users: "kullanıcılar",
+};
+
+/** "yorum" → "yorumu", "inceleme" → "incelemesi", "taslak" → "taslağı". */
+function trPossessive(noun: string): string {
+  if (/[A-Z']/.test(noun) || noun.includes(" ")) return noun;
+  const vowels = [...noun].filter((c) => "aeıioöuü".includes(c));
+  const last = vowels.at(-1) ?? "e";
+  const suffix = "aı".includes(last)
+    ? "ı"
+    : "ei".includes(last)
+      ? "i"
+      : "ou".includes(last)
+        ? "u"
+        : "ü";
+  if ("aeıioöuü".includes(noun.at(-1) ?? "")) return `${noun}s${suffix}`;
+  const stem = vowels.length > 1 && noun.endsWith("k") ? `${noun.slice(0, -1)}ğ` : noun;
+  return `${stem}${suffix}`;
+}
+
+function trToolName(words: readonly string[]): string | null {
+  const [verb, ...rest] = words;
+  const v = verb ? TR_VERBS[verb] : undefined;
+  if (!v) return null;
+  // "pull request(s)" is one noun.
+  const joined = rest
+    .join(" ")
+    .replace(/\bpull requests\b/g, "prs")
+    .replace(/\bpull request\b/g, "pr");
+  const nouns = joined
+    .split(" ")
+    .filter((w) => w && !["a", "an", "the", "to", "for", "my", "me"].includes(w))
+    .map((w) => TR_NOUNS[w]);
+  if (nouns.some((n) => n === undefined)) return null;
+  const known = nouns as string[];
+  const phrase =
+    known.length > 1
+      ? [...known.slice(0, -1), trPossessive(known.at(-1) as string)].join(" ")
+      : (known[0] ?? "");
+  const text = phrase ? `${phrase} ${v}` : v;
+  // An English loanword keeps its dotless capital ("Issue", not "İssue").
+  const first = text.startsWith("issue") ? "I" : text.charAt(0).toLocaleUpperCase("tr");
+  return first + text.slice(1);
+}
+
 /** A tool's readable name without its app's prefix: notion/"notion-create-pages" → "Create pages". */
-export function toolLabel(integrationId: string, tool: string): string {
+export function toolLabel(integrationId: string, tool: string, locale: Locale = "en"): string {
   const prefix = `${integrationId.toLowerCase()}`;
   const lower = tool.toLowerCase();
   const bare =
     lower.startsWith(prefix) && /[-_.]/.test(tool.charAt(prefix.length))
       ? tool.slice(prefix.length + 1)
       : tool;
-  return humanizeToolName(bare || tool);
+  return humanizeToolName(bare || tool, locale);
 }
 
 /** Common argument names of a drafted change, in the UI language. */
@@ -594,9 +724,34 @@ export function automationDiff(
   return rows;
 }
 
+/**
+ * How Turkish speakers say the last word of some English names, where the
+ * spelling would pick the wrong suffix ("Slack" is said "slek": Slack'te).
+ */
+const TR_SPOKEN: Readonly<Record<string, string>> = {
+  slack: "slek",
+  stripe: "strayp",
+  google: "gugıl",
+  drive: "drayv",
+  dropbox: "dropboks",
+  sheets: "şits",
+  make: "meyk",
+};
+
+/** The name's last word as it is said, for choosing Turkish suffixes. */
+function trSpoken(name: string): string {
+  const lower = name.toLocaleLowerCase("tr");
+  const last =
+    lower
+      .split(/[\s.]+/)
+      .filter(Boolean)
+      .at(-1) ?? lower;
+  return TR_SPOKEN[last] ?? lower;
+}
+
 /** "GitHub'a", "Sentry'ye", "Vercel'e": a name with the Turkish dative ending. */
 export function trDative(name: string): string {
-  const lower = name.toLocaleLowerCase("tr");
+  const lower = trSpoken(name);
   const vowels = [...lower].filter((c) => "aeıioöuü".includes(c));
   const endsVowel = /[aeıioöuüy]$/.test(lower);
   const lastVowel = endsVowel && lower.endsWith("y") ? "i" : (vowels.at(-1) ?? "e");
@@ -619,6 +774,7 @@ function hostAllowed(host: string, allowed: readonly string[]): boolean {
  * there is none; the main process checks the host again before opening it.
  */
 export function resultLink(result: string, allowedHosts: readonly string[]): string | null {
+  let api: string | null = null;
   for (const match of result.matchAll(/https?:\/\/[^\s"'<>()[\]{}\\]+/g)) {
     const raw = match[0].replace(/[.,;:!?]+$/, "");
     let url: URL;
@@ -628,17 +784,56 @@ export function resultLink(result: string, allowedHosts: readonly string[]): str
       continue;
     }
     if (url.username || url.password) continue;
-    if (hostAllowed(url.hostname, allowedHosts)) return url.toString();
+    if (!hostAllowed(url.hostname, allowedHosts)) continue;
+    // An API address ("api.github.com/repos/...") is not a page; prefer one that is.
+    if (/^api\./.test(url.hostname)) api ??= url.toString();
+    else return url.toString();
   }
-  return null;
+  return api;
+}
+
+/**
+ * The page an approved action made or changed: a link in the server's answer,
+ * or, for GitHub, whose tools often answer with only an id or a sentence, the
+ * pull request or issue named by the arguments.
+ */
+export function actionLink(
+  result: string | undefined,
+  args: Readonly<Record<string, unknown>>,
+  allowedHosts: readonly string[],
+): string | null {
+  const fromResult = result ? resultLink(result, allowedHosts) : null;
+  if (fromResult && !/^https?:\/\/api\./.test(fromResult)) return fromResult;
+  if (hostAllowed("github.com", allowedHosts)) {
+    const part = (v: unknown) =>
+      typeof v === "string" && /^[A-Za-z0-9_.-]{1,100}$/.test(v) ? v : null;
+    const owner = part(args.owner);
+    const repo = part(args.repo);
+    const pull = args.pullNumber ?? args.pull_number;
+    const issue = args.issue_number ?? args.issueNumber;
+    const n = (v: unknown) => (Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
+    if (owner && repo && n(pull)) return `https://github.com/${owner}/${repo}/pull/${n(pull)}`;
+    // An issue number may be a pull request's; GitHub redirects /issues/N there.
+    if (owner && repo && n(issue)) return `https://github.com/${owner}/${repo}/issues/${n(issue)}`;
+    if (owner && repo) return `https://github.com/${owner}/${repo}`;
+  }
+  return fromResult;
 }
 
 /** "Notion'da", "GitHub'da", "Linear'da", "Sentry'de": a name with the Turkish locative ending. */
 export function trLocative(name: string): string {
-  const lower = name.toLocaleLowerCase("tr");
+  const lower = trSpoken(name);
   const vowels = [...lower].filter((c) => "aeıioöuü".includes(c));
   const lastVowel = vowels.at(-1) ?? "e";
   const front = "eiöü".includes(lastVowel);
   const hard = /[çfhkpsşt]$/.test(lower);
   return `${name}'${hard ? "t" : "d"}${front ? "e" : "a"}`;
+}
+
+/**
+ * Whether a tool only makes a draft ("create_draft", "drafts.create",
+ * "save-draft"): then approving creates it, and nothing is sent.
+ */
+export function isDraftTool(tool: string): boolean {
+  return /(^|[^a-z])drafts?($|[^a-z])/i.test(tool.replace(/([a-z])([A-Z])/g, "$1_$2"));
 }

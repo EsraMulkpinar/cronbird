@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AutomationInput } from "../../shared/api.js";
 import {
+  actionLink,
   automationDiff,
   dateTime,
   detectPreset,
   fieldLabel,
   humanizeToolName,
+  isDraftTool,
   plainErrorKey,
   presetCron,
   resultLink,
@@ -262,12 +264,76 @@ describe("resultLink", () => {
   });
 });
 
+describe("actionLink", () => {
+  const gh = ["github.com"];
+  it("prefers a page over an API address in the answer", () => {
+    const result = JSON.stringify({
+      url: "https://api.github.com/repos/acme/web/issues/comments/9",
+      html_url: "https://github.com/acme/web/pull/7#issuecomment-9",
+    });
+    expect(actionLink(result, {}, gh)).toBe("https://github.com/acme/web/pull/7#issuecomment-9");
+  });
+
+  it("falls back to the GitHub pull request or issue in the arguments", () => {
+    const args = { owner: "acme", repo: "web", pullNumber: 7 };
+    expect(actionLink("pull request review submitted successfully", args, gh)).toBe(
+      "https://github.com/acme/web/pull/7",
+    );
+    expect(actionLink(undefined, { owner: "acme", repo: "web", issue_number: "3" }, gh)).toBe(
+      "https://github.com/acme/web/issues/3",
+    );
+    expect(
+      actionLink(
+        JSON.stringify({ url: "https://api.github.com/repos/acme/web/issues/3" }),
+        { owner: "acme", repo: "web", issue_number: 3 },
+        gh,
+      ),
+    ).toBe("https://github.com/acme/web/issues/3");
+  });
+
+  it("builds nothing for other apps or odd arguments", () => {
+    expect(
+      actionLink("ok", { owner: "acme", repo: "web", pullNumber: 7 }, ["linear.app"]),
+    ).toBeNull();
+    expect(actionLink("ok", { owner: "../x", repo: "web" }, gh)).toBeNull();
+  });
+});
+
 describe("trLocative", () => {
   it("adds the Turkish locative ending", () => {
     expect(trLocative("Notion")).toBe("Notion'da");
     expect(trLocative("GitHub")).toBe("GitHub'da");
     expect(trLocative("Sentry")).toBe("Sentry'de");
-    expect(trLocative("Slack")).toBe("Slack'ta");
+    expect(trLocative("Slack")).toBe("Slack'te");
+    expect(trLocative("Stripe")).toBe("Stripe'ta");
+    expect(trLocative("Google Drive")).toBe("Google Drive'da");
+  });
+});
+
+describe("humanizeToolName in Turkish", () => {
+  it("reads known names in Turkish word order", () => {
+    expect(humanizeToolName("create_draft", "tr")).toBe("Taslak oluştur");
+    expect(humanizeToolName("create_issue", "tr")).toBe("Issue oluştur");
+    expect(humanizeToolName("add_issue_comment", "tr")).toBe("Issue yorumu ekle");
+    expect(humanizeToolName("search_threads", "tr")).toBe("İleti dizileri ara");
+    expect(humanizeToolName("listPullRequests", "tr")).toBe("PR'lar listele");
+    expect(humanizeToolName("reply", "tr")).toBe("Yanıtla");
+  });
+
+  it("keeps the tool's own name rather than English words", () => {
+    expect(humanizeToolName("pull_request_review_write", "tr")).toBe("pull_request_review_write");
+    expect(humanizeToolName("create_widget", "tr")).toBe("create_widget");
+  });
+});
+
+describe("isDraftTool", () => {
+  it("knows draft tools by name, in any naming style", () => {
+    for (const name of ["create_draft", "drafts.create", "save-draft", "createDraft", "draft"]) {
+      expect(isDraftTool(name)).toBe(true);
+    }
+    for (const name of ["reply", "send_message", "draftsman", "redraft_plan"]) {
+      expect(isDraftTool(name)).toBe(false);
+    }
   });
 });
 

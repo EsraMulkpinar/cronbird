@@ -481,7 +481,7 @@ function CreateCard({
               state: "ready",
               name,
               tools: answer.tools.map((x) => x.name),
-              labels: answer.tools.map((x) => humanizeToolName(x.name)),
+              labels: answer.tools.map((x) => humanizeToolName(x.name, t.locale)),
               writeTools: answer.writeTools.map((x) => x.name),
             }
           : answer.kind === "error"
@@ -669,7 +669,7 @@ function ChangesToAllow({ refs }: { readonly refs: readonly ToolRef[] }) {
       <ul>
         {refs.map((r) => (
           <li key={`${r.integrationId}/${r.tool}`} title={`${r.integrationId}/${r.tool}`}>
-            {toolLabel(r.integrationId, r.tool)}
+            {toolLabel(r.integrationId, r.tool, t.locale)}
           </li>
         ))}
       </ul>

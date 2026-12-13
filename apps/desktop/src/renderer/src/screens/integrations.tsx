@@ -3,7 +3,7 @@ import type { IntegrationInput, IntegrationView, ToolClass } from "../../../shar
 import { type CatalogEntry, catalogEntryFor } from "../../../shared/catalog.js";
 import { api, useMutation, useQuery } from "../data.js";
 import { cx, humanizeToolName, isHostPattern, isSlug, slugFromName } from "../format.js";
-import type { MessageKey } from "../i18n.js";
+import type { Locale, MessageKey } from "../i18n.js";
 import { type IntegrationPreset, PRESETS } from "../integration-presets.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
@@ -375,7 +375,7 @@ export function ToolTable({
   const query = filter.trim().toLowerCase();
   const matches = (tool: Tool) =>
     !query ||
-    [tool.name, toolLabel(tool), tool.description].some((text) =>
+    [tool.name, toolLabel(tool, t.locale), tool.description].some((text) =>
       text.toLowerCase().includes(query),
     );
   const readOff = readToolsOff(tools);
@@ -514,9 +514,16 @@ const CLASSES: readonly ToolClass[] = ["read", "write", "blocked"];
 const modeKey = (cls: ToolClass) =>
   cls === "blocked" ? ("tools.class.blocked" as const) : (`tools.mode.${cls}` as const);
 
-/** The name to show: the server's title for the tool, else its name made readable. */
-export function toolLabel(tool: Tool): string {
-  return tool.annotations?.title?.trim() || humanizeToolName(tool.name);
+/**
+ * The name to show: the server's title for the tool, else its name made
+ * readable. In Turkish, our own Turkish name comes first when we have one.
+ */
+export function toolLabel(tool: Tool, locale: Locale = "en"): string {
+  if (locale === "tr") {
+    const tr = humanizeToolName(tool.name, "tr");
+    if (tr !== tool.name) return tr;
+  }
+  return tool.annotations?.title?.trim() || humanizeToolName(tool.name, locale);
 }
 
 function ToolRow({ integrationId, tool }: { readonly integrationId: string; readonly tool: Tool }) {
@@ -531,7 +538,7 @@ function ToolRow({ integrationId, tool }: { readonly integrationId: string; read
   const on = !review && tool.class !== "blocked";
   const classify = (cls: ToolClass) =>
     mutation.run(() => api().integrations.classify(integrationId, tool.name, cls));
-  const label = toolLabel(tool);
+  const label = toolLabel(tool, t.locale);
   const badge = review ? (tool.reviewedHash === null ? t("tools.new") : t("tools.changed")) : null;
 
   return (

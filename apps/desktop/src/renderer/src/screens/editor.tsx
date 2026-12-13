@@ -1202,7 +1202,7 @@ export function ToolPicker({
             : null;
       const row = {
         key: `${integration.id}/${tool.name}`,
-        label: toolLabel(tool),
+        label: toolLabel(tool, t.locale),
         description: tool.description,
         reason,
       };

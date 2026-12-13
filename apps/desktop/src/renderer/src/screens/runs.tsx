@@ -287,7 +287,7 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
                     <Icon name="warning" />
                     <span>
                       <strong title={p.tool}>
-                        {humanizeToolName(p.tool.slice(p.tool.indexOf("/") + 1))}
+                        {humanizeToolName(p.tool.slice(p.tool.indexOf("/") + 1), t.locale)}
                       </strong>{" "}
                       {t(`toolProblem.${p.problem}`)}
                     </span>

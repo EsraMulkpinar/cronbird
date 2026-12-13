@@ -64,6 +64,12 @@ export const tr: Messages = {
   "approval.noArgs": "Bunun için doldurulacak bir şey yok.",
   "approval.approve": "Onayla ve gönder",
   "approval.sending": "Gönderiliyor…",
+  "approval.approveDraft": "Taslağı oluştur",
+  "approval.creatingDraft": "Oluşturuluyor…",
+  "approval.executingDraft": "Yeniden kontrol ediliyor ve taslak oluşturuluyor…",
+  "approval.draftDone": "Taslak oluşturuldu.",
+  "approval.promiseDraft":
+    "Onaylayınca son kez kontrol edilir ve taslak bir kez oluşturulur. Hiçbir şey gönderilmez.",
   "approval.dismiss": "Vazgeç",
   "approval.executing": "Yeniden kontrol ediliyor ve gönderiliyor…",
   "approval.done": "Gönderildi.",
