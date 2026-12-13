@@ -8,7 +8,7 @@
  * drafts it from one sentence, and its items arrive once the card is confirmed.
  */
 
-export type DemoName = "sentry" | "ci" | "mentions" | "weekly" | "today" | "gmail";
+export type DemoName = "sentry" | "ci" | "mentions" | "weekly" | "today" | "gmail" | "review";
 
 export const DEMO_NAMES: readonly DemoName[] = [
   "sentry",
@@ -17,6 +17,7 @@ export const DEMO_NAMES: readonly DemoName[] = [
   "weekly",
   "today",
   "gmail",
+  "review",
 ];
 
 /** An app and a tool of it, e.g. ["linear", "create_issue"]. */
@@ -76,6 +77,10 @@ export interface Demo {
    * the catalog, and their tools start off like any new app's.
    */
   readonly connectFirst?: readonly string[];
+  /** Connected apps whose tools are all still off, as right after signing in. */
+  readonly toolsOff?: readonly string[];
+  /** Providers the build has its own OAuth client for ("Google"): one-click sign-in. */
+  readonly builtInClients?: readonly string[];
 }
 
 // The apps the demos share.

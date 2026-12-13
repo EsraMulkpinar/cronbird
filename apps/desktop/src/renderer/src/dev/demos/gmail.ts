@@ -84,5 +84,7 @@ export function gmailDemo(tr: boolean): Demo {
     automations: [emailDigest(tr)],
     drafted: "daily-email-digest",
     connectFirst: ["gmail"],
+    // As a release build with Cronbird's own Google client would be.
+    builtInClients: ["Google"],
   };
 }

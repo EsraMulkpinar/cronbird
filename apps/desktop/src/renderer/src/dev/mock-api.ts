@@ -1485,6 +1485,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       ? demo.automations.find((a) => a.id === demo?.drafted)
       : undefined;
     demoPending = waiting ?? null;
+    // A build with Cronbird's own OAuth client: one-click sign-in (ADR 16).
+    if (demo.builtInClients) signIn.builtIn = [...demo.builtInClients];
     const existing = demo.automations.filter((a) => a !== waiting);
     for (const app of demo.apps) {
       // Left for the user to connect from the catalog.
@@ -1500,11 +1502,14 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           name: app.name,
           transport: { type: "http", url: app.url },
           tools: app.tools.map(([name, description, cls]) =>
-            tool(
-              name,
-              description,
-              cls === "read" ? "read" : asked.has(name) ? "write" : "blocked",
-            ),
+            // Just connected: every tool off and new, like a real first sign-in.
+            demo?.toolsOff?.includes(app.id)
+              ? tool(name, description, "blocked", "new", cls === "read")
+              : tool(
+                  name,
+                  description,
+                  cls === "read" ? "read" : asked.has(name) ? "write" : "blocked",
+                ),
           ),
           allowedLinkHosts: [...app.hosts],
           createdAt: at(-60 * 24 * 6),

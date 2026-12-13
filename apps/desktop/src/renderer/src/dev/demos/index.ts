@@ -1,6 +1,7 @@
 import { ciDemo } from "./ci.js";
 import { gmailDemo } from "./gmail.js";
 import { mentionsDemo } from "./mentions.js";
+import { reviewDemo } from "./review.js";
 import { sentryDemo } from "./sentry.js";
 import { todayDemo } from "./today.js";
 import type { Demo, DemoName } from "./types.js";
@@ -16,6 +17,7 @@ const DEMOS: Readonly<Record<DemoName, (tr: boolean) => Demo>> = {
   weekly: weeklyDemo,
   today: todayDemo,
   gmail: gmailDemo,
+  review: reviewDemo,
 };
 
 export function demoData(name: DemoName, tr: boolean): Demo {
