@@ -117,7 +117,8 @@ function ItemMenu({ entry }: { readonly entry: InboxEntryView }) {
 export function ItemScreen({ itemId }: { readonly itemId: string }) {
   const t = useT();
   const nav = useNav();
-  const q = useQuery(["inbox"], () => api().inbox.get(), itemId);
+  // "automations": the header shows the automation's current name after a rename.
+  const q = useQuery(["inbox", "automations"], () => api().inbox.get(), itemId);
   const entry = q.data
     ? [...q.data.entries, ...q.data.attention].find((e) => e.item.id === itemId)
     : undefined;
@@ -170,7 +171,7 @@ export function ItemScreen({ itemId }: { readonly itemId: string }) {
 export function ApprovalScreen({ actionId }: { readonly actionId: string }) {
   const t = useT();
   const nav = useNav();
-  const q = useQuery(["inbox"], () => api().inbox.get(), actionId);
+  const q = useQuery(["inbox", "automations"], () => api().inbox.get(), actionId);
   // The action returned by the last approve/dismiss/retry, newer than the inbox snapshot.
   const [latest, setLatest] = useState<Action | null>(null);
 

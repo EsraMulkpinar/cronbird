@@ -29,6 +29,19 @@ describe("approval screen", () => {
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
   });
 
+  it("shows the automation's current name after a rename", async () => {
+    const { api } = await renderApp();
+    await openReview("#482 Add retry with backoff to webhook delivery");
+    const inbox = await api.inbox.get();
+    const entry = inbox.entries.find((e) => e.item.title.startsWith("#482"));
+    if (!entry) throw new Error("no entry");
+    const view = await api.automations.get(entry.item.automationId);
+    if (!view?.automation) throw new Error("no automation");
+    const { id, ...input } = view.automation;
+    await api.automations.save({ ...input, name: "Renamed checks" }, id);
+    expect(await screen.findByText(/Renamed checks/)).toBeTruthy();
+  });
+
   it("sends only the changed editable fields", async () => {
     const { api } = await renderApp();
     const approve = vi.spyOn(api.actions, "approve");
