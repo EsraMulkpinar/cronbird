@@ -234,6 +234,7 @@ describe("parseAssistantReply", () => {
       instructions: "Look.",
       readTools: ["github/search_pull_requests", "github/create_comment", "github/merge"],
       actionTools: ["github/create_comment"],
+      scope: "acme/web",
     });
     if (!result.ok || result.reply.kind !== "create") throw new Error("expected a create");
     expect(result.reply.draft.readTools).toEqual([
@@ -264,6 +265,7 @@ describe("parseAssistantReply", () => {
           "github/invented",
           "github/create_comment",
         ],
+        scope: "acme/web",
       },
       ctx,
     );
@@ -277,6 +279,88 @@ describe("parseAssistantReply", () => {
     ]);
     expect(result.reply.missing).toEqual([]);
     expect(JSON.parse(replyAsMessage(result.reply)).writeTools).toEqual(["github/create_comment"]);
+  });
+
+  describe("scope", () => {
+    const prReview = {
+      kind: "create",
+      name: "Review PRs",
+      summary: "Reviews pull requests",
+      cron: "0 9 * * 1-5",
+      instructions: "Review the open pull requests and prepare a review.",
+      readTools: ["github/search_pull_requests"],
+      writeTools: ["github/create_comment"],
+    };
+
+    it("asks which repository when a PR automation names none", () => {
+      for (const scope of [undefined, null, "", "all", "all repositories", "*", "acme/*", "acme"]) {
+        const result = parse({ ...prReview, ...(scope === undefined ? {} : { scope }) });
+        expect(result).toMatchObject({
+          ok: true,
+          reply: { kind: "question", text: expect.stringMatching(/owner\/name/) },
+        });
+      }
+    });
+
+    it("asks in Turkish, also when GitHub is not connected yet", () => {
+      const result = parse(
+        { ...prReview, readTools: [], writeTools: [], needs: ["GitHub"] },
+        context({ language: "tr" }),
+      );
+      expect(result).toMatchObject({
+        ok: true,
+        reply: { kind: "question", text: expect.stringMatching(/Hangi depoda/) },
+      });
+    });
+
+    it("names the repository in the instructions and limits every search to it", () => {
+      const result = parse({ ...prReview, scope: "acme/web" });
+      if (!result.ok || result.reply.kind !== "create") throw new Error("expected a create");
+      expect(result.reply.draft.prompt).toContain("Work only in acme/web");
+      expect(result.reply.draft.prompt).toContain("repo:acme/web");
+    });
+
+    it("asks for a project for issue work outside code hosts, by the words", () => {
+      const result = parse({
+        kind: "create",
+        name: "Triage",
+        summary: "Triages issues",
+        cron: "0 9 * * *",
+        instructions: "Look at new issues and suggest labels.",
+        needs: ["Linear"],
+      });
+      expect(result).toMatchObject({ ok: true, reply: { kind: "question" } });
+      const scoped = parse({
+        kind: "create",
+        name: "Triage",
+        summary: "Triages issues",
+        cron: "0 9 * * *",
+        instructions: "Look at new issues and suggest labels.",
+        needs: ["Linear"],
+        scope: "Mobile team",
+      });
+      if (!scoped.ok || scoped.reply.kind !== "create") throw new Error("expected a create");
+      expect(scoped.reply.draft.prompt).toContain("Work only in Mobile team");
+    });
+
+    it("leaves other automations alone", () => {
+      const result = parse({
+        kind: "create",
+        name: "Notes",
+        summary: "Summarizes notes",
+        cron: "0 9 * * *",
+        instructions: "Summarize yesterday's notes.",
+        needs: ["Notion"],
+      });
+      if (!result.ok || result.reply.kind !== "create") throw new Error("expected a create");
+      expect(result.reply.draft.prompt).toBe("Summarize yesterday's notes.");
+    });
+
+    it("is part of the prompt contract", () => {
+      const prompt = buildAssistantPrompt([{ role: "user", text: "x" }], context());
+      expect(prompt).toContain('"scope"');
+      expect(prompt).toMatch(/Never "all repositories"/);
+    });
   });
 
   it("still understands the describe-it draft shape", () => {

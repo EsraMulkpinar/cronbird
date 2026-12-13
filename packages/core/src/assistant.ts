@@ -223,7 +223,8 @@ Reply with ONE JSON object, no Markdown, in one of these shapes:
    "cron":"<minute hour day-of-month month day-of-week>","timeZone":"<IANA, normally ${ctx.timeZone}>",
    "instructions":"<what to look for and report, a few plain sentences>",
    "readTools":["<integration>/<tool>", ...],"writeTools":["<integration>/<tool>", ...],
-   "needs":["<integration name it needs that is not connected or has no read tools on>", ...]}
+   "needs":["<integration name it needs that is not connected or has no read tools on>", ...],
+   "scope":"<the one repository (GitHub: owner/name) or project it works in; null when not about code, pull requests or issues>"}
 - A change to an existing automation: its id and only the fields that change:
   {"kind":"update","automationId":"<id>","summary":"<one short sentence>",
    "name"?:"...","cron"?:"...","timeZone"?:"...","instructions"?:"...","readTools"?:["<integration>/<tool>", ...],
@@ -254,6 +255,12 @@ Rules:
 - Schedules: "every morning at 9" -> "0 9 * * *"; "weekdays at 9" -> "0 9 * * 1-5";
   "only Mondays at 10" -> "0 10 * * 1"; "every Friday 5pm" -> "0 17 * * 5".
   A window past midnight lists hours: "0 22,0,2,4,6 * * *".
+- Scope: an automation about pull requests, issues, commits or repositories
+  works in exactly one repository (or one project or team), set in "scope"
+  ("owner/name" for GitHub) and named in the instructions, which limit every
+  search and every change to it. Never "all repositories" or "all my pull
+  requests": other repositories may be private or not the user's to touch.
+  If the user did not name one, ask which repository with a question.
 - When the user gives no time for a new automation, choose a sensible one.
 - When several automations could match and it matters, ask which one.
 
@@ -295,6 +302,7 @@ const replySchema = z.discriminatedUnion("kind", [
     readTools: toolList.default([]),
     writeTools: toolList.default([]),
     needs: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
+    scope: z.string().trim().max(120).nullish(),
   }),
   z.object({
     kind: z.literal("update"),
@@ -370,7 +378,9 @@ export function parseAssistantReply(text: string, ctx: AssistantContext): Parsed
         reply: { kind: "answer", text: r.text, links: checkLinks(r.links, ctx) },
       };
     case "create": {
-      const result = draftFromFields(r, ctx);
+      const scoped = scopeCreate(r, ctx);
+      if (scoped.kind === "question") return { ok: true, reply: scoped };
+      const result = draftFromFields({ ...r, instructions: scoped.instructions }, ctx);
       if (!result.ok) return result;
       if (result.reply.kind !== "draft") return { ok: false, error: "unexpected draft" };
       const { kind: _kind, ...rest } = result.reply;
@@ -398,6 +408,71 @@ export function parseAssistantReply(text: string, ctx: AssistantContext): Parsed
       };
     }
   }
+}
+
+/** Words that mean "everywhere", which a scope must never be. */
+const EVERYWHERE =
+  /^(\*|all|any|every|everything|everywhere|all repos|all repositories|tüm|tümü|hepsi|bütün|her)\b|\*/i;
+const GITHUB_REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
+const CODE_TOOL = /pull|issue|repo|review|commit|branch|merge/i;
+const CODE_HOST = /github|gitlab|bitbucket/i;
+const CODE_WORDS =
+  /\b(pull requests?|PRs?|PR'(?:lar|ler)\w*|issues?|issue'(?:lar|ler)\w*|repos?|repository|repositories|depo\w*)\b/i;
+
+/**
+ * An automation about pull requests or issues must name the one repository
+ * (or project) it works in, and its instructions must say so; never "all
+ * repositories" (an automation once reviewed pull requests in every repository
+ * the user could see). Without a usable scope, the reply becomes the question
+ * which repository to use.
+ */
+export function scopeCreate(
+  r: {
+    readonly instructions: string;
+    readonly readTools?: readonly string[];
+    readonly writeTools?: readonly string[];
+    readonly needs?: readonly string[];
+    readonly scope?: string | null | undefined;
+  },
+  ctx: Pick<AssistantContext, "language" | "integrations">,
+): { kind: "question"; text: string } | { kind: "ok"; instructions: string } {
+  const tools = [...(r.readTools ?? []), ...(r.writeTools ?? [])];
+  const onCodeHost = (ref: string) => {
+    const integrationId = ref.slice(0, Math.max(0, ref.indexOf("/")));
+    const name = ctx.integrations.find((i) => i.id === integrationId)?.name ?? integrationId;
+    return CODE_HOST.test(name) || CODE_HOST.test(integrationId);
+  };
+  const github = tools.some(onCodeHost) || (r.needs ?? []).some((n) => CODE_HOST.test(n));
+  const aboutCode =
+    github ||
+    tools.some((t) => CODE_TOOL.test(t.slice(t.indexOf("/") + 1))) ||
+    CODE_WORDS.test(r.instructions);
+  if (!aboutCode) return { kind: "ok", instructions: r.instructions };
+  const scope = (r.scope ?? "").trim();
+  const usable = scope !== "" && !EVERYWHERE.test(scope) && (!github || GITHUB_REPO.test(scope));
+  if (!usable) {
+    return {
+      kind: "question",
+      text:
+        ctx.language === "tr"
+          ? github
+            ? "Hangi depoda çalışsın? sahip/depo biçiminde yaz (örn. acme/web). Tüm depolara bakan bir otomasyon kurmuyorum."
+            : "Hangi proje ya da ekipte çalışsın? Her yere bakan bir otomasyon kurmuyorum."
+          : github
+            ? "Which repository should it work in? Write it as owner/name (e.g. acme/web). I don't set up automations that look at all of your repositories."
+            : "Which project or team should it work in? I don't set up automations that look everywhere.",
+    };
+  }
+  const rule =
+    ctx.language === "tr"
+      ? `Yalnızca ${scope} içinde çalış: her aramayı ${github ? `repo:${scope} ile ` : ""}buraya sınırla, başka depo ya da projelere bakma ve onlarda değişiklik önerme.`
+      : `Work only in ${scope}: limit every search to it${github ? ` (repo:${scope})` : ""}, and never look at or propose changes in any other repository or project.`;
+  return {
+    kind: "ok",
+    instructions: `${r.instructions}
+
+${rule}`,
+  };
 }
 
 function updateReply(
