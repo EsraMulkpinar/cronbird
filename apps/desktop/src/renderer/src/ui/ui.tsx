@@ -13,6 +13,7 @@ import { cx, plainErrorKey } from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
 import { Icon, type IconName } from "./icons.js";
+import { Markdown } from "./markdown.js";
 
 type Variant = "primary" | "default" | "danger" | "ghost";
 
@@ -232,7 +233,8 @@ export function Disclosure({
   open: controlledOpen,
   onOpenChange,
 }: {
-  readonly summary: ReactNode;
+  /** A function gets whether it is open, e.g. for "Show more" / "Show less". */
+  readonly summary: ReactNode | ((open: boolean) => ReactNode);
   readonly children: ReactNode;
   readonly defaultOpen?: boolean;
   readonly className?: string;
@@ -257,7 +259,7 @@ export function Disclosure({
         onClick={() => setOpen(!open)}
       >
         <Icon name={open ? "chevron" : "next"} size={14} />
-        {summary}
+        {typeof summary === "function" ? summary(open) : summary}
       </button>
       {open ? (
         <div id={id} className="disclosure-body">
@@ -554,9 +556,12 @@ export function ShowMore({
 export function LongText({
   text,
   className,
+  markdown = false,
 }: {
   readonly text: string;
   readonly className?: string;
+  /** Render the text's Markdown (an automation's item body). */
+  readonly markdown?: boolean;
 }) {
   const t = useT();
   const long = text.length > 280 || text.split("\n").length > 5;
@@ -564,9 +569,15 @@ export function LongText({
   const id = useId();
   return (
     <div className={cx("long-text", className)}>
-      <p id={id} className={cx("pre", long && !open && "clamped")}>
-        {text}
-      </p>
+      {markdown ? (
+        <div id={id} className={cx(long && !open && "clamped-md")}>
+          <Markdown text={text} />
+        </div>
+      ) : (
+        <p id={id} className={cx("pre", long && !open && "clamped")}>
+          {text}
+        </p>
+      )}
       {long ? (
         <button
           type="button"

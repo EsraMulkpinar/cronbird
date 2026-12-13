@@ -6,6 +6,7 @@ import { cx, dateTime, plainError, relativeTime } from "../format.js";
 import { useT } from "../locale.js";
 import { type Nav, useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
+import { Markdown, plainMarkdown } from "../ui/markdown.js";
 import { ActionStateChip } from "../ui/status.js";
 import {
   Button,
@@ -222,7 +223,7 @@ function EntryRow({
         : seen
           ? "is-read"
           : "is-new";
-  const line = item.reason || item.body.split("\n")[0] || "";
+  const line = plainMarkdown(item.reason || item.body.split("\n").find((l) => l.trim()) || "");
 
   return (
     <li className={cx("row", kind, nested && "is-nested")}>
@@ -236,7 +237,7 @@ function EntryRow({
         </span>
         <span className="row-sub">
           <span className="row-source">{entry.automationName}</span>
-          {line ? <span className="row-line">{line}</span> : null}
+          {line ? <span className="row-line is-wrap">{line}</span> : null}
         </span>
         <span className="sr-only">{t(`tone.${item.tone}`)}</span>
       </button>
@@ -314,11 +315,12 @@ export function ItemContent({
       {item.reason ? <p className="item-reason">{item.reason}</p> : null}
       {item.body ? (
         compact ? (
-          <Disclosure summary={t("common.showMore")}>
-            <LongText text={item.body} className="item-body" />
+          // Opened, the whole body shows: no second "Show more" inside.
+          <Disclosure summary={(open) => t(open ? "common.showLess" : "common.showMore")}>
+            <Markdown text={item.body} className="item-body" />
           </Disclosure>
         ) : (
-          <LongText text={item.body} className="item-body" />
+          <LongText text={item.body} className="item-body" markdown />
         )
       ) : null}
       {item.links.length > 0 ? (
