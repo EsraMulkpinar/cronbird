@@ -245,6 +245,14 @@ function weekdayNames(days: readonly number[], locale: string): string {
     .join(", ");
 }
 
+/** "Every Friday at 17:00" for one day, like "Every day at 09:00"; else "Mon, Wed at 09:30". */
+function daysText(days: readonly number[], time: string, t: Translator): string {
+  const [only] = days;
+  if (days.length === 1 && only !== undefined)
+    return t("schedule.words.weekly", { day: weekdayName(only, t.locale, "long"), time });
+  return t("schedule.words.days", { days: weekdayNames(days, t.locale), time });
+}
+
 /** "09:00" or "09:00 and 14:00" for one minute and a list of hours, else null. */
 function timesOf(m: string, h: string, locale: string): string | null {
   const num = (v: string, max: number) =>
@@ -272,10 +280,7 @@ export function scheduleText(cron: string, t: Translator): string {
     case "daily":
       return t("schedule.words.daily", { time: parts.time });
     case "days":
-      return t("schedule.words.days", {
-        days: weekdayNames(parts.weekdays, t.locale),
-        time: parts.time,
-      });
+      return daysText(parts.weekdays, parts.time, t);
     case "hours": {
       const [fh = 0, fm = 0] = parts.time.split(":").map(Number);
       const to = Number(parts.until.split(":")[0]);
@@ -332,8 +337,7 @@ export function scheduleText(cron: string, t: Translator): string {
     if (dow === "*") return t("schedule.words.daily", { time });
     if (dow === "1-5") return t("schedule.words.weekdays", { time });
     const days = parseWeekdays(dow);
-    if (days && days.length > 0)
-      return t("schedule.words.days", { days: weekdayNames(days, t.locale), time });
+    if (days && days.length > 0) return daysText(days, time, t);
   }
   return t("schedule.words.custom");
 }

@@ -544,6 +544,7 @@ export const en = {
   "approval.mustBe.null": "Leave this as null.",
   "schedule.preset.days": "On days I choose",
   "schedule.words.days": "{days} at {time}",
+  "schedule.words.weekly": "Every {day} at {time}",
   "editor.nextDay": "(next day)",
   "editor.advanced": "Advanced",
   "editor.error.noDay": "Choose at least one day.",

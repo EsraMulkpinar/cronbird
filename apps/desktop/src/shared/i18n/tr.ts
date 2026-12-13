@@ -545,6 +545,7 @@ export const tr: Messages = {
   "approval.mustBe.object": 'Süslü parantez içinde alanlar yaz, örneğin {"ad": "değer"}.',
   "approval.mustBe.null": "Bunu null olarak bırak.",
   "schedule.preset.days": "Seçtiğim günlerde",
+  "schedule.words.weekly": "Her {day} {time}",
   "schedule.words.days": "{days} {time}",
   "editor.nextDay": "(ertesi gün)",
   "editor.advanced": "Gelişmiş",

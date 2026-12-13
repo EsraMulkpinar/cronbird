@@ -100,6 +100,8 @@ describe("schedule presets", () => {
     expect(presetCron({ ...parts, weekdays: [1, 2, 3, 4, 5] }, "")).toBe("30 9 * * 1-5");
     expect(presetCron({ ...parts, weekdays: [] }, "")).toBe("30 9 * * *");
     expect(scheduleText("30 9 * * 1,3,5", en)).toBe("Mon, Wed, Fri at 09:30");
+    expect(scheduleText("0 17 * * 5", en)).toBe("Every Friday at 17:00");
+    expect(scheduleText("0 17 * * 5", translator("tr"))).toBe("Her Cuma 17:00");
     expect(scheduleText("0 10 * * 0,6", en)).toBe("Sat, Sun at 10:00");
   });
 
