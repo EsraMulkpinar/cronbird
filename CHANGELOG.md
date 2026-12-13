@@ -92,6 +92,18 @@ GitHub release notes.
   turn on just those, instead of unrelated tools that could not do its job.
 - An automation can be paused from its own page; its next run shows in its own
   time zone, in 24-hour time.
+- Automations the assistant creates for pull requests or issues work in one
+  named repository (or project); without one it asks which, never "all".
+- Connecting an app from the assistant card also turns on, as asks first, the
+  change tools the card asked for.
+- Inbox items render their Markdown; a row's reason wraps to two lines.
+- Draft tools say "Create draft" / "Draft created"; "Open in GitHub" appears
+  after sending to GitHub; Turkish suffixes follow how names are said
+  (Slack'te); the Turkish UI no longer shows English tool names title-cased.
+- "Every Friday at 17:00" for one-day weekly schedules; one-off schedules turn
+  the automation off after their run instead of repeating next year.
+- "Show more" turns into "Show less", without a second one inside; the sidebar
+  highlights where a screen belongs; the review screen follows a rename.
 
 ### Security
 
