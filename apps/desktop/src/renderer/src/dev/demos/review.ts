@@ -84,5 +84,46 @@ export function reviewDemo(tr: boolean): Demo {
     automations: [prReview(tr)],
     drafted: "pr-review",
     toolsOff: ["github"],
+    connectFirst: ["github"],
   };
+}
+
+/** Two more schedules next to the review, for the overview video's automations list. */
+function moreSchedules(tr: boolean): DemoAutomation[] {
+  return [
+    {
+      id: "weekly-prs",
+      name: tr ? "Haftalık PR özeti" : "Weekly pull request summary",
+      description: tr
+        ? "acme/todo-api'de bu hafta birleşen ve bekleyen PR'ları özetler."
+        : "Summarizes the pull requests merged and waiting in acme/todo-api this week.",
+      cron: "0 17 * * 5",
+      reads: [["github", "search_pull_requests"]],
+      asks: [],
+      prompt: tr
+        ? "acme/todo-api'de bu hafta birleşen ve bekleyen PR'ları özetle."
+        : "Summarize the pull requests merged and waiting in acme/todo-api this week.",
+      items: [],
+    },
+    {
+      id: "release-notes",
+      name: tr ? "Sürüm notları taslağı" : "Release notes draft",
+      description: tr
+        ? "Sürümden önce bir kez, birleşen PR'lardan sürüm notları taslağı hazırlar."
+        : "Once, before the release, drafts release notes from the merged pull requests.",
+      cron: "0 10 20 12 *",
+      reads: [["github", "pull_request_read"]],
+      asks: [],
+      prompt: tr
+        ? "acme/todo-api'de birleşen PR'lardan sürüm notları taslağı hazırla."
+        : "Draft release notes from the merged pull requests in acme/todo-api.",
+      items: [],
+    },
+  ];
+}
+
+/** `?demo=overview`: the review demo with a weekly and a one-off schedule beside it. */
+export function overviewDemo(tr: boolean): Demo {
+  const base = reviewDemo(tr);
+  return { ...base, automations: [...base.automations, ...moreSchedules(tr)] };
 }

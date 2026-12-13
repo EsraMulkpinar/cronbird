@@ -1533,7 +1533,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         nextDueAt: null,
         filePath: `~/Cronbird/automations/${a.id}.md`,
       });
-      demoRun(a, a.id);
+      // An automation that has not run yet has nothing in the inbox.
+      if (a.items.length > 0) demoRun(a, a.id);
     }
   }
 
@@ -2234,7 +2235,17 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         await wait(undefined, latency * 3);
         if (view.connection.state === "needs-auth") return { ...view };
         const tr = view.integration.transport;
-        if (view.integration.tools.length === 0 && tr.type === "http" && tr.oauthClient) {
+        // A demo app connected from the catalog brings the demo's own tools, all off and new.
+        const demoApp =
+          tr.type === "http" ? demo?.apps.find((app) => app.url === tr.url) : undefined;
+        if (view.integration.tools.length === 0 && demoApp) {
+          view.integration = {
+            ...view.integration,
+            tools: demoApp.tools.map(([name, description, cls]) =>
+              tool(name, description, "blocked", "new", cls === "read"),
+            ),
+          };
+        } else if (view.integration.tools.length === 0 && tr.type === "http" && tr.oauthClient) {
           // Gmail's server: reads marked read-only, sends and drafts not.
           const read = (name: string, description: string) => ({
             ...tool(name, description, "blocked", "new"),

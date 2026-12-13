@@ -8,7 +8,15 @@
  * drafts it from one sentence, and its items arrive once the card is confirmed.
  */
 
-export type DemoName = "sentry" | "ci" | "mentions" | "weekly" | "today" | "gmail" | "review";
+export type DemoName =
+  | "sentry"
+  | "ci"
+  | "mentions"
+  | "weekly"
+  | "today"
+  | "gmail"
+  | "review"
+  | "overview";
 
 export const DEMO_NAMES: readonly DemoName[] = [
   "sentry",
@@ -18,6 +26,7 @@ export const DEMO_NAMES: readonly DemoName[] = [
   "today",
   "gmail",
   "review",
+  "overview",
 ];
 
 /** An app and a tool of it, e.g. ["linear", "create_issue"]. */
