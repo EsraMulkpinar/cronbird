@@ -320,10 +320,14 @@ describe("humanizeToolName in Turkish", () => {
     expect(humanizeToolName("search_threads", "tr")).toBe("İleti dizileri ara");
     expect(humanizeToolName("listPullRequests", "tr")).toBe("PR'lar listele");
     expect(humanizeToolName("reply", "tr")).toBe("Yanıtla");
+    expect(humanizeToolName("pull_request_read", "tr")).toBe("PR oku");
+    expect(humanizeToolName("pull_request_review_write", "tr")).toBe("PR incelemesi yaz");
+    expect(humanizeToolName("add_comment_to_pending_review", "tr")).toBe("Yorum ekle");
+    expect(humanizeToolName("get_file_contents", "tr")).toBe("Dosya içeriği getir");
+    expect(humanizeToolName("get_me", "tr")).toBe("Profil getir");
   });
 
   it("keeps the tool's own name rather than English words", () => {
-    expect(humanizeToolName("pull_request_review_write", "tr")).toBe("pull_request_review_write");
     expect(humanizeToolName("create_widget", "tr")).toBe("create_widget");
   });
 });

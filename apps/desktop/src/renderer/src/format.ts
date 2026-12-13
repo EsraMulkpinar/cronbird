@@ -469,6 +469,8 @@ const TR_NOUNS: Readonly<Record<string, string>> = {
   channels: "kanallar",
   comment: "yorum",
   comments: "yorumlar",
+  contents: "içerik",
+  content: "içerik",
   database: "veritabanı",
   document: "belge",
   documents: "belgeler",
@@ -493,6 +495,7 @@ const TR_NOUNS: Readonly<Record<string, string>> = {
   pages: "sayfalar",
   pr: "PR",
   prs: "PR'lar",
+  profile: "profil",
   project: "proje",
   projects: "projeler",
   repo: "depo",
@@ -528,18 +531,25 @@ function trPossessive(noun: string): string {
   return `${stem}${suffix}`;
 }
 
-function trToolName(words: readonly string[]): string | null {
+function trToolName(input: readonly string[]): string | null {
+  // "pull_request_read": GitHub names some tools noun first, verb last.
+  const last = input.at(-1);
+  const words =
+    last && !TR_VERBS[input[0] ?? ""] && TR_VERBS[last] ? [last, ...input.slice(0, -1)] : input;
   const [verb, ...rest] = words;
   const v = verb ? TR_VERBS[verb] : undefined;
   if (!v) return null;
-  // "pull request(s)" is one noun.
+  // "pull request(s)" is one noun; "get_me" is the user's profile.
   const joined = rest
     .join(" ")
     .replace(/\bpull requests\b/g, "prs")
-    .replace(/\bpull request\b/g, "pr");
-  const nouns = joined
+    .replace(/\bpull request\b/g, "pr")
+    .replace(/^me$/, "profile");
+  // What it is added to stays out: "add_comment_to_pending_review" → "Yorum ekle".
+  const object = joined.split(/\b(?:to|into|on|in)\b/)[0] ?? "";
+  const nouns = object
     .split(" ")
-    .filter((w) => w && !["a", "an", "the", "to", "for", "my", "me"].includes(w))
+    .filter((w) => w && !["a", "an", "the", "for", "my", "me"].includes(w))
     .map((w) => TR_NOUNS[w]);
   if (nouns.some((n) => n === undefined)) return null;
   const known = nouns as string[];
