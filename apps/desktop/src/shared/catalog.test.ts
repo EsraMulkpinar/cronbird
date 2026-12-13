@@ -58,4 +58,10 @@ describe("tool catalog", () => {
     expect(monogram("monday.com")).toBe("M");
     expect(monogram("GitHub")).toBe("G");
   });
+
+  it("says Gmail can reply, not only draft", () => {
+    const gmail = CATALOG.find((e) => e.id === "gmail");
+    expect(gmail?.description.en).toBe("Read and reply to email");
+    expect(gmail?.description.tr).toBe("E-posta okuma ve yanıtlama");
+  });
 });

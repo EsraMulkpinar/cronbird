@@ -48,7 +48,7 @@ export const CATALOG: readonly CatalogEntry[] = [
   {
     id: "gmail",
     name: "Gmail",
-    description: { en: "Read and draft email", tr: "E-posta okuma ve taslak" },
+    description: { en: "Read and reply to email", tr: "E-posta okuma ve yanıtlama" },
     url: "https://gmailmcp.googleapis.com/mcp/v1",
     auth: "oauth-client",
     allowedLinkHosts: ["mail.google.com"],
