@@ -23,6 +23,7 @@ function harness(
 ) {
   const state = new Map<string, string>();
   const started: string[] = [];
+  const finished: string[] = [];
   let now = new Date("2026-03-02T09:00:10Z");
   const scheduler = new Scheduler({
     automations: () => options.automations ?? [automation],
@@ -31,11 +32,13 @@ function harness(
     isRunning: () => options.running ?? false,
     paused: () => options.paused ?? false,
     start: (a, trigger) => started.push(`${a.id}:${trigger}@${now.toISOString()}`),
+    finishOnce: (a) => finished.push(a.id),
     now: () => now,
   });
   return {
     scheduler,
     started,
+    finished,
     state,
     setNow: (iso: string) => {
       now = new Date(iso);
@@ -44,6 +47,37 @@ function harness(
 }
 
 describe("Scheduler", () => {
+  it("turns a one-off off when its time comes, and repeating ones never", () => {
+    const once = {
+      ...automation,
+      id: "once",
+      schedule: { ...automation.schedule, cron: "0 10 2 3 *" },
+    };
+    const h = harness({ automations: [once, automation] });
+    h.scheduler.tick();
+    h.setNow("2026-03-02T10:00:05Z");
+    h.scheduler.tick();
+    expect(h.started).toEqual([
+      "once:schedule@2026-03-02T10:00:05.000Z",
+      "a1:schedule@2026-03-02T10:00:05.000Z",
+    ]);
+    expect(h.finished).toEqual(["once"]);
+  });
+
+  it("also turns a one-off off when its time passed while paused", () => {
+    const once = {
+      ...automation,
+      id: "once",
+      schedule: { ...automation.schedule, cron: "0 10 2 3 *" },
+    };
+    const h = harness({ automations: [once], paused: true });
+    h.scheduler.tick();
+    h.setNow("2026-03-02T10:00:05Z");
+    h.scheduler.tick();
+    expect(h.started).toEqual([]);
+    expect(h.finished).toEqual(["once"]);
+  });
+
   it("does not run a newly seen automation, then runs it when due", () => {
     const h = harness();
     h.scheduler.tick();

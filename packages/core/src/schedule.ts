@@ -26,6 +26,20 @@ export function isValidTimeZone(timeZone: string): boolean {
   }
 }
 
+/**
+ * A one-off: one minute of one hour on one day of one month, any weekday
+ * ("0 10 13 12 *"), the way the assistant writes "once". Cron would repeat it
+ * every year; Cronbird turns the automation off after that run instead.
+ */
+export function isOneOffCron(cron: string): boolean {
+  const fields = cron.trim().split(/\s+/);
+  if (fields.length !== 5) return false;
+  const [m = "", h = "", dom = "", mon = "", dow = ""] = fields;
+  const num = (v: string, min: number, max: number) =>
+    /^\d{1,2}$/.test(v) && Number(v) >= min && Number(v) <= max;
+  return num(m, 0, 59) && num(h, 0, 23) && num(dom, 1, 31) && num(mon, 1, 12) && dow === "*";
+}
+
 /** The first time the schedule is due strictly after `after`. */
 export function nextDue(schedule: Schedule, after: Date): Date | null {
   return cronOf(schedule).nextRun(after);

@@ -1,4 +1,4 @@
-import { type Automation, baselineDue, decideDue, nextDue } from "@cronbird/core";
+import { type Automation, baselineDue, decideDue, isOneOffCron, nextDue } from "@cronbird/core";
 
 export interface SchedulerDeps {
   automations(): readonly Automation[];
@@ -8,6 +8,11 @@ export interface SchedulerDeps {
   /** Paused: due times pass without running (and are not caught up later). */
   paused(): boolean;
   start(automation: Automation, trigger: "schedule" | "catch-up"): void;
+  /**
+   * A one-off's due time came (run, or skipped while paused or busy): turn it
+   * off, so its yearly cron does not run it again next year.
+   */
+  finishOnce?(automation: Automation): void;
   now(): Date;
   log?(line: string): void;
 }
@@ -67,8 +72,10 @@ export class Scheduler {
       }
       const decision = decideDue(automation.schedule, new Date(stored), now);
       if (decision.kind === "none") continue;
+      const once = isOneOffCron(automation.schedule.cron);
       if (paused) {
         this.#deps.setLastDueAt(automation.id, decision.dueAt.toISOString());
+        if (once) this.#deps.finishOnce?.(automation);
         continue;
       }
       if (this.#deps.isRunning(automation.id)) {
@@ -77,10 +84,12 @@ export class Scheduler {
           `${automation.id}: due at ${decision.dueAt.toISOString()} skipped, still running`,
         );
         this.#deps.setLastDueAt(automation.id, decision.dueAt.toISOString());
+        if (once) this.#deps.finishOnce?.(automation);
         continue;
       }
       this.#deps.setLastDueAt(automation.id, decision.dueAt.toISOString());
       this.#deps.start(automation, decision.trigger);
+      if (once) this.#deps.finishOnce?.(automation);
     }
   }
 

@@ -200,6 +200,17 @@ async function main(): Promise<void> {
         .start(automation, trigger)
         .catch((error) => log.error("run failed to start", error));
     },
+    // The run already has its automation; turning the file off only stops next year's.
+    finishOnce: (automation) => {
+      const file = repo.get(automation.id);
+      if (!file?.automation?.enabled) return;
+      const { id, ...rest } = file.automation;
+      const result = repo.save({ ...rest, enabled: false }, id);
+      if (result.ok) {
+        log.info(`${id}: one-off schedule done, turned off`);
+        changed("automations");
+      } else log.error(`${id}: could not turn off after its one-off run`, result.errors);
+    },
     now: () => new Date(),
     log: (line) => log.info(line),
   });

@@ -1,12 +1,35 @@
 import { describe, expect, it } from "vitest";
 import type { Schedule } from "./domain.js";
-import { decideDue, nextDue, previousDue, upcoming, validateSchedule } from "./schedule.js";
+import {
+  decideDue,
+  isOneOffCron,
+  nextDue,
+  previousDue,
+  upcoming,
+  validateSchedule,
+} from "./schedule.js";
 
 const weekdayNine: Schedule = {
   cron: "0 9 * * 1-5",
   timeZone: "Europe/Istanbul",
   catchUpMinutes: 120,
 };
+
+describe("isOneOffCron", () => {
+  it("is one time on one day of one month", () => {
+    expect(isOneOffCron("0 10 13 12 *")).toBe(true);
+    for (const cron of [
+      "0 10 13 * *",
+      "0 10 * * 5",
+      "0 9,14 13 12 *",
+      "0 10 13 12 1",
+      "* 10 13 12 *",
+      "0 10 32 12 *",
+    ]) {
+      expect(isOneOffCron(cron)).toBe(false);
+    }
+  });
+});
 
 describe("validateSchedule", () => {
   it("accepts a five-field expression and a real time zone", () => {

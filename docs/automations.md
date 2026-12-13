@@ -31,23 +31,24 @@ Find review comments on my open pull requests that are waiting for my answer.
 The schema is strict: an unknown key is an error, and YAML aliases are refused.
 The source of truth is `packages/core/src/automation-file.ts`.
 
-| Key                       | Required | Default | Meaning                                                                                                                                                    |
-| ------------------------- | -------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                    | yes      |         | Shown in the app. 1-120 characters.                                                                                                                        |
-| `description`             | no       | `""`    | One line about what it does. Up to 500 characters.                                                                                                         |
-| `enabled`                 | no       | `true`  | `false` stops scheduled runs; manual runs still work.                                                                                                      |
-| `provider`                | yes      |         | `claude-cli`, `codex-cli` or `openai-api`. See [providers](providers.md).                                                                                  |
-| `model`                   | no       | `""`    | Model name passed to the provider. Empty means the provider's default.                                                                                     |
-| `schedule.cron`           | yes      |         | Five-field cron: minute, hour, day of month, month, weekday. `0 9 * * 1-5` is 09:00 on weekdays.                                                           |
-| `schedule.timeZone`       | yes      |         | IANA time zone, e.g. `Europe/Istanbul`, `America/New_York`, `UTC`.                                                                                         |
-| `schedule.catchUpMinutes` | no       | `120`   | A run missed while the computer slept or the app was closed is run once on start-up if it is at most this old. `0` turns catch-up off. Max 10080 (a week). |
-| `tools.read`              | no       | `[]`    | Tools the agent may call, as `<integration>/<tool>`. Each must be classified **read** in the integration. Up to 100.                                       |
-| `tools.actions`           | no       | `[]`    | Tools the agent may _propose_. Cronbird calls them only after you approve. Each must be classified **write**. Up to 50. A tool cannot be in both lists.    |
-| `limits.timeoutSeconds`   | no       | `600`   | The run is stopped after this. 30-3600.                                                                                                                    |
-| `limits.maxBudgetUsd`     | no       | `1`     | Spending cap passed to providers that support one. 0.01-100.                                                                                               |
-| `limits.maxItems`         | no       | `50`    | Items accepted per run. 1-200.                                                                                                                             |
-| `limits.maxToolCalls`     | no       | `60`    | Read calls allowed per run. 1-500.                                                                                                                         |
-| `language`                | no       | `en`    | Language for titles, reasons and drafts (BCP 47, e.g. `tr`).                                                                                               |
+| Key                       | Required | Default | Meaning                                                                                                                                                                         |
+| ------------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                    | yes      |         | Shown in the app. 1-120 characters.                                                                                                                                             |
+| `description`             | no       | `""`    | One line about what it does. Up to 500 characters.                                                                                                                              |
+| `enabled`                 | no       | `true`  | `false` stops scheduled runs; manual runs still work.                                                                                                                           |
+| `provider`                | yes      |         | `claude-cli`, `codex-cli` or `openai-api`. See [providers](providers.md).                                                                                                       |
+| `model`                   | no       | `""`    | Model name passed to the provider. Empty means the provider's default.                                                                                                          |
+| `schedule.cron`           | yes      |         | Five-field cron: minute, hour, day of month, month, weekday. `0 9 * * 1-5` is 09:00 on weekdays.                                                                                |
+| (one-off)                 |          |         | One time on one date, any weekday (`0 10 13 12 *`), is a one-off: shown as "(once)", and the automation is turned off when that time comes, so it does not run again next year. |
+| `schedule.timeZone`       | yes      |         | IANA time zone, e.g. `Europe/Istanbul`, `America/New_York`, `UTC`.                                                                                                              |
+| `schedule.catchUpMinutes` | no       | `120`   | A run missed while the computer slept or the app was closed is run once on start-up if it is at most this old. `0` turns catch-up off. Max 10080 (a week).                      |
+| `tools.read`              | no       | `[]`    | Tools the agent may call, as `<integration>/<tool>`. Each must be classified **read** in the integration. Up to 100.                                                            |
+| `tools.actions`           | no       | `[]`    | Tools the agent may _propose_. Cronbird calls them only after you approve. Each must be classified **write**. Up to 50. A tool cannot be in both lists.                         |
+| `limits.timeoutSeconds`   | no       | `600`   | The run is stopped after this. 30-3600.                                                                                                                                         |
+| `limits.maxBudgetUsd`     | no       | `1`     | Spending cap passed to providers that support one. 0.01-100.                                                                                                                    |
+| `limits.maxItems`         | no       | `50`    | Items accepted per run. 1-200.                                                                                                                                                  |
+| `limits.maxToolCalls`     | no       | `60`    | Read calls allowed per run. 1-500.                                                                                                                                              |
+| `language`                | no       | `en`    | Language for titles, reasons and drafts (BCP 47, e.g. `tr`).                                                                                                                    |
 
 The instructions below the front matter must not be empty and can be up to
 20000 characters.
