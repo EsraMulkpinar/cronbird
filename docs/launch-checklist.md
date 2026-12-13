@@ -36,8 +36,8 @@ secret**. Variables go to the **Variables** tab of the same page.
 - [ ] **Check commit author e-mails.** `git log --format='%an <%ae>' | sort -u`.
       To hide a personal address in future commits, use the GitHub `noreply` address
       (GitHub → Settings → Emails → "Keep my email addresses private").
-- [ ] **`STATUS.md`** is a Turkish note for the owner. Delete it (or move what is
-      still useful into issues) before the repository goes public.
+- [x] **`STATUS.md`** (a Turkish note for the owner) and the internal UX review
+      are deleted.
 - [ ] **Decide on the CLI's own traffic.** During runs the `claude` CLI also
       connected to a Google Cloud host besides Anthropic (most likely its own
       telemetry). Cronbird sends none itself. Decide whether runs should set
