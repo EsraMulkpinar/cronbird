@@ -27,8 +27,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # One draft release before the builds, so the three platforms upload to the
+  # same draft instead of each creating its own.
+  draft:
+    name: Create the draft release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the draft if it does not exist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+              --title "${GITHUB_REF_NAME#v}" --notes ""
+
   build:
     name: Build (${{ matrix.os }})
+    needs: draft
     strategy:
       fail-fast: false
       matrix:
