@@ -11,3 +11,10 @@ allowBuilds:
   esbuild: true
   # Squirrel.Windows helper pulled in by electron-builder; we build NSIS installers instead.
   electron-winstaller: false
+
+# Security fixes for build tools that electron-builder pulls in (none of them
+# ships inside the app). glob 7 stays: @electron/asar needs its callback API,
+# and the advisory is about glob's command-line tool, which nothing runs.
+overrides:
+  tar@<8.0.2: 8.1.3
+  minimatch@>=7.0.0 <11.0.8: 11.0.10
