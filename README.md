@@ -107,11 +107,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 - [Writing automations](docs/automations.md): the file format, prompts, test runs, sharing
 - [AI providers](docs/providers.md): setting up `claude`, `codex` or an OpenAI key, and their terms
 - [Threat model](docs/threat-model.md): what Cronbird protects against, and what it does not
-- [Gmail setup](docs/integrations/gmail.md): the Google Cloud client Gmail needs
+- [Gmail setup](docs/integrations/gmail.md): one-click Google sign-in, or your own Google Cloud client
 - [Decision records](docs/adr/), for example the [tool catalog](docs/adr/0009-tool-catalog.md),
   [GitHub sign-in](docs/adr/0010-github-sign-in.md), [tool switches](docs/adr/0011-tool-switches.md)
   [describing an automation](docs/adr/0012-chat-to-automation.md), [chat first](docs/adr/0013-chat-first.md)
-  and [pre-registered OAuth clients](docs/adr/0015-pre-registered-oauth-clients.md)
+  [pre-registered OAuth clients](docs/adr/0015-pre-registered-oauth-clients.md) and the [built-in Google client](docs/adr/0016-built-in-google-client.md)
 - [Changelog](CHANGELOG.md)
 
 ## License

@@ -46,6 +46,9 @@ GitHub release notes.
   (ADR 10).
 - Gmail in the catalog, signed in with an OAuth client you create once in Google
   Cloud; its secret stays in the OS keychain (ADR 15, `docs/integrations/gmail.md`).
+- One-click "Sign in with Google" for Gmail when the build carries Cronbird's own
+  Google client (`CRONBIRD_GOOGLE_CLIENT_ID` / `_SECRET`); "Use my own Google
+  client" stays available (ADR 16).
 - An on/off switch per tool, plus "Turn all on" and "Turn all off". A tool turned
   on can only read when its server marks it read-only; otherwise it asks first.
   MCP tool annotations are recorded and are part of the tool's fingerprint, so a

@@ -127,6 +127,42 @@ If both are configured, the `.pfx` is used.
       approve, and check that tools are listed. See
       [ADR 10](adr/0010-github-sign-in.md).
 
+## 4c. Google OAuth client (for one-click "Sign in with Google" to Gmail)
+
+Until this is done, Gmail works only with a client each user creates in their
+own Google Cloud project ([docs/integrations/gmail.md](integrations/gmail.md)).
+See [ADR 16](adr/0016-built-in-google-client.md).
+
+- [ ] In the [Google Cloud console](https://console.cloud.google.com/), create a
+      project for Cronbird (under the project's own account, not a personal or
+      work one).
+- [ ] **APIs & Services > Library**: enable **Gmail API** and **Gmail MCP API**.
+- [ ] **Google Auth Platform > Branding**: app name **Cronbird**, support e-mail,
+      homepage, privacy policy and terms links, and the authorized domain of the
+      project site. **Audience**: **External**.
+- [ ] **Data Access**: add only `https://www.googleapis.com/auth/gmail.readonly`
+      and `https://www.googleapis.com/auth/gmail.compose`.
+- [ ] **Clients > Create client**: type **Desktop app**, name "Cronbird desktop",
+      tick **Use this client for an AI-powered agent**. Copy the client ID and
+      secret. A Desktop-app secret is not confidential (Google's own docs for
+      installed apps), so it may ship in the app.
+- [ ] Set them for the release build: repository variable
+      `CRONBIRD_GOOGLE_CLIENT_ID` and secret `CRONBIRD_GOOGLE_CLIENT_SECRET`
+      (the release workflow passes both to the build), or commit them in
+      `apps/desktop/src/main/google-oauth.ts`. Picking Gmail then shows one
+      "Sign in with Google" button; "Use my own Google client" stays available.
+- [ ] **While the app is in "Testing"**: at most 100 test users, each added by
+      hand under **Audience > Test users**, and their refresh tokens expire after
+      7 days (Cronbird then shows "Sign in again"). Fine for a beta.
+- [ ] **Before public use**: `gmail.readonly` and `gmail.compose` are
+      _restricted_ scopes. Publishing the app needs Google's OAuth verification,
+      including a yearly third-party security assessment (CASA), a demo video of
+      the consent flow and a privacy policy that covers Gmail data. Submit under
+      **Google Auth Platform > Verification Center**. Until it passes, keep the
+      app in Testing (or leave the values empty).
+- [ ] Try it: Apps > Connect an app > Gmail > Sign in with Google, approve, turn
+      on the read tools and run a digest; approve a reply and check it was sent.
+
 ## 5. First release
 
 - [ ] Rename `## [Unreleased]` in `CHANGELOG.md` to `## [0.1.0] - YYYY-MM-DD`, add

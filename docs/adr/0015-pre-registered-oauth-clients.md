@@ -1,6 +1,6 @@
 # 15. Sign in with an OAuth client the user registered, for servers without DCR
 
-Date: 2026-12-13 · Status: accepted
+Date: 2026-12-13 · Status: accepted, amended by [ADR 16](0016-built-in-google-client.md)
 
 ## Context
 
