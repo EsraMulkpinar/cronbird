@@ -324,7 +324,8 @@ export function scheduleText(cron: string, t: Translator): string {
   const day = /^\d{1,2}$/.test(dom) && Number(dom) >= 1 && Number(dom) <= 31 ? Number(dom) : null;
   const month = /^\d{1,2}$/.test(mon) && Number(mon) >= 1 && Number(mon) <= 12 ? Number(mon) : null;
   // A day of a month: how the assistant writes a one-off ("0 10 13 12 *").
-  if (day !== null && month !== null && dow === "*") {
+  // Only one time is a one-off the scheduler turns off afterwards (isOneOffCron).
+  if (day !== null && month !== null && dow === "*" && !h.includes(",")) {
     const date = new Intl.DateTimeFormat(t.locale, {
       day: "numeric",
       month: "long",
