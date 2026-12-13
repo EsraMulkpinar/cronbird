@@ -41,6 +41,16 @@ describe("describe it", () => {
     });
     // The new automation's page, where "Try it now" waits.
     expect(await screen.findByRole("heading", { name: "New PR comments" })).toBeTruthy();
+    // The sidebar shows where the page belongs, not the Assistant it came from.
+    expect(screen.getByRole("tab", { name: /^Automations/ }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(screen.getByRole("tab", { name: /^Assistant/ }).getAttribute("aria-selected")).toBe(
+      "false",
+    );
+    // Back in the conversation, the card links to the new automation.
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("button", { name: "Open automation" })).toBeTruthy();
   });
 
   it("offers to connect a missing integration from the catalog", async () => {

@@ -638,6 +638,7 @@ export const tr: Messages = {
   "chat.done.resume": "Devam ediyor.",
   "chat.done.run": "Başladı.",
   "chat.done.delete": "Silindi.",
+  "chat.openAutomation": "Otomasyonu aç",
   "chat.openRun": "Çalışmayı aç",
   "chat.deleteConfirm": "Bu otomasyon ve geçmişi silinsin mi?",
   "chat.deleteYes": "Evet, sil",

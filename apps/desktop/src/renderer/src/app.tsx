@@ -4,7 +4,7 @@ import { api, DataProvider, useQuery } from "./data.js";
 import { cx } from "./format.js";
 import { pickLocale, translator } from "./i18n.js";
 import { LocaleProvider, useT } from "./locale.js";
-import { NavProvider, type Route, type Tab, useNav } from "./nav.js";
+import { NavProvider, type Route, routeTab, type Tab, useNav } from "./nav.js";
 import { ApprovalScreen, ItemScreen } from "./screens/approval.js";
 import { AssistantScreen, AssistantSessionProvider } from "./screens/assistant.js";
 import { AutomationsScreen } from "./screens/automations.js";
@@ -101,11 +101,13 @@ function Main() {
   const inbox = useQuery(["inbox"], () => api().inbox.get());
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const top = nav.stack[nav.stack.length - 1];
+  // The sidebar shows where the screen belongs, not only the tab it was opened from.
+  const current = (top ? routeTab(top) : null) ?? nav.tab;
   const waiting = inbox.data ? waitingCount(inbox.data.entries, inbox.data.attention) : 0;
   const failing = inbox.data?.failing.length ?? 0;
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const index = TABS.findIndex((tab) => tab.id === nav.tab);
+    const index = TABS.findIndex((tab) => tab.id === current);
     let next = -1;
     if (e.key === "ArrowDown" || e.key === "ArrowRight") next = (index + 1) % TABS.length;
     else if (e.key === "ArrowUp" || e.key === "ArrowLeft")
@@ -136,7 +138,7 @@ function Main() {
           onKeyDown={onKeyDown}
         >
           {TABS.map(({ id, icon }, i) => {
-            const selected = nav.tab === id;
+            const selected = current === id;
             return (
               <button
                 key={id}
@@ -170,7 +172,7 @@ function Main() {
           })}
         </div>
       </aside>
-      <main id="panel" role="tabpanel" aria-labelledby={`tab-${nav.tab}`} className="pane">
+      <main id="panel" role="tabpanel" aria-labelledby={`tab-${current}`} className="pane">
         <ErrorBoundary
           key={`${nav.tab}:${nav.stack.length}`}
           fallback={(error, reset) => (

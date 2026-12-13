@@ -648,6 +648,7 @@ export const en = {
   "chat.noCandidates": "Nothing it can read was found. Pick on the app's page.",
   "chat.openIntegration": "Open",
   "chat.created": "Created.",
+  "chat.openAutomation": "Open automation",
   "chat.tryNow": "Try it now",
   "chat.toInbox": "Go to inbox",
   "diff.name": "Name",

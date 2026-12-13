@@ -23,6 +23,29 @@ export type Route =
   | { readonly screen: "integration-edit"; readonly id: string };
 
 /**
+ * The tab a sub-screen belongs to, for the sidebar: an automation's page shows
+ * Automations selected even when opened from the assistant. Null keeps the tab.
+ */
+export function routeTab(route: Route): Tab | null {
+  switch (route.screen) {
+    case "item":
+    case "approval":
+    case "handoff":
+      return "inbox";
+    case "editor":
+    case "templates":
+    case "runs":
+      return "automations";
+    case "run":
+      return "runs";
+    case "integration":
+    case "integration-new":
+    case "integration-edit":
+      return "integrations";
+  }
+}
+
+/**
  * Asked before the top screen is left by Back or a tab switch. Returns true to
  * leave now; false to stay, keeping `leave` to call once the user agrees.
  */

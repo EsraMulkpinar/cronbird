@@ -505,6 +505,8 @@ function CreateCard({
     }
     setCreated(true);
     onSettled(saved.id);
+    // The new automation's page, where "Try it now" waits (ADR 13); the card
+    // keeps a link to it for when the user comes back to the conversation.
     if (onCreated) onCreated(saved.id);
     else nav.push({ screen: "runs", automationId: saved.id });
   };
@@ -571,7 +573,18 @@ function CreateCard({
     return (
       <div className="chat-card">
         <div className="chat-card-title">{draft.name}</div>
-        <p className="chat-card-line">{t("chat.created")}</p>
+        <p className="chat-done">
+          <Icon name="check" /> {t("chat.created")}
+          {typeof settled === "string" ? (
+            <Button
+              small
+              variant="ghost"
+              onClick={() => nav.push({ screen: "runs", automationId: settled })}
+            >
+              {t("chat.openAutomation")}
+            </Button>
+          ) : null}
+        </p>
       </div>
     );
   }
