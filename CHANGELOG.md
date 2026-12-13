@@ -10,6 +10,8 @@ GitHub release notes.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-13
+
 ### Added
 
 - Domain model and pure logic in `packages/core`: automations, inbox items,
