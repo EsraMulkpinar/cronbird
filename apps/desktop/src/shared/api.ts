@@ -188,7 +188,10 @@ export interface IntegrationInput {
          * The user's own OAuth client, for a server without Dynamic Client
          * Registration. The secret goes to the keychain; empty keeps the stored one.
          */
-        readonly oauthClient?: { readonly clientId: string; readonly clientSecret: string };
+        readonly oauthClient?:
+          | { readonly clientId: string; readonly clientSecret: string }
+          /** Cronbird's own client for this app, if the build has one (ADR 16). */
+          | { readonly builtIn: true };
       };
   readonly allowedLinkHosts: readonly string[];
   /** Set by the Add form: refuse to replace an existing integration with this id. */
@@ -405,6 +408,11 @@ export interface CronbirdApi {
      */
     enableWriteTools(id: string, tools: readonly string[]): Promise<readonly string[]>;
     githubOptions(): Promise<GithubSignInOptions>;
+    /**
+     * Providers ("Google") this build has its own OAuth client for, so their
+     * catalog apps sign in with one click instead of the user's own client.
+     */
+    builtInClients(): Promise<readonly string[]>;
     /** Starts a GitHub device sign-in for an integration made with auth "github-device". */
     githubDeviceStart(id: string): Promise<DeviceCodeView>;
     /** Resolves once the user approved the code; rejects like authorize. */

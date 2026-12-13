@@ -101,6 +101,11 @@ export interface AppCoreDeps {
     readonly cli: GhCli;
     readonly fetch: FetchLike;
   };
+  /**
+   * Cronbird's own OAuth client for a provider ("Google") in this build, or
+   * null (docs/adr/0016-built-in-google-client.md).
+   */
+  builtInClient?(provider: string): { readonly clientId: string } | null;
   execute: ExecuteApproved;
   runnerFor(kind: ProviderKind): Runner;
   /** Templates in the UI language (from the language setting). */
@@ -690,6 +695,22 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       if (checked.isNew && existing) {
         return { ok: false, error: `An integration with the id "${checked.id}" already exists.` };
       }
+      // Cronbird's own client: only for a catalog app whose provider this build has one for.
+      let builtIn: { clientId: string } | null = null;
+      if (checked.transport.type === "http" && checked.transport.oauthClient) {
+        if ("builtIn" in checked.transport.oauthClient) {
+          const provider = catalogEntryFor(checked.transport.url)?.ownClient?.provider;
+          builtIn = provider ? (this.#d.builtInClient?.(provider) ?? null) : null;
+          if (!builtIn) return { ok: false, error: "This build has no sign-in for this app." };
+        }
+      }
+      const ownClient =
+        checked.transport.type === "http" &&
+        checked.transport.oauthClient &&
+        !("builtIn" in checked.transport.oauthClient)
+          ? checked.transport.oauthClient
+          : undefined;
+      const clientId = builtIn?.clientId ?? ownClient?.clientId;
       const transport: IntegrationTransport =
         checked.transport.type === "stdio"
           ? {
@@ -702,11 +723,12 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
               type: "http",
               url: checked.transport.url,
               ...(checked.transport.auth ? { auth: checked.transport.auth } : {}),
-              ...(checked.transport.oauthClient
+              ...(clientId
                 ? {
                     oauthClient: {
-                      clientId: checked.transport.oauthClient.clientId,
+                      clientId,
                       ...ownClientScope(checked.transport.url),
+                      ...(builtIn ? { builtIn: true } : {}),
                     },
                   }
                 : {}),
@@ -738,11 +760,9 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
           : (existing.transport.secretHeaders ?? []);
       // Secret values go to the keychain; an empty value keeps the stored one
       // (the window never sees secrets). Names no longer used are deleted.
-      const ownClient =
-        checked.transport.type === "http" ? checked.transport.oauthClient : undefined;
       const oldClientId =
         existing?.transport.type === "http" ? existing.transport.oauthClient?.clientId : undefined;
-      const sameClient = sameServer && oldClientId === ownClient?.clientId;
+      const sameClient = sameServer && oldClientId === clientId;
       try {
         for (const [name, value] of Object.entries(secretValues)) {
           if (value !== "") this.#d.secrets.set(secretKeys.integrationEnv(checked.id, name), value);
@@ -756,8 +776,9 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       } catch (error) {
         return { ok: false, error: (error as Error).message };
       }
-      // Another client (or none): its secret and the tokens it got do not carry over.
-      if (!sameClient && (!ownClient || ownClient.clientSecret === "")) {
+      // Another client (or none, or the built-in one, whose secret is never
+      // stored): its secret and the tokens it got do not carry over.
+      if (builtIn || (!sameClient && (!ownClient || ownClient.clientSecret === ""))) {
         this.#d.secrets.delete(secretKeys.integrationOAuthClientSecret(checked.id));
       }
       if (existing && sameServer && !sameClient) {
@@ -810,8 +831,21 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       }
     },
     authorize: async (id) => {
-      const integration = this.#requireIntegration(id);
-      const t = integration.transport;
+      let integration = this.#requireIntegration(id);
+      let t = integration.transport;
+      // A newer build may ship another built-in client: sign in again with it.
+      if (t.type === "http" && t.oauthClient?.builtIn) {
+        const provider = catalogEntryFor(t.url)?.ownClient?.provider;
+        const current = provider ? this.#d.builtInClient?.(provider) : null;
+        if (!current) throw new Error("This build has no sign-in for this app.");
+        if (current.clientId !== t.oauthClient.clientId) {
+          t = { ...t, oauthClient: { ...t.oauthClient, clientId: current.clientId } };
+          integration = { ...integration, transport: t };
+          this.#d.store.saveIntegration(integration);
+          this.#d.secrets.delete(secretKeys.integrationOAuth(integration.id));
+          await this.#d.upstream.disconnect(integration.id);
+        }
+      }
       if (t.type !== "http") throw new Error("Only remote integrations sign in.");
       if (t.auth === "github-device") throw new Error("Sign in to GitHub with a code.");
       if (t.auth === "gh-cli") {
@@ -830,6 +864,12 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
     },
     cancelSignIn: async (id) => {
       this.#signIns.get(str(id, 100))?.abort();
+    },
+    builtInClients: async () => {
+      const providers = new Set(
+        CATALOG.flatMap((e) => (e.ownClient ? [e.ownClient.provider] : [])),
+      );
+      return [...providers].filter((p) => this.#d.builtInClient?.(p) != null);
     },
     githubOptions: async () => ({
       deviceFlow: this.#d.github.clientId() !== "",
@@ -1229,7 +1269,7 @@ type CheckedIntegration = {
         url: string;
         secretHeaders: Record<string, string>;
         auth?: "github-device" | "gh-cli";
-        oauthClient?: { clientId: string; clientSecret: string };
+        oauthClient?: { clientId: string; clientSecret: string } | { builtIn: true };
       };
   isNew: boolean;
 };
@@ -1287,8 +1327,11 @@ function checkIntegrationInput(input: IntegrationInput): CheckedIntegration | { 
     // A GitHub token must never go to another server.
     if (auth !== undefined && url !== GITHUB_MCP_URL)
       return { error: "This sign-in is only for GitHub." };
-    let oauthClient: { clientId: string; clientSecret: string } | undefined;
-    if (t.oauthClient !== undefined) {
+    let oauthClient: { clientId: string; clientSecret: string } | { builtIn: true } | undefined;
+    if (t.oauthClient !== undefined && "builtIn" in t.oauthClient) {
+      if (auth !== undefined) return { error: "Choose one sign-in." };
+      oauthClient = { builtIn: true };
+    } else if (t.oauthClient !== undefined) {
       if (auth !== undefined) return { error: "Choose one sign-in." };
       const clientId = String(t.oauthClient?.clientId ?? "").trim();
       const clientSecret = String(t.oauthClient?.clientSecret ?? "").trim();

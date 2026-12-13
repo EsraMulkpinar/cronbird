@@ -58,6 +58,11 @@ jobs:
       - run: pnpm check
       - name: Build
         run: pnpm --filter @cronbird/desktop build
+        # Cronbird's own Google client for "Sign in with Google" (ADR 16); empty
+        # values keep the committed ones (none: users bring their own client).
+        env:
+          CRONBIRD_GOOGLE_CLIENT_ID: ${{ vars.CRONBIRD_GOOGLE_CLIENT_ID }}
+          CRONBIRD_GOOGLE_CLIENT_SECRET: ${{ secrets.CRONBIRD_GOOGLE_CLIENT_SECRET }}
 
       # Exports only the signing variables whose secrets exist, so that an
       # unset secret means "skip this step of signing", never "fail".

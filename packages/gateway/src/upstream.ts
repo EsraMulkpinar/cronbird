@@ -49,8 +49,11 @@ export interface UpstreamPoolOptions {
   ): Promise<Record<string, string>>;
   /** Persists OAuth client registration and tokens for HTTP integrations. */
   readonly oauthStorage: OAuthStorage;
-  /** The secret of an integration's pre-registered OAuth client (OS keychain), if it has one. */
-  oauthClientSecret?(integrationId: string): Promise<string | null>;
+  /**
+   * The secret of an integration's pre-registered OAuth client, if it has one:
+   * the user's own from the OS keychain, or the build's for a built-in client.
+   */
+  oauthClientSecret?(integration: Integration): Promise<string | null>;
   /** Opens the authorization URL in the user's browser. */
   openBrowser(url: string): Promise<void>;
   /**
@@ -411,13 +414,13 @@ export class UpstreamPool {
     return this.httpTransport(t.url, provider, await this.secretHeaders(integration));
   }
 
-  /** The user's own OAuth client for an integration that has one; the secret from the keychain. */
+  /** The pre-registered OAuth client for an integration that has one (the user's or built in). */
   private async preRegisteredClient(
     integration: Integration,
   ): Promise<PreRegisteredClient | undefined> {
     const t = integration.transport;
     if (t.type !== "http" || !t.oauthClient) return undefined;
-    const secret = (await this.options.oauthClientSecret?.(integration.id)) ?? null;
+    const secret = (await this.options.oauthClientSecret?.(integration)) ?? null;
     return { client_id: t.oauthClient.clientId, ...(secret ? { client_secret: secret } : {}) };
   }
 

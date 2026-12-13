@@ -102,6 +102,8 @@ export interface MockApi extends CronbirdApi {
     /** How long the browser takes; 0 uses the call latency. */
     ms: number;
     github: { deviceFlow: boolean; cli: boolean };
+    /** Providers with a built-in OAuth client ("Google"); none, like today's builds. */
+    builtIn: string[];
   };
 }
 
@@ -162,6 +164,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     outcome: "ok",
     ms: 0,
     github: { deviceFlow: true, cli: true },
+    builtIn: [],
   };
   const waiting = new Map<string, (error: Error) => void>();
   /** Waits like a browser sign-in; cancelSignIn ends it early. */
@@ -2148,7 +2151,12 @@ export function createMockApi(options: MockOptions = {}): MockApi {
                 ...(input.transport.auth ? { auth: input.transport.auth } : {}),
                 // Like the main process: the id stays, the secret goes to the keychain.
                 ...(input.transport.oauthClient
-                  ? { oauthClient: { clientId: input.transport.oauthClient.clientId } }
+                  ? {
+                      oauthClient:
+                        "builtIn" in input.transport.oauthClient
+                          ? { clientId: "cronbird.apps.googleusercontent.com", builtIn: true }
+                          : { clientId: input.transport.oauthClient.clientId },
+                    }
                   : {}),
               };
         if (existing) {
@@ -2263,6 +2271,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         await wait(undefined);
       },
       githubOptions: () => wait({ ...signIn.github }),
+      builtInClients: () => wait([...signIn.builtIn]),
       async githubDeviceStart(id) {
         integrationView(id);
         return wait({

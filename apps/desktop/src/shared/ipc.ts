@@ -44,6 +44,7 @@ export const METHODS = {
     "enableReadTools",
     "enableWriteTools",
     "githubOptions",
+    "builtInClients",
     "githubDeviceStart",
     "githubDeviceFinish",
     "setAllowedHosts",

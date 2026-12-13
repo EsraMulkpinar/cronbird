@@ -560,6 +560,8 @@ export const tr: Messages = {
   "connect.failed.timeout": "Tarayıcıdan yanıt gelmedi. Kapatılmış olabilir.",
   "connect.failed.denied": "Erişim verilmedi.",
   "connect.failed.other": "Giriş yapılamadı.",
+  "connect.useOwnClient": "Kendi {provider} istemcimi kullan",
+  "connect.useBuiltInClient": "Tek tıkla girişe dön",
   "google.lead": "Gmail, sana ait bir OAuth istemcisiyle giriş yapar. Google Cloud'da bir kez:",
   "google.step1": "Gmail API ve Gmail MCP API'yi aç, kendini test kullanıcısı olarak ekle.",
   "google.step2":

@@ -368,6 +368,14 @@ export function CatalogConnect({
   const options = useQuery([], () =>
     github ? api().integrations.githubOptions() : Promise.resolve(null),
   );
+  // Cronbird's own client for this provider, if the build has one (ADR 16):
+  // then one button signs in, and the setup panel waits behind a link.
+  const builtIns = useQuery([], () =>
+    own ? api().integrations.builtInClients() : Promise.resolve([] as readonly string[]),
+  );
+  const [ownMode, setOwnMode] = useState(false);
+  const hasBuiltIn = own !== undefined && (builtIns.data ?? []).includes(own.provider);
+  const useOwn = own !== undefined && (!hasBuiltIn || ownMode);
 
   useEffect(
     () => () => {
@@ -398,9 +406,11 @@ export function CatalogConnect({
         type: "http",
         url: entry.url,
         ...(auth ? { auth } : {}),
-        ...(own
+        ...(useOwn
           ? { oauthClient: { clientId: clientId.trim(), clientSecret: clientSecret.trim() } }
-          : {}),
+          : own
+            ? { oauthClient: { builtIn: true as const } }
+            : {}),
       },
       allowedLinkHosts: [...entry.allowedLinkHosts],
       ...(created.current ? {} : { isNew: true }),
@@ -430,7 +440,7 @@ export function CatalogConnect({
 
   const failed = signIn.phase.kind === "failed" && signIn.phase.reason !== "cancelled";
   const opts = options.data;
-  const ready = !github || opts !== undefined;
+  const ready = (!github || opts !== undefined) && (!own || builtIns.data !== undefined);
   const methods: readonly ("browser" | "device" | "cli")[] = !github
     ? ["browser"]
     : [
@@ -440,7 +450,7 @@ export function CatalogConnect({
   const label = (m: "browser" | "device" | "cli") =>
     m === "cli" ? t("github.cli") : t("connect.signIn", { name: own?.provider ?? entry.name });
   // Google issues a secret with every client and wants it back on sign-in.
-  const missingClient = own !== undefined && (clientId.trim() === "" || clientSecret.trim() === "");
+  const missingClient = useOwn && (clientId.trim() === "" || clientSecret.trim() === "");
 
   return (
     <div className="connect">
@@ -467,7 +477,7 @@ export function CatalogConnect({
           />
         )}
       </Field>
-      {own ? (
+      {own && useOwn && builtIns.data !== undefined ? (
         <OwnClientSetup
           guideUrl={own.guideUrl}
           clientId={clientId}
@@ -504,6 +514,13 @@ export function CatalogConnect({
               </Button>
             ))}
           </div>
+          {own && hasBuiltIn ? (
+            <button type="button" className="link-btn" onClick={() => setOwnMode((v) => !v)}>
+              {ownMode
+                ? t("connect.useBuiltInClient", { provider: own.provider })
+                : t("connect.useOwnClient", { provider: own.provider })}
+            </button>
+          ) : null}
           {tokenForm ? (
             <Disclosure className="advanced" summary={t("github.token")}>
               {tokenForm}

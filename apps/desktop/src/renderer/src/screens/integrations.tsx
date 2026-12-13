@@ -1106,7 +1106,11 @@ export function IntegrationForm({
               secretHeaders: Object.fromEntries(headerRows.map((r) => [r.name.trim(), r.value])),
               // The user's own OAuth client stays (its secret too) while the server does.
               ...(tr0?.type === "http" && tr0.oauthClient && tr0.url === url.trim()
-                ? { oauthClient: { clientId: tr0.oauthClient.clientId, clientSecret: "" } }
+                ? {
+                    oauthClient: tr0.oauthClient.builtIn
+                      ? { builtIn: true as const }
+                      : { clientId: tr0.oauthClient.clientId, clientSecret: "" },
+                  }
                 : {}),
             },
       allowedLinkHosts: hostList,

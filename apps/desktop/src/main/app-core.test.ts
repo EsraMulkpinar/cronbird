@@ -461,6 +461,73 @@ describe("integrations", () => {
       expect(deps.secrets.get("integration:gmail:oauth-client-secret")).toBeNull();
     });
 
+    describe("built into the build", () => {
+      const GOOGLE =
+        "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose";
+      const saveBuiltIn = (url = GMAIL) =>
+        core.integrations.save({
+          id: "gmail",
+          name: "Gmail",
+          transport: { type: "http", url, oauthClient: { builtIn: true } },
+          allowedLinkHosts: ["mail.google.com"],
+        });
+      const withClient = (clientId: string | null) => {
+        deps.builtInClient = (provider) =>
+          provider === "Google" && clientId ? { clientId } : null;
+        core = new AppCore(deps);
+      };
+
+      it("is offered only when the build has one", async () => {
+        withClient(null);
+        expect(await core.integrations.builtInClients()).toEqual([]);
+        expect(await saveBuiltIn()).toMatchObject({ ok: false, error: /no sign-in/ });
+        withClient("cronbird.apps.googleusercontent.com");
+        expect(await core.integrations.builtInClients()).toEqual(["Google"]);
+      });
+
+      it("stores the build's client id and the scopes, and no secret anywhere", async () => {
+        withClient("cronbird.apps.googleusercontent.com");
+        expect(await saveBuiltIn()).toEqual({ ok: true });
+        expect(store.getIntegration("gmail")?.transport).toEqual({
+          type: "http",
+          url: GMAIL,
+          oauthClient: {
+            clientId: "cronbird.apps.googleusercontent.com",
+            scope: GOOGLE,
+            builtIn: true,
+          },
+        });
+        expect(deps.secrets.get("integration:gmail:oauth-client-secret")).toBeNull();
+      });
+
+      it("is refused for a server the catalog gives no provider", async () => {
+        withClient("cronbird.apps.googleusercontent.com");
+        expect(await saveBuiltIn("https://mcp.example.com/mcp")).toMatchObject({ ok: false });
+      });
+
+      it("drops the user's own client and its sign-in when switching to it", async () => {
+        withClient("cronbird.apps.googleusercontent.com");
+        await save("id-1", "secret-1");
+        deps.secrets.set("integration:gmail:oauth", '{"tokens":{}}');
+        expect(await saveBuiltIn()).toEqual({ ok: true });
+        expect(deps.secrets.get("integration:gmail:oauth-client-secret")).toBeNull();
+        expect(deps.secrets.get("integration:gmail:oauth")).toBeNull();
+      });
+
+      it("signs in again with a newer build's client", async () => {
+        withClient("old.apps.googleusercontent.com");
+        await saveBuiltIn();
+        deps.secrets.set("integration:gmail:oauth", '{"tokens":{}}');
+        withClient("new.apps.googleusercontent.com");
+        await core.integrations.authorize("gmail");
+        const t = store.getIntegration("gmail")?.transport;
+        expect(t?.type === "http" && t.oauthClient?.clientId).toBe(
+          "new.apps.googleusercontent.com",
+        );
+        expect(deps.secrets.get("integration:gmail:oauth")).toBeNull();
+      });
+    });
+
     it("refuses an empty or malformed client id and a mix with the GitHub sign-in", async () => {
       expect(await save("", "s")).toMatchObject({ ok: false, error: /client ID/ });
       expect(await save("has space", "s")).toMatchObject({ ok: false, error: /client ID/ });

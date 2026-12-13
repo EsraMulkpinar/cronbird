@@ -30,6 +30,7 @@ import { AutomationRepo } from "./automation-repo.js";
 import { isSafeExternalUrl } from "./external-url.js";
 import { ghCli } from "./gh-cli.js";
 import { GITHUB_MCP_URL, githubClientId } from "./github-oauth.js";
+import { googleClient } from "./google-oauth.js";
 import { Handoff } from "./handoff.js";
 import { dispatch } from "./ipc.js";
 import { Logger } from "./logger.js";
@@ -129,7 +130,17 @@ async function main(): Promise<void> {
         secrets.set(secretKeys.integrationOAuth(id), JSON.stringify(value)),
       clear: async (id) => secrets.delete(secretKeys.integrationOAuth(id)),
     },
-    oauthClientSecret: async (id) => secrets.get(secretKeys.integrationOAuthClientSecret(id)),
+    // Cronbird's own Google client: its secret comes from the build, never the disk.
+    oauthClientSecret: async (integration) => {
+      const t = integration.transport;
+      if (t.type === "http" && t.oauthClient?.builtIn) {
+        const google = googleClient();
+        return google && google.clientId === t.oauthClient.clientId
+          ? google.clientSecret || null
+          : null;
+      }
+      return secrets.get(secretKeys.integrationOAuthClientSecret(integration.id));
+    },
     openBrowser: async (url) => {
       if (isSafeExternalUrl(url)) await shell.openExternal(url);
     },
@@ -217,6 +228,7 @@ async function main(): Promise<void> {
         return status.state === "connecting" ? { state: "unknown" } : status;
       },
     },
+    builtInClient: (provider) => (provider === "Google" ? googleClient() : null),
     github: { clientId: githubClientId, cli: gh, fetch: (url, init) => fetch(url, init) },
     execute: (action, edits) =>
       approveAndExecute(action, edits, {

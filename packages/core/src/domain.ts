@@ -84,6 +84,11 @@ export type IntegrationTransport =
         readonly clientId: string;
         /** Scopes to ask for, space-separated; unset: what the server advertises. */
         readonly scope?: string;
+        /**
+         * Cronbird's own client from this build (ADR 16): its secret comes from
+         * the build, not the keychain.
+         */
+        readonly builtIn?: boolean;
       };
     };
 

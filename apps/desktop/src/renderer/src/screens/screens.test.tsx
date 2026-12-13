@@ -379,7 +379,7 @@ describe("integration add", () => {
     const authorize = vi.spyOn(api.integrations, "authorize");
     await openAdd();
     await userEvent.click(screen.getByRole("button", { name: /^Gmail/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Google's guide" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Google's guide" }));
     expect(api.opened).toEqual([
       "https://developers.google.com/workspace/gmail/api/guides/configure-mcp-server",
     ]);
@@ -471,6 +471,30 @@ describe("integration add", () => {
     await userEvent.click(screen.getByRole("button", { name: "Use my GitHub CLI sign-in" }));
     expect(await screen.findByRole("heading", { name: "GitHub" })).toBeTruthy();
     expect(save.mock.calls.at(-1)?.[0].transport).toMatchObject({ auth: "gh-cli" });
+  });
+
+  it("signs in to Gmail with one click when the build has a Google client", async () => {
+    const { api } = await renderApp();
+    api.signIn.builtIn = ["Google"];
+    const save = vi.spyOn(api.integrations, "save");
+    const authorize = vi.spyOn(api.integrations, "authorize");
+    await openAdd();
+    await userEvent.click(screen.getByRole("button", { name: /^Gmail/ }));
+    const signIn = await screen.findByRole("button", { name: "Sign in with Google" });
+    expect(screen.queryByLabelText("Client ID")).toBeNull();
+    expect((signIn as HTMLButtonElement).disabled).toBe(false);
+    // The user's own client stays one link away.
+    await userEvent.click(screen.getByRole("button", { name: "Use my own Google client" }));
+    expect(screen.getByLabelText("Client ID")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Back to the one-click sign-in" }));
+    expect(screen.queryByLabelText("Client ID")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Sign in with Google" }));
+    await vi.waitFor(() => expect(authorize).toHaveBeenCalledWith("gmail"));
+    expect(save.mock.calls[0]?.[0].transport).toEqual({
+      type: "http",
+      url: "https://gmailmcp.googleapis.com/mcp/v1",
+      oauthClient: { builtIn: true },
+    });
   });
 
   it("hides GitHub sign-ins that are not available and keeps the token form", async () => {

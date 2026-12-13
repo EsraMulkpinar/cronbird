@@ -558,6 +558,8 @@ export const en = {
   "connect.failed.timeout": "No answer from the browser. It may have been closed.",
   "connect.failed.denied": "Access was not granted.",
   "connect.failed.other": "Couldn't sign in.",
+  "connect.useOwnClient": "Use my own {provider} client",
+  "connect.useBuiltInClient": "Back to the one-click sign-in",
   "google.lead": "Gmail signs in with an OAuth client of your own. Once, in Google Cloud:",
   "google.step1": "Turn on the Gmail API and the Gmail MCP API, and add yourself as a test user.",
   "google.step2":
