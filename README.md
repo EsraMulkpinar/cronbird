@@ -18,9 +18,19 @@ a draft ready. **Nothing leaves your computer on your behalf until you click.**
 
 ## Install
 
-Installers for macOS, Windows and Linux will be on the
-[Releases](https://github.com/EsraMulkpinar/cronbird/releases) page. Until the
-first release, build from source:
+Download the installer for your system from the
+[Releases](https://github.com/EsraMulkpinar/cronbird/releases) page: `.dmg` for
+macOS (`arm64` for Apple silicon, `x64` for Intel), `.exe` for Windows,
+`.AppImage` or `.deb` for Linux.
+
+The builds are not signed yet, so the first open needs one extra step:
+
+- **macOS:** if it says the app "is damaged" or "cannot be opened", move it to
+  Applications and run `xattr -cr /Applications/Cronbird.app` once, or use
+  System Settings → Privacy & Security → **Open Anyway**.
+- **Windows:** in the SmartScreen warning, choose **More info** → **Run anyway**.
+
+To build from source:
 
 ```sh
 pnpm install
