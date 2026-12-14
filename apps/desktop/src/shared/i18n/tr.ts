@@ -554,7 +554,7 @@ export const tr: Messages = {
   "editor.connect": "Bağla",
   "claudeCode.title": "Claude Code'da bağlı",
   "claudeCode.lead":
-    "Claude Code'da zaten bağladığınız uygulamalar. Cronbird bunları Claude Code ve onun oturumu üzerinden kullanır; bu kimlik bilgilerini hiç görmez. Okuma açıktır; her değişiklik yine önce size sorulur.",
+    "Claude Code'da zaten bağladığınız uygulamalar. Tıklayıp ekleyin; Cronbird giriş bilgilerini görmez, her değişiklik yine size sorulur.",
   "claudeCode.checking": "Claude Code kontrol ediliyor…",
   "claudeCode.needsClaude":
     "Claude Code'da bağladığınız uygulamalar, yapay zekânız Claude Code olduğunda burada kullanılabilir. Ayarlar'dan seçin.",
@@ -566,7 +566,7 @@ export const tr: Messages = {
   "claudeCode.integrationHint":
     "Claude Code (“{server}”) üzerinden, onun oturumuyla kullanılır; Cronbird bu oturumu hiç görmez. Claude Code araç açıklamalarını iletmez; bu yüzden her aracın sınıfı adından gelir ve bir otomasyon sırasında yalnızca adı okuma olan araçlar çalışabilir.",
   "claudeCode.kind.claudeai": "claude.ai bağlayıcısı",
-  "claudeCode.kind.remote": "Uzak sunucu",
+  "claudeCode.kind.remote": "Claude Code sunucusu",
   "claudeCode.status.needsAuth": "Claude Code'da yeniden giriş yapın (/mcp)",
   "claudeCode.status.failed": "Claude Code şu anda ulaşamıyor",
   "claudeCode.skipped_one": "{n} yerel ya da eklenti sunucusu Cronbird'den kullanılamaz.",

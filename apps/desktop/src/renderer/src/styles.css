@@ -2579,26 +2579,6 @@ button.row-main::before {
   gap: 8px;
 }
 
-.cc-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cc-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 560px;
-}
-
-.cc-row > .toggle-row {
-  flex: 1;
-}
-
 .cc-offer {
   display: flex;
   flex-direction: column;

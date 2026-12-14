@@ -7,10 +7,12 @@
 import type { ClaudeCodeServer } from "@cronbird/core/types";
 import { useState } from "react";
 import type { ClaudeCodeAppsView } from "../../../shared/api.js";
-import type { CatalogEntry } from "../../../shared/catalog.js";
+import { CATALOG, type CatalogEntry } from "../../../shared/catalog.js";
 import { api, useMutation, useQuery } from "../data.js";
 import { useT } from "../locale.js";
-import { Button, ErrorText, Spinner, Toggle } from "../ui/ui.js";
+import { Icon } from "../ui/icons.js";
+import { Button, ErrorText, Spinner } from "../ui/ui.js";
+import { Monogram } from "./connect.js";
 
 /** Same endpoint, trailing slash aside. */
 const sameUrl = (a: string, b: string) => a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
@@ -34,7 +36,10 @@ function useClaudeCodeApps() {
 }
 
 /** The name to show: "Gmail" for "claude.ai Gmail". */
-const displayName = (server: ClaudeCodeServer) => server.name.replace(/^claude\.ai\s+/i, "");
+const displayName = (server: ClaudeCodeServer) => {
+  const name = server.name.replace(/^claude\.ai\s+/i, "");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
 
 /** "Connected in Claude Code": one switch per app that Cronbird can use. */
 export function ClaudeCodeSection({ onOpen }: { readonly onOpen?: (id: string) => void }) {
@@ -44,16 +49,18 @@ export function ClaudeCodeSection({ onOpen }: { readonly onOpen?: (id: string) =
   const [busy, setBusy] = useState<string | null>(null);
   const view = q.data;
 
-  const toggle = async (server: ClaudeCodeServer, integrationId: string | null, on: boolean) => {
+  /** Adds the app on first click; an added one opens. */
+  const pick = async (server: ClaudeCodeServer, integrationId: string | null) => {
+    if (integrationId) {
+      onOpen?.(integrationId);
+      return;
+    }
     setBusy(server.name);
-    await change.run(async () => {
-      if (on) await api().integrations.addClaudeCodeApp(server.name);
-      else if (integrationId) await api().integrations.remove(integrationId);
-      return true;
-    });
+    const result = await change.run(() => api().integrations.addClaudeCodeApp(server.name));
     cached = null;
     setBusy(null);
     q.reload();
+    if (result && onOpen) onOpen(result.integration.id);
   };
 
   let body: React.ReactNode;
@@ -76,35 +83,57 @@ export function ClaudeCodeSection({ onOpen }: { readonly onOpen?: (id: string) =
       </p>
     );
   } else {
-    const usable = view.servers.filter((s) => s.server.usable);
-    const skipped = view.servers.length - usable.length;
+    // Catalog apps offer Claude Code on their own tile (ClaudeCodeOffer); list the rest here.
+    const usable = view.servers.filter(
+      (s) => s.server.usable && !CATALOG.some((e) => sameUrl(e.url, s.server.url)),
+    );
+    const skipped = view.servers.filter((s) => !s.server.usable).length;
     body = (
       <>
         {usable.length === 0 ? <p className="hint">{t("claudeCode.none")}</p> : null}
-        <ul className="cc-list">
+        <ul className="catalog-grid">
           {usable.map(({ server, integrationId }) => {
+            const name = displayName(server);
             const note =
-              server.status === "needs-auth"
-                ? t("claudeCode.status.needsAuth")
-                : server.status === "failed"
-                  ? t("claudeCode.status.failed")
-                  : server.kind === "claudeai"
-                    ? t("claudeCode.kind.claudeai")
-                    : t("claudeCode.kind.remote");
+              busy === server.name
+                ? t("claudeCode.working")
+                : server.status === "needs-auth"
+                  ? t("claudeCode.status.needsAuth")
+                  : server.status === "failed"
+                    ? t("claudeCode.status.failed")
+                    : server.kind === "claudeai"
+                      ? t("claudeCode.kind.claudeai")
+                      : t("claudeCode.kind.remote");
             return (
-              <li key={server.name} className="cc-row">
-                <Toggle
-                  checked={integrationId !== null}
+              <li key={server.name}>
+                <button
+                  type="button"
+                  className={integrationId ? "catalog-tile is-added" : "catalog-tile"}
+                  data-claude-code={server.name}
                   disabled={busy !== null}
-                  label={displayName(server)}
-                  hint={busy === server.name ? t("claudeCode.working") : note}
-                  onChange={(on) => void toggle(server, integrationId, on)}
-                />
-                {integrationId && onOpen ? (
-                  <Button small variant="ghost" onClick={() => onOpen(integrationId)}>
-                    {t("claudeCode.open")}
-                  </Button>
-                ) : null}
+                  onClick={() => void pick(server, integrationId)}
+                >
+                  {busy === server.name ? (
+                    <span className="monogram" aria-hidden="true">
+                      <Spinner />
+                    </span>
+                  ) : (
+                    <Monogram name={name} />
+                  )}
+                  <span className="catalog-text">
+                    <span className="catalog-name">{name}</span>
+                    {integrationId && busy !== server.name ? (
+                      <span className="catalog-added">
+                        <Icon name="check" size={12} />
+                        {t("connect.added")}
+                      </span>
+                    ) : (
+                      <span className="catalog-desc" title={note}>
+                        {note}
+                      </span>
+                    )}
+                  </span>
+                </button>
               </li>
             );
           })}

@@ -552,7 +552,7 @@ export const en = {
   "editor.connect": "Connect",
   "claudeCode.title": "Connected in Claude Code",
   "claudeCode.lead":
-    "Apps you already connected in Claude Code. Cronbird uses them through Claude Code and its sign-in, and never sees those credentials. Reading is on; every change still asks you first.",
+    "Already connected in Claude Code. Click to add; Cronbird never sees the sign-in, and every change still asks you first.",
   "claudeCode.checking": "Checking Claude Code…",
   "claudeCode.needsClaude":
     "Apps you connected in Claude Code can be used here when Claude Code is your AI. Choose it in Settings.",
@@ -564,7 +564,7 @@ export const en = {
   "claudeCode.integrationHint":
     "Used through Claude Code (“{server}”) with its own sign-in; Cronbird never sees it. Claude Code does not pass on tool descriptions, so each tool's class comes from its name, and only tools whose names read as reads can run during an automation.",
   "claudeCode.kind.claudeai": "claude.ai connector",
-  "claudeCode.kind.remote": "Remote server",
+  "claudeCode.kind.remote": "Claude Code server",
   "claudeCode.status.needsAuth": "Sign in to it again in Claude Code (/mcp)",
   "claudeCode.status.failed": "Claude Code can't reach it right now",
   "claudeCode.skipped_one": "{n} local or plugin server can't be used from Cronbird.",
