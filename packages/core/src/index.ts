@@ -2,6 +2,8 @@ export * from "./approval.js";
 export * from "./assistant.js";
 export * from "./automation-file.js";
 export * from "./chat-draft.js";
+export * from "./claude-code.js";
+export type * from "./claude-code-types.js";
 export * from "./domain.js";
 export * from "./inbox.js";
 export * from "./items.js";

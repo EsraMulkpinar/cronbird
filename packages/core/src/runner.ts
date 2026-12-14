@@ -70,6 +70,43 @@ export interface RunRequest {
   readonly signal: AbortSignal;
   /** Receives the provider's output lines as they come, for the run log. */
   readonly onLog?: (line: string) => void;
+  /**
+   * Apps the user connected in Claude Code that this run may read (ADR 18).
+   * Only the Claude Code runner supports them; the others refuse such a run.
+   */
+  readonly claudeCode?: ClaudeCodeRunSpec;
+}
+
+/** A server connected in Claude Code, as a run's MCP configuration names it. */
+export interface ClaudeCodeServerSpec {
+  /** Its name in Claude Code. */
+  readonly name: string;
+  readonly kind: "http" | "sse" | "claudeai";
+  /** Endpoint (http, sse); Claude Code finds its own stored sign-in for it. */
+  readonly url: string;
+}
+
+export interface ClaudeCodeRunSpec {
+  readonly servers: readonly ClaudeCodeServerSpec[];
+  /**
+   * `mcp__<server>__<tool>` names the run may call. Every other tool of those
+   * servers is denied (not allowed, and refused by Cronbird's hook).
+   */
+  readonly readTools: readonly string[];
+  /** At most this many calls to those tools. */
+  readonly maxCalls: number;
+  /** Each call to one of `readTools`, as Claude Code's hooks report it. */
+  onCall(call: ClaudeCodeCallReport): void;
+}
+
+export interface ClaudeCodeCallReport {
+  /** `mcp__<server>__<tool>` */
+  readonly tool: string;
+  readonly args: unknown;
+  readonly ok: boolean;
+  /** The tool's answer as the PostToolUse hook reports it. */
+  readonly response?: unknown;
+  readonly error?: string;
 }
 
 export type RunnerResult =

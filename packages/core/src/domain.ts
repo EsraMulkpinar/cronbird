@@ -96,6 +96,20 @@ export type IntegrationTransport =
          */
         readonly redirectPort?: number;
       };
+    }
+  | {
+      /**
+       * A server the user connected in Claude Code itself (ADR 18). Only Claude
+       * Code talks to it, with its own sign-in; Cronbird never holds a
+       * credential for it and the gateway never connects to it.
+       */
+      readonly type: "claude-code";
+      /** The server's name in Claude Code (`claude mcp list`). */
+      readonly server: string;
+      /** "claudeai": a claude.ai connector; otherwise how Claude Code reaches `url`. */
+      readonly kind: "http" | "sse" | "claudeai";
+      /** The endpoint, without query or user info; informational for claude.ai connectors. */
+      readonly url: string;
     };
 
 /** An MCP server the user connected. */

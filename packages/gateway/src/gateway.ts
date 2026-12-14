@@ -405,6 +405,9 @@ function exposeTools(tools: readonly SessionTool[]): ExposedTool[] {
     if (effectiveClass(tool) !== "read") {
       throw new Error(`tool ${key} is not a read tool; the gateway never exposes it`);
     }
+    if (integration.transport.type === "claude-code") {
+      throw new Error(`tool ${key} is read by Claude Code itself, not through the gateway`);
+    }
     if (seen.has(key)) continue;
     seen.add(key);
     const name = gatewayToolName(ref, taken);

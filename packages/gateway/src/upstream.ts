@@ -410,6 +410,10 @@ export class UpstreamPool {
       });
       return transport;
     }
+    if (t.type === "claude-code") {
+      // Only Claude Code talks to these, with its own sign-in (ADR 18).
+      throw new Error("this app is used through Claude Code; Cronbird does not connect to it");
+    }
     const stored = await this.options.oauthStorage.load(integration.id);
     const client = await this.preRegisteredClient(integration);
     // Not signed in yet: say so, even where the server would list its tools anyway.
