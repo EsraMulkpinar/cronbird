@@ -48,6 +48,8 @@ export const METHODS = {
     "githubDeviceStart",
     "githubDeviceFinish",
     "setAllowedHosts",
+    "claudeCodeApps",
+    "addClaudeCodeApp",
   ],
   providers: ["status", "setOpenAiKey"],
   templates: ["list"],
