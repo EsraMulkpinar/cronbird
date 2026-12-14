@@ -62,6 +62,26 @@ documentation (Linear, Notion, Sentry, Atlassian's `atlassian-mcp-server`
 README, Stripe, Vercel, Cloudflare's `mcp-server-cloudflare`, Intercom, Square,
 Zapier, Webflow, monday.com developer docs).
 
+Added 2026-12-14, checked the same way:
+
+| Entry   | Endpoint                      | Authorization server      | `registration_endpoint`             |
+| ------- | ----------------------------- | ------------------------- | ----------------------------------- |
+| ClickUp | `https://mcp.clickup.com/mcp` | `https://mcp.clickup.com` | yes (S256 PKCE, `none` client auth) |
+
+ClickUp's `401` names
+`https://mcp.clickup.com/.well-known/oauth-protected-resource/mcp`; links point
+to `app.clickup.com`.
+
+**Slack** (`https://mcp.slack.com/mcp`) answers `401` with
+`resource_metadata="https://mcp.slack.com/.well-known/oauth-protected-resource"`,
+but its authorization server (`https://mcp.slack.com`) has no
+`registration_endpoint`: authorization at
+`https://slack.com/oauth/v2_user/authorize`, tokens at
+`https://slack.com/api/oauth.v2.user.access`, `client_secret_post` only, S256
+PKCE. Slack lets only Marketplace apps and apps internal to a workspace use the
+server. It is listed as an `"oauth-client"` entry (ADR 15) with a fixed
+redirect port (ADR 17); the user creates an internal Slack app.
+
 Left out, and why:
 
 - **GitHub** (`https://api.githubcopilot.com/mcp/`): discovery works but

@@ -10,6 +10,16 @@ GitHub release notes.
 
 ## [Unreleased]
 
+### Added
+
+- ClickUp in the app catalog (one-click sign-in).
+- Slack in the app catalog. It signs in with an internal Slack app you create
+  once; the setup panel shows the redirect URL and scopes to paste, with copy
+  buttons ([setup](docs/integrations/slack.md)). The Slack templates can now be
+  connected from the catalog.
+- Apps whose vendor checks the exact redirect URL sign in on a fixed
+  `localhost` port, and say so plainly if another program holds it (ADR 17).
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

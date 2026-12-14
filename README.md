@@ -50,10 +50,11 @@ them by hand:
    OpenAI API key, which is kept in your OS keychain.
 2. **Connect your tools.** Pick one from the catalog and sign in in your browser:
    Linear, Notion, Sentry, Atlassian, Stripe, Vercel, Cloudflare, Intercom, Square,
-   Zapier, Webflow or monday.com. GitHub signs in with a one-time code or uses your
+   Zapier, Webflow, ClickUp or monday.com. GitHub signs in with a one-time code or uses your
    existing `gh` login. Gmail signs in with Google; a build without a bundled Google
-   client uses one you create once ([setup](docs/integrations/gmail.md)). Any other [MCP](https://modelcontextprotocol.io) server can be
-   added by hand.
+   client uses one you create once ([setup](docs/integrations/gmail.md)). Slack signs in
+   with an internal Slack app you create once ([setup](docs/integrations/slack.md)). Any
+   other [MCP](https://modelcontextprotocol.io) server can be added by hand.
 3. **Choose what the AI may do.** Each tool has an on/off switch. New and changed
    tools start Off. A tool you turn on can only read if its server marks it
    read-only; otherwise it asks first.
@@ -122,10 +123,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 - [AI providers](docs/providers.md): setting up `claude`, `codex` or an OpenAI key, and their terms
 - [Threat model](docs/threat-model.md): what Cronbird protects against, and what it does not
 - [Gmail setup](docs/integrations/gmail.md): one-click Google sign-in, or your own Google Cloud client
+- [Slack setup](docs/integrations/slack.md): an internal Slack app of your own
 - [Decision records](docs/adr/), for example the [tool catalog](docs/adr/0009-tool-catalog.md),
   [GitHub sign-in](docs/adr/0010-github-sign-in.md), [tool switches](docs/adr/0011-tool-switches.md)
   [describing an automation](docs/adr/0012-chat-to-automation.md), [chat first](docs/adr/0013-chat-first.md)
-  [pre-registered OAuth clients](docs/adr/0015-pre-registered-oauth-clients.md) and the [built-in Google client](docs/adr/0016-built-in-google-client.md)
+  [pre-registered OAuth clients](docs/adr/0015-pre-registered-oauth-clients.md), the [built-in Google client](docs/adr/0016-built-in-google-client.md)
+  and the [fixed redirect port](docs/adr/0017-fixed-redirect-port.md)
 - [Changelog](CHANGELOG.md)
 
 ## License
