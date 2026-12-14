@@ -39,8 +39,14 @@ const submittedItemSchema = z.object({
 
 export const submissionSchema = z.object({
   items: z.array(submittedItemSchema).max(200),
-  /** Optional note from the agent about the run (what it could not check). */
-  note: z.string().max(2000).default(""),
+  /** Optional note for the user: what was checked and found, in plain words. */
+  note: z
+    .string()
+    .max(2000)
+    .default("")
+    .describe(
+      "One or two short sentences for the user: what you checked and what you found, in plain words. No ids, tool names or API terms.",
+    ),
 });
 
 export type Submission = z.infer<typeof submissionSchema>;

@@ -40,4 +40,11 @@ describe("buildRunPrompt", () => {
     expect(prompt).toContain("notion/notion-create-pages");
     expect(prompt).not.toContain("has no actions");
   });
+
+  it("asks for a short plain note in the automation's language", () => {
+    const prompt = buildRunPrompt(automation, { ...ctx, actionTools: [] });
+    expect(prompt).toContain("- note: what you checked and what you found");
+    expect(prompt).toContain("sentences in tr");
+    expect(prompt).toContain("No ids, no tool names, no API terms.");
+  });
 });

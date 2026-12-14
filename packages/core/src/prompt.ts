@@ -49,6 +49,9 @@ user, one item per subject (a pull request, a thread, an issue):
 - title, reason: short; reason says why it needs the user now.
 - facts: ids, counts or timestamps that change only when the subject changes.
 - links: web links to the thing.
+- note: what you checked and what you found, for the user to read: one or two short
+  sentences in ${automation.language}, in plain words, e.g. "No task is waiting for
+  merge in the two lists in ClickUp." No ids, no tool names, no API terms.
 If nothing needs the user, call ${SUBMIT_TOOL} with an empty list.${
     ctx.dryRun ? "\nThis is a dry run the user started to test the automation." : ""
   }
