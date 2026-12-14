@@ -1,5 +1,6 @@
 import { tmpdir } from "node:os";
 import type {
+  ClaudeCodeServerSpec,
   CompleteRequest,
   CompleteResult,
   ProviderStatus,
@@ -7,7 +8,10 @@ import type {
   RunnerResult,
   RunRequest,
   RunUsage,
+  StreamToolResult,
+  StreamToolUse,
 } from "@cronbird/core";
+import { type HookPolicy, startHookGate } from "./claude-hooks.js";
 import {
   type CliInfo,
   completeFailure,
@@ -48,44 +52,100 @@ const INFO = {
 } as const satisfies CliInfo;
 
 export const CLAUDE_MCP_CONFIG_FILE = "cronbird-mcp.json";
+export const CLAUDE_HOOK_SETTINGS_FILE = "cronbird-hooks.json";
+
+/**
+ * The hook policy of a scheduled run: gateway tools pass (the gateway checks
+ * them), the Claude Code apps' allowed read tools pass up to the run's limit,
+ * anything else is denied. Each read is reported with its answer, so an
+ * action's precondition can point at it.
+ */
+export function runPolicy(request: RunRequest): HookPolicy {
+  const spec = request.claudeCode;
+  const reads = new Set(spec?.readTools ?? []);
+  const gatewayPrefix = `mcp__${request.gateway.serverName}__`;
+  let calls = 0;
+  return {
+    preToolUse(name) {
+      if (name.startsWith(gatewayPrefix)) return null;
+      if (!reads.has(name)) return `${name} is not allowed in this run.`;
+      if (calls >= (spec?.maxCalls ?? 0)) return "This run reached its limit of tool calls.";
+      calls++;
+      return null;
+    },
+    postToolUse(name, input, response) {
+      if (reads.has(name)) spec?.onCall({ tool: name, args: input, ok: true, response });
+    },
+    postToolUseFailure(name, input, error) {
+      if (reads.has(name)) spec?.onCall({ tool: name, args: input, ok: false, error });
+    },
+  };
+}
 
 /** Claude Code exposes MCP tools to the model as `mcp__<server>__<tool>`. */
 export function claudeToolName(serverName: string, tool: string): string {
   return `mcp__${serverName}__${tool}`;
 }
 
-/** The `--mcp-config` file: only the gateway, with the run's bearer token. */
+/**
+ * The `--mcp-config` file: the gateway, with the run's bearer token, and the
+ * remote servers connected in Claude Code that the run reads (name, type and
+ * URL only: Claude Code finds its own sign-in for them; ADR 18).
+ */
 export function claudeMcpConfig(request: RunRequest): string {
-  return `${JSON.stringify(
-    {
-      mcpServers: {
-        [request.gateway.serverName]: {
-          type: "http",
-          url: request.gateway.url,
-          headers: { Authorization: `Bearer ${request.gateway.token}` },
-        },
-      },
-    },
-    null,
-    2,
-  )}\n`;
+  const servers: Record<string, unknown> = {};
+  for (const s of request.claudeCode?.servers ?? []) {
+    if (s.kind !== "claudeai") servers[s.name] = { type: s.kind, url: s.url };
+  }
+  servers[request.gateway.serverName] = {
+    type: "http",
+    url: request.gateway.url,
+    headers: { Authorization: `Bearer ${request.gateway.token}` },
+  };
+  return `${JSON.stringify({ mcpServers: servers }, null, 2)}\n`;
+}
+
+/** The `--mcp-config` file of servers connected in Claude Code (no gateway). */
+export function claudeCodeMcpConfig(servers: readonly ClaudeCodeServerSpec[]): string {
+  const mcpServers: Record<string, unknown> = {};
+  for (const s of servers) {
+    if (s.kind !== "claudeai") mcpServers[s.name] = { type: s.kind, url: s.url };
+  }
+  return `${JSON.stringify({ mcpServers }, null, 2)}\n`;
+}
+
+/**
+ * `--strict-mcp-config` loads only the `--mcp-config` servers. claude.ai
+ * connectors cannot be named there, so a run that reads one leaves it out:
+ * then Claude Code also loads the user's claude.ai connectors (user, project
+ * and plugin servers stay off with `--setting-sources ""`), and the allowlist
+ * and Cronbird's hook still deny every tool not allowed.
+ */
+export function needsClaudeAiConnectors(servers: readonly ClaudeCodeServerSpec[] | undefined) {
+  return (servers ?? []).some((s) => s.kind === "claudeai");
 }
 
 /**
  * The command line of a run. The prompt goes to stdin and the token stays in
  * the 0600 config file, so neither shows up in a process list.
  */
-export function buildClaudeArgs(request: RunRequest, mcpConfigPath: string): string[] {
-  const allowed = request.gateway.toolNames.map((t) =>
-    claudeToolName(request.gateway.serverName, t),
-  );
+export function buildClaudeArgs(
+  request: RunRequest,
+  mcpConfigPath: string,
+  hookSettingsPath?: string,
+): string[] {
+  const allowed = [
+    ...request.gateway.toolNames.map((t) => claudeToolName(request.gateway.serverName, t)),
+    ...(request.claudeCode?.readTools ?? []),
+  ];
   const args = [
     "-p",
     "--output-format",
     "stream-json",
     "--verbose",
-    // Only the gateway; the user's own MCP servers (user, project, plugin) are not loaded.
-    "--strict-mcp-config",
+    // Only the gateway (and the Claude Code apps the run reads); the user's
+    // other MCP servers (user, project, plugin) are not loaded.
+    ...(needsClaudeAiConnectors(request.claudeCode?.servers) ? [] : ["--strict-mcp-config"]),
     "--mcp-config",
     mcpConfigPath,
     // No built-in tools at all: no shell, file, web or agent tools.
@@ -114,6 +174,8 @@ export function buildClaudeArgs(request: RunRequest, mcpConfigPath: string): str
     "--max-budget-usd",
     formatBudget(request.maxBudgetUsd),
   ];
+  // Cronbird's hook: checks every call to a Claude Code app (ADR 18).
+  if (hookSettingsPath) args.push("--settings", hookSettingsPath);
   if (request.model) args.push("--model", request.model);
   return args;
 }
@@ -157,6 +219,30 @@ function formatBudget(usd: number): string {
   return String(Math.round(value * 10_000) / 10_000);
 }
 
+/** The environment of every `claude` process Cronbird starts. */
+export function claudeEnv(deps: RunnerDeps, executable?: string): NodeJS.ProcessEnv {
+  return buildChildEnv(deps.env, {
+    // Whatever the user exported for their own Claude Code setup (API key
+    // users, Bedrock/Vertex, a custom config dir). Passed on, never read.
+    prefixes: ["ANTHROPIC_", "CLAUDE_CODE_", "AWS_", "CLOUD_ML_", "VERTEX_"],
+    names: ["CLAUDE_CONFIG_DIR", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT"],
+    // Set when Cronbird itself was started from inside Claude Code.
+    drop: ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"],
+    // A scheduled run should not update the CLI under the user's feet, and
+    // should not send the CLI's own telemetry or error reports either: Cronbird
+    // collects nothing and does not let a run phone home for it.
+    // MCP_CONNECTION_NONBLOCKING=0: connect every MCP server before the first
+    // turn. Otherwise claude.ai connectors may still be connecting when the
+    // model starts (or when `init` lists the tools), and their tools are missing.
+    set: {
+      DISABLE_AUTOUPDATER: "1",
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      MCP_CONNECTION_NONBLOCKING: "0",
+    },
+    ...(executable ? { executable } : {}),
+  });
+}
+
 /** Runs the user's own `claude` CLI, signed in with their own account. */
 export class ClaudeCliRunner implements Runner {
   readonly kind = "claude-cli" as const;
@@ -164,19 +250,7 @@ export class ClaudeCliRunner implements Runner {
   constructor(private readonly deps: RunnerDeps) {}
 
   private env(executable?: string): NodeJS.ProcessEnv {
-    return buildChildEnv(this.deps.env, {
-      // Whatever the user exported for their own Claude Code setup (API key
-      // users, Bedrock/Vertex, a custom config dir). Passed on, never read.
-      prefixes: ["ANTHROPIC_", "CLAUDE_CODE_", "AWS_", "CLOUD_ML_", "VERTEX_"],
-      names: ["CLAUDE_CONFIG_DIR", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT"],
-      // Set when Cronbird itself was started from inside Claude Code.
-      drop: ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"],
-      // A scheduled run should not update the CLI under the user's feet, and
-      // should not send the CLI's own telemetry or error reports either: Cronbird
-      // collects nothing and does not let a run phone home for it.
-      set: { DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
-      ...(executable ? { executable } : {}),
-    });
+    return claudeEnv(this.deps, executable);
   }
 
   detect(): Promise<ProviderStatus> {
@@ -184,7 +258,7 @@ export class ClaudeCliRunner implements Runner {
   }
 
   async run(request: RunRequest): Promise<RunnerResult> {
-    const invalid = validateRequest(request);
+    const invalid = validateRequest(request, { claudeCode: true });
     if (invalid) return invalidRequest(invalid);
     const executable = await locate(this.deps, INFO.name);
     if (!executable) return invalidRequest(INFO.installHint);
@@ -194,10 +268,27 @@ export class ClaudeCliRunner implements Runner {
       CLAUDE_MCP_CONFIG_FILE,
       claudeMcpConfig(request),
     );
+    const gate = request.claudeCode ? await startHookGate(runPolicy(request)) : null;
+    try {
+      const settingsPath = gate
+        ? await writePrivateFile(request.workDir, CLAUDE_HOOK_SETTINGS_FILE, gate.settings)
+        : undefined;
+      return await this.#run(request, executable, configPath, settingsPath);
+    } finally {
+      await gate?.close();
+    }
+  }
+
+  async #run(
+    request: RunRequest,
+    executable: string,
+    configPath: string,
+    settingsPath: string | undefined,
+  ): Promise<RunnerResult> {
     const parser = new ClaudeStreamParser();
     const proc = await runProcess({
       command: executable,
-      args: buildClaudeArgs(request, configPath),
+      args: buildClaudeArgs(request, configPath, settingsPath),
       cwd: request.workDir,
       env: this.env(executable),
       stdin: request.prompt,
@@ -270,16 +361,44 @@ export class ClaudeStreamParser {
   /** `error` of an assistant message, e.g. "authentication_failed". */
   assistantError: string | null = null;
   toolCalls: string[] = [];
+  /** Every tool call in the stream, with its input. */
+  toolUses: StreamToolUse[] = [];
+  toolResults: StreamToolResult[] = [];
+  /** The `init` event's tool names and MCP server states. */
+  init: { tools: readonly unknown[]; servers: readonly unknown[] } | null = null;
 
   push(line: string): void {
     const event = parseJsonObject(line);
     if (!event) return;
     if (event.type === "result") this.result = event as unknown as ClaudeResultEvent;
+    if (event.type === "system" && event.subtype === "init") {
+      this.init = {
+        tools: Array.isArray(event.tools) ? event.tools : [],
+        servers: Array.isArray(event.mcp_servers) ? event.mcp_servers : [],
+      };
+    }
     if (event.type === "assistant") {
       if (typeof event.error === "string") this.assistantError = event.error;
       for (const block of contentBlocks(event)) {
-        if (block.type === "tool_use" && typeof block.name === "string")
+        if (block.type === "tool_use" && typeof block.name === "string") {
           this.toolCalls.push(block.name);
+          this.toolUses.push({
+            id: typeof block.id === "string" ? block.id : "",
+            name: block.name,
+            input: block.input,
+          });
+        }
+      }
+    }
+    if (event.type === "user") {
+      for (const block of contentBlocks(event)) {
+        if (block.type === "tool_result" && typeof block.tool_use_id === "string") {
+          this.toolResults.push({
+            toolUseId: block.tool_use_id,
+            isError: block.is_error === true,
+            text: toolResultText(block.content),
+          });
+        }
       }
     }
   }

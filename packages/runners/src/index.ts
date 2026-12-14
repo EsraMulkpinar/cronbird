@@ -7,10 +7,29 @@ import { OpenAiApiRunner } from "./openai-api.js";
 export {
   buildClaudeArgs,
   buildClaudeCompleteArgs,
+  CLAUDE_HOOK_SETTINGS_FILE,
   CLAUDE_MCP_CONFIG_FILE,
   ClaudeCliRunner,
+  claudeMcpConfig,
   claudeToolName,
+  runPolicy,
 } from "./claude-cli.js";
+export {
+  buildCallArgs,
+  buildToolListArgs,
+  ClaudeCodeApps,
+  type ClaudeCodeCallOutcome,
+  type ClaudeCodeCallRequest,
+  type ClaudeCodeToolList,
+  callPrompt,
+  TOOL_LIST_MODEL,
+} from "./claude-code-apps.js";
+export {
+  type HookGate,
+  type HookPolicy,
+  handle as handleHookEvent,
+  startHookGate,
+} from "./claude-hooks.js";
 export {
   buildCodexArgs,
   buildCodexCompleteArgs,

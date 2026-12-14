@@ -8,6 +8,7 @@ import type {
   RunRequest,
   RunUsage,
 } from "@cronbird/core";
+import { isPlainUrl, serverKey } from "@cronbird/core";
 import type { RunnerDeps } from "./deps.js";
 import { findExecutable } from "./find-executable.js";
 import { type ProcessResult, runProcess } from "./process.js";
@@ -138,8 +139,16 @@ export function exitDescription(proc: ProcessResult): string {
   return proc.signal ? `killed by ${proc.signal}` : `exit code ${proc.exitCode}`;
 }
 
-export function validateRequest(request: RunRequest): string | null {
+export function validateRequest(
+  request: RunRequest,
+  opts: { readonly claudeCode?: boolean } = {},
+): string | null {
   if (!request.prompt.trim()) return "The prompt is empty.";
+  if (request.claudeCode) {
+    if (!opts.claudeCode) return "Apps connected in Claude Code need Claude Code as the AI.";
+    const invalid = validateClaudeCodeSpec(request.claudeCode, request.gateway.serverName);
+    if (invalid) return invalid;
+  }
   if (!/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d+\//.test(request.gateway.url)) {
     return "The gateway must listen on loopback.";
   }
@@ -178,4 +187,28 @@ export async function withEmptyDir<T>(fn: (dir: string) => Promise<T>): Promise<
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
   }
+}
+
+/** Names and URLs of a run's Claude Code apps, before they reach a command line or file. */
+export function validateClaudeCodeSpec(
+  spec: NonNullable<RunRequest["claudeCode"]>,
+  gatewayName: string,
+): string | null {
+  for (const server of spec.servers) {
+    if (!server.name || server.name.length > 100 || /[\r\n]/.test(server.name)) {
+      return `Invalid Claude Code server name: ${server.name}`;
+    }
+    if (serverKey(server.name) === gatewayName) {
+      return `A Claude Code server may not be called ${gatewayName}.`;
+    }
+    if (server.kind !== "claudeai" && !isPlainUrl(server.url)) {
+      return `Invalid Claude Code server URL for ${server.name}.`;
+    }
+  }
+  for (const tool of spec.readTools) {
+    if (!/^mcp__[A-Za-z0-9_-]{1,100}__[A-Za-z0-9_-]{1,64}$/.test(tool)) {
+      return `Invalid Claude Code tool name: ${tool}`;
+    }
+  }
+  return null;
 }
