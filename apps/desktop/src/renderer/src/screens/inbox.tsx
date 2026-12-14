@@ -7,7 +7,6 @@ import { useT } from "../locale.js";
 import { type Nav, useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
 import { Markdown, plainMarkdown } from "../ui/markdown.js";
-import { ActionStateChip } from "../ui/status.js";
 import {
   Button,
   Disclosure,
@@ -341,30 +340,5 @@ export function ItemContent({
       ) : null}
       <ErrorText error={mutation.error} />
     </div>
-  );
-}
-
-/** A run's item, read-only, with everything inline. */
-export function ItemSummary({
-  entry,
-  trial = false,
-}: {
-  readonly entry: InboxEntryView;
-  readonly trial?: boolean;
-}) {
-  return (
-    <li className="item-summary">
-      <ItemContent entry={entry} />
-      {entry.actions.length > 0 ? (
-        <ul className="item-actions">
-          {entry.actions.map((action) => (
-            <li key={action.id}>
-              <span>{action.label}</span>
-              <ActionStateChip state={action.state} trial={trial} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </li>
   );
 }

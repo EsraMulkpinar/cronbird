@@ -13,16 +13,8 @@ const ACTION_TONE: Record<Action["state"], Tone> = {
   dismissed: "neutral",
 };
 
-export function ActionStateChip({
-  state,
-  trial = false,
-}: {
-  readonly state: Action["state"];
-  /** A test run's proposal: it can never be sent. */
-  readonly trial?: boolean;
-}) {
+export function ActionStateChip({ state }: { readonly state: Action["state"] }) {
   const t = useT();
-  if (trial && state === "proposed") return <Chip tone="info">{t("action.state.trial")}</Chip>;
   return <Chip tone={ACTION_TONE[state]}>{t(`action.state.${state}`)}</Chip>;
 }
 

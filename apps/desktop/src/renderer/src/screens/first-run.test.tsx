@@ -60,7 +60,9 @@ describe("first run", () => {
     // Then a test run, then the inbox.
     expect(await screen.findByRole("heading", { name: "Created." })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Try it now" }));
-    expect(await screen.findByText("Dry run: nothing was added to the inbox.")).toBeTruthy();
+    expect(
+      await screen.findByText("Checked your open pull requests: one is waiting for your review."),
+    ).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Go to inbox" }));
     expect(update).toHaveBeenCalledWith({ onboardingDone: true });
     expect((await screen.findByRole("tab", { name: /^Inbox/ })).getAttribute("aria-selected")).toBe(

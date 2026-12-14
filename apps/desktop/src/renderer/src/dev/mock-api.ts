@@ -1647,7 +1647,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       run.finishedAt = new Date().toISOString();
       run.costUsd = 0.023;
       run.toolCallCount = 1;
-      run.note = trigger === "dry-run" ? "Dry run: nothing was added to the inbox." : "";
+      run.note = "Checked your open pull requests: one is waiting for your review.";
       run.logTail = "[gateway] 1 read call\n[runner] submit_items: 1 item\n[runner] exit 0";
       run.calls = [
         {

@@ -227,9 +227,7 @@ describe("new automation wizard", () => {
     expect(save.mock.calls[0]?.[0].schedule.cron).toBe("0 9 * * 5");
     await vi.waitFor(() => expect(dryRun).toHaveBeenCalled());
     // The test says what it was, and leads on to the automation.
-    expect(
-      await screen.findByText("This was a test. Nothing was sent or added to your inbox."),
-    ).toBeTruthy();
+    expect(await screen.findByText(/^Test: nothing was sent/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Open automation" }));
     expect(await screen.findByRole("heading", { name: "Unanswered mentions" })).toBeTruthy();
   });
@@ -712,8 +710,8 @@ describe("run screen", () => {
     if (!row) throw new Error("no run row");
     await userEvent.click(row);
     expect(await screen.findByRole("heading", { name: "Run of My pull requests" })).toBeTruthy();
-    // Notes that are not refused changes wait under Details.
-    await userEvent.click(screen.getByRole("button", { name: "Details" }));
+    // Notes that are not refused changes wait under What it did.
+    await userEvent.click(screen.getByRole("button", { name: "What it did" }));
     const notes = (await screen.findAllByRole("note", { name: "Notes from this run" })).at(-1);
     if (!notes) throw new Error("no notes");
     expect(
@@ -810,7 +808,9 @@ describe("onboarding", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Save and continue" }));
 
     await userEvent.click(await screen.findByRole("button", { name: "Try it now" }));
-    expect(await screen.findByText("Dry run: nothing was added to the inbox.")).toBeTruthy();
+    expect(
+      await screen.findByText("Checked your open pull requests: one is waiting for your review."),
+    ).toBeTruthy();
     expect(screen.getByText("#491 Speed up the export job")).toBeTruthy();
 
     await userEvent.click(screen.getByRole("button", { name: "Finish" }));

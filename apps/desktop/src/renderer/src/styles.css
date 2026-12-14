@@ -1988,36 +1988,6 @@ button.row-main::before {
   color: var(--muted);
 }
 
-.item-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 10px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.item-actions li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.item-summaries {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.item-summary {
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.item-summary .item-title {
-  font-size: 14px;
-}
-
 /* ---------- automations, runs, integrations ---------- */
 
 .preview {
@@ -2094,8 +2064,39 @@ button.row-main::before {
   margin-bottom: 12px;
 }
 
-.note {
-  margin: 16px 0;
+.run-meta {
+  margin: 0 0 4px;
+}
+
+.run-outcome {
+  margin-top: 8px;
+  padding: 16px;
+}
+
+.run-headline {
+  margin: 0;
+  font-size: 15px;
+}
+
+.run-outcome p {
+  margin: 0;
+}
+
+.run-outcome .run-found {
+  align-self: stretch;
+  margin-top: 4px;
+}
+
+.run-next {
+  margin-top: 12px;
+}
+
+.run-details {
+  margin-top: 20px;
+}
+
+.run-reads {
+  margin: 0 0 8px;
 }
 
 .calls {
@@ -3163,10 +3164,6 @@ textarea.input.chat-input {
 .chat-intro-lead {
   margin: 0;
   color: var(--muted);
-}
-
-.trial-done {
-  margin-top: 20px;
 }
 
 .chat-examples {
