@@ -19,6 +19,19 @@ GitHub release notes.
   connected from the catalog.
 - Apps whose vendor checks the exact redirect URL sign in on a fixed
   `localhost` port, and say so plainly if another program holds it (ADR 17).
+- "Connected in Claude Code" on the Apps screen: when Claude Code is your AI,
+  apps you already connected in Claude Code (remote servers and claude.ai
+  connectors, Slack included) are one switch. Cronbird uses them through Claude
+  Code with its sign-in and never reads, stores or forwards those credentials.
+  Runs may call only tools whose names read as reads; changes are proposed for
+  approval and, once approved, Claude Code makes exactly that one call, checked
+  by a hook before it runs and in Claude Code's output after (ADR 18). A catalog
+  app connected in Claude Code offers this before its own setup.
+
+### Changed
+
+- Claude Code runs wait for their MCP servers to connect before the first turn
+  (`MCP_CONNECTION_NONBLOCKING=0`).
 
 ## [0.1.0] - 2026-12-13
 

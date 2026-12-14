@@ -9,6 +9,12 @@ a server of ours. See [ADR 15](../adr/0015-pre-registered-oauth-clients.md) and
 
 Slack's own guide: [Slack MCP server](https://docs.slack.dev/ai/slack-mcp-server/).
 
+**Already connected Slack in Claude Code?** If Claude Code is your AI and
+`claude mcp list` shows Slack as connected, skip the steps below: **Apps >
+Connect an app > Slack > Use it from Claude Code** (or the switch under
+"Connected in Claude Code"). Cronbird then uses Slack through Claude Code, with
+Claude Code's sign-in ([ADR 18](../adr/0018-apps-connected-in-claude-code.md)).
+
 ## In Slack (once)
 
 1. Open [api.slack.com/apps](https://api.slack.com/apps), **Create New App >

@@ -210,6 +210,15 @@ confusion:
       points to the repository). Or create an npm organization `cronbird` to hold
       `@cronbird/*`.
 
+## 8b. Slack Marketplace app
+
+- [ ] **Submit a Cronbird Slack app to the Slack Marketplace** for one-click
+      Slack for all providers. Slack's MCP server only accepts Marketplace apps
+      and apps internal to a workspace, so today Slack is one click only for
+      Claude Code users (ADR 18); everyone else creates their own internal app
+      ([setup](integrations/slack.md)). Listing is free; Slack's review takes
+      weeks.
+
 ## 9. After launch
 
 - [ ] Watch the Security tab for private reports; SECURITY.md promises an
