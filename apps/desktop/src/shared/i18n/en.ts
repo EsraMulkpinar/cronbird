@@ -550,6 +550,30 @@ export const en = {
   "editor.error.noDay": "Choose at least one day.",
   "editor.connectFirst": "This template needs {needs}. Connect it first.",
   "editor.connect": "Connect",
+  "claudeCode.title": "Connected in Claude Code",
+  "claudeCode.lead":
+    "Apps you already connected in Claude Code. Cronbird uses them through Claude Code and its sign-in, and never sees those credentials. Reading is on; every change still asks you first.",
+  "claudeCode.checking": "Checking Claude Code…",
+  "claudeCode.needsClaude":
+    "Apps you connected in Claude Code can be used here when Claude Code is your AI. Choose it in Settings.",
+  "claudeCode.unavailable": "Couldn't read the apps connected in Claude Code.",
+  "claudeCode.none":
+    "No apps connected in Claude Code yet. Add one there with `claude mcp add`, or connect a claude.ai connector.",
+  "claudeCode.working": "Listing its tools through Claude Code…",
+  "claudeCode.open": "Open",
+  "claudeCode.integrationHint":
+    "Used through Claude Code (“{server}”) with its own sign-in; Cronbird never sees it. Claude Code does not pass on tool descriptions, so each tool's class comes from its name, and only tools whose names read as reads can run during an automation.",
+  "claudeCode.kind.claudeai": "claude.ai connector",
+  "claudeCode.kind.remote": "Remote server",
+  "claudeCode.status.needsAuth": "Sign in to it again in Claude Code (/mcp)",
+  "claudeCode.status.failed": "Claude Code can't reach it right now",
+  "claudeCode.skipped_one": "{n} local or plugin server can't be used from Cronbird.",
+  "claudeCode.skipped_other": "{n} local or plugin servers can't be used from Cronbird.",
+  "claudeCode.offer.title": "{name} is connected in Claude Code",
+  "claudeCode.offer.body":
+    "Use that connection: one click, nothing to set up. Changes still ask you first.",
+  "claudeCode.offer.use": "Use it from Claude Code",
+  "claudeCode.offer.or": "Or set up your own connection:",
   "connect.search": "Search apps",
   "connect.other": "Another app",
   "connect.otherBody": "Add one that is not listed (MCP)",

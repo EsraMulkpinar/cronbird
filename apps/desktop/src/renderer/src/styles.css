@@ -2556,6 +2556,66 @@ button.row-main::before {
   max-width: 320px;
 }
 
+/* Apps connected in Claude Code (ADR 18) */
+
+.cc-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.cc-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.cc-checking {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cc-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 560px;
+}
+
+.cc-row > .toggle-row {
+  flex: 1;
+}
+
+.cc-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.cc-offer-title {
+  font-weight: 600;
+}
+
+.cc-offer-or {
+  margin-top: 4px;
+}
+
 .catalog-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));

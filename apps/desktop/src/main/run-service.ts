@@ -7,7 +7,10 @@ import {
   type Automation,
   acceptSubmission,
   buildRunPrompt,
+  type ClaudeCodeCallReport,
+  type ClaudeCodeServerSpec,
   checkAutomationTools,
+  claudeCodeReadAllowlist,
   effectiveClass,
   type Integration,
   type IntegrationTool,
@@ -15,6 +18,7 @@ import {
   type Runner,
   type RunnerResult,
   type RunTrigger,
+  signatureOfHookResponse,
   type ToolCall,
   type ToolRef,
   toolRefKey,
@@ -103,6 +107,12 @@ export class RunService {
       return `Tools are not ready: ${problems.map((p) => `${p.tool} (${p.problem})`).join(", ")}`;
     }
     if (automation.readTools.length === 0) return "The automation has no read tools.";
+    if (
+      automation.provider !== "claude-cli" &&
+      usesClaudeCodeApps(automation, this.#deps.integrations())
+    ) {
+      return "This automation uses apps connected in Claude Code, so it needs Claude Code as its AI.";
+    }
     const status: ProviderStatus = await this.#deps.runnerFor(automation.provider).detect();
     if (status.state !== "ready") return `${automation.provider}: ${status.hint}`;
     return null;
@@ -188,7 +198,7 @@ export class RunService {
 
     try {
       // Inside the try: a tool reclassified since preflight fails the run cleanly.
-      const tools = automation.readTools.map((ref) => {
+      const all = automation.readTools.map((ref) => {
         const integration = integrations.find((i) => i.id === ref.integrationId);
         const tool = integration?.tools.find((t) => t.name === ref.tool);
         if (!integration || !tool || effectiveClass(tool) !== "read") {
@@ -196,6 +206,13 @@ export class RunService {
         }
         return { ref, integration, tool };
       });
+      // Apps connected in Claude Code are read by Claude Code itself (ADR 18);
+      // everything else goes through the gateway.
+      const tools = all.filter((t) => t.integration.transport.type !== "claude-code");
+      const claudeCode = claudeCodePlan(
+        all.filter((t) => t.integration.transport.type === "claude-code"),
+      );
+      const ccCalls: ToolCall[] = [];
       session = this.#deps.gateway.openSession({
         runId,
         tools,
@@ -206,7 +223,10 @@ export class RunService {
           this.#deps.changed("runs");
         },
         onSubmit: (raw, calls) => {
-          const gatewayNames = session?.gatewayNames ?? new Map<string, ToolRef>();
+          const gatewayNames = new Map<string, ToolRef>([
+            ...(session?.gatewayNames ?? new Map<string, ToolRef>()),
+            ...claudeCode.names,
+          ]);
           const submission = acceptSubmission(raw, {
             runId,
             automationId: automation.id,
@@ -214,7 +234,7 @@ export class RunService {
             readTools: automation.readTools,
             gatewayNames,
             allowedLinkHosts,
-            calls,
+            calls: [...calls, ...ccCalls],
             maxItems: automation.limits.maxItems,
             now: this.#now().toISOString(),
             newId: randomUUID,
@@ -230,7 +250,7 @@ export class RunService {
       workDir = mkdtempSync(join(this.#deps.tempRoot ?? tmpdir(), "cronbird-run-"));
       const prompt = buildRunPrompt(automation, {
         now: this.#now(),
-        tools: session.tools,
+        tools: [...session.tools, ...claudeCode.promptTools],
         actionTools: automation.actionTools.map(toolRefKey),
         dryRun,
       });
@@ -252,6 +272,33 @@ export class RunService {
           logLines.push(line);
           if (logLines.length > 200) logLines.shift();
         },
+        ...(claudeCode.servers.length > 0
+          ? {
+              claudeCode: {
+                servers: claudeCode.servers,
+                readTools: [...claudeCode.names.keys()],
+                maxCalls: automation.limits.maxToolCalls,
+                onCall: (report: ClaudeCodeCallReport) => {
+                  const ref = claudeCode.names.get(report.tool);
+                  if (!ref) return;
+                  const call: ToolCall = {
+                    id: randomUUID(),
+                    runId,
+                    tool: ref,
+                    args: isRecord(report.args) ? report.args : {},
+                    ok: report.ok,
+                    resultSignature: report.ok ? signatureOfHookResponse(report.response) : null,
+                    ...(report.error ? { error: report.error } : {}),
+                    durationMs: 0,
+                    at: this.#now().toISOString(),
+                  };
+                  ccCalls.push(call);
+                  store.addToolCall(call);
+                  this.#deps.changed("runs");
+                },
+              },
+            }
+          : {}),
       });
       if (!result.ok) error = describeFailure(result);
     } catch (thrown) {
@@ -308,6 +355,51 @@ export class RunService {
   #now(): Date {
     return this.#deps.now?.() ?? new Date();
   }
+}
+
+/** Does the automation use any tool of an app connected in Claude Code? */
+export function usesClaudeCodeApps(
+  automation: Pick<Automation, "readTools" | "actionTools">,
+  integrations: readonly Integration[],
+): boolean {
+  const ids = new Set(
+    integrations.filter((i) => i.transport.type === "claude-code").map((i) => i.id),
+  );
+  return [...automation.readTools, ...automation.actionTools].some((r) => ids.has(r.integrationId));
+}
+
+/**
+ * What a run needs for its Claude Code apps: the servers, the allowed read
+ * tools by their Claude Code names (`claudeCodeReadAllowlist`: in effect as
+ * read and named like a read), and lines for the run prompt.
+ */
+export function claudeCodePlan(
+  tools: readonly { ref: ToolRef; integration: Integration; tool: IntegrationTool }[],
+): {
+  servers: ClaudeCodeServerSpec[];
+  names: Map<string, ToolRef>;
+  promptTools: { name: string; description: string }[];
+} {
+  const servers = new Map<string, ClaudeCodeServerSpec>();
+  const names = new Map<string, ToolRef>();
+  const promptTools: { name: string; description: string }[] = [];
+  for (const { ref, integration } of tools) {
+    const t = integration.transport;
+    if (t.type !== "claude-code") continue;
+    const [allowed] = claudeCodeReadAllowlist(integration, [ref.tool]);
+    if (!allowed) throw new Error(`not a read tool: ${toolRefKey(ref)}`);
+    servers.set(t.server, { name: t.server, kind: t.kind, url: t.url });
+    names.set(allowed.fullName, ref);
+    promptTools.push({
+      name: allowed.fullName,
+      description: `${integration.name}, through Claude Code (read only)`,
+    });
+  }
+  return { servers: [...servers.values()], names, promptTools };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function describeFailure(result: Extract<RunnerResult, { ok: false }>): string {

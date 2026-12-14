@@ -552,6 +552,30 @@ export const tr: Messages = {
   "editor.error.noDay": "En az bir gün seç.",
   "editor.connectFirst": "Bu şablon için {needs} gerekli. Önce onu bağla.",
   "editor.connect": "Bağla",
+  "claudeCode.title": "Claude Code'da bağlı",
+  "claudeCode.lead":
+    "Claude Code'da zaten bağladığınız uygulamalar. Cronbird bunları Claude Code ve onun oturumu üzerinden kullanır; bu kimlik bilgilerini hiç görmez. Okuma açıktır; her değişiklik yine önce size sorulur.",
+  "claudeCode.checking": "Claude Code kontrol ediliyor…",
+  "claudeCode.needsClaude":
+    "Claude Code'da bağladığınız uygulamalar, yapay zekânız Claude Code olduğunda burada kullanılabilir. Ayarlar'dan seçin.",
+  "claudeCode.unavailable": "Claude Code'da bağlı uygulamalar okunamadı.",
+  "claudeCode.none":
+    "Claude Code'da henüz bağlı uygulama yok. Orada `claude mcp add` ile ekleyin ya da bir claude.ai bağlayıcısı bağlayın.",
+  "claudeCode.working": "Araçları Claude Code üzerinden listeleniyor…",
+  "claudeCode.open": "Aç",
+  "claudeCode.integrationHint":
+    "Claude Code (“{server}”) üzerinden, onun oturumuyla kullanılır; Cronbird bu oturumu hiç görmez. Claude Code araç açıklamalarını iletmez; bu yüzden her aracın sınıfı adından gelir ve bir otomasyon sırasında yalnızca adı okuma olan araçlar çalışabilir.",
+  "claudeCode.kind.claudeai": "claude.ai bağlayıcısı",
+  "claudeCode.kind.remote": "Uzak sunucu",
+  "claudeCode.status.needsAuth": "Claude Code'da yeniden giriş yapın (/mcp)",
+  "claudeCode.status.failed": "Claude Code şu anda ulaşamıyor",
+  "claudeCode.skipped_one": "{n} yerel ya da eklenti sunucusu Cronbird'den kullanılamaz.",
+  "claudeCode.skipped_other": "{n} yerel ya da eklenti sunucusu Cronbird'den kullanılamaz.",
+  "claudeCode.offer.title": "{name}, Claude Code'da bağlı",
+  "claudeCode.offer.body":
+    "O bağlantıyı kullanın: tek tık, kurulacak bir şey yok. Değişiklikler yine önce size sorulur.",
+  "claudeCode.offer.use": "Claude Code'dakini kullan",
+  "claudeCode.offer.or": "Ya da kendi bağlantınızı kurun:",
   "connect.search": "Uygulama ara",
   "connect.other": "Başka bir uygulama",
   "connect.otherBody": "Listede yoksa elle ekle (MCP)",

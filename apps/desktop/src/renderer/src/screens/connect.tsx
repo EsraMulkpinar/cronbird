@@ -13,6 +13,7 @@ import { useNav } from "../nav.js";
 import { BRAND_ICONS } from "../ui/brand-icons.js";
 import { Icon } from "../ui/icons.js";
 import { Button, Disclosure, Field, Spinner } from "../ui/ui.js";
+import { ClaudeCodeOffer, ClaudeCodeSection } from "./claude-code-apps.js";
 
 // Pick ------------------------------------------------------------------------
 
@@ -108,6 +109,7 @@ export function ConnectPicker({
         </li>
       </ul>
       {shown.length === 0 ? <p className="muted">{t("connect.noMatch")}</p> : null}
+      <ClaudeCodeSection {...(onOpen ? { onOpen } : {})} />
     </div>
   );
 }
@@ -466,6 +468,13 @@ export function CatalogConnect({
           <span className="hint">{entry.description[t.locale]}</span>
         </div>
       </div>
+      <ClaudeCodeOffer
+        entry={entry}
+        onConnected={(id) => {
+          connected.current = true;
+          onConnected(id);
+        }}
+      />
       <Field label={t("integrationForm.name")}>
         {(fid, d) => (
           <input

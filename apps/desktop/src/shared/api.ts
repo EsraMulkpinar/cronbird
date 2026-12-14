@@ -15,6 +15,7 @@ import type {
   AssistantReply,
   Automation,
   ChatMessage,
+  ClaudeCodeServer,
   DraftMissing,
   InboxItem,
   Integration,
@@ -203,6 +204,20 @@ export type ConnectionState =
   | { readonly state: "needs-auth" }
   | { readonly state: "error"; readonly error: string }
   | { readonly state: "unknown" };
+
+export type ClaudeCodeAppsView =
+  | {
+      readonly state: "ready";
+      readonly servers: readonly {
+        readonly server: ClaudeCodeServer;
+        /** The integration made from it, if any. */
+        readonly integrationId: string | null;
+      }[];
+    }
+  /** The default AI is not Claude Code: the section explains it needs Claude Code. */
+  | { readonly state: "other-provider"; readonly servers: readonly [] }
+  /** Claude Code is missing or `claude mcp list` failed. */
+  | { readonly state: "unavailable"; readonly error: string; readonly servers: readonly [] };
 
 export interface IntegrationView {
   readonly integration: Integration;
@@ -420,6 +435,17 @@ export interface CronbirdApi {
     githubDeviceFinish(id: string): Promise<IntegrationView>;
     /** Hosts that links from this integration may point to. */
     setAllowedHosts(id: string, hosts: readonly string[]): Promise<void>;
+    /**
+     * Apps the user connected in Claude Code itself (`claude mcp list`), when
+     * Claude Code is the default AI (ADR 18). Never reads their credentials.
+     */
+    claudeCodeApps(): Promise<ClaudeCodeAppsView>;
+    /**
+     * "Use in Cronbird": adds a Claude Code app as an integration, lists its
+     * tools through Claude Code and turns on those whose names read as reads.
+     * Changes stay Off. Resolves with the integration (an existing one if added before).
+     */
+    addClaudeCodeApp(name: string): Promise<IntegrationView>;
   };
 
   providers: {

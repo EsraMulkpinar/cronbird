@@ -1,8 +1,9 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ProviderKind, Runner } from "@cronbird/core";
+import { signatureOfHookResponse } from "@cronbird/core";
 import { approveAndExecute, Gateway, signatureOfResult, UpstreamPool } from "@cronbird/gateway";
-import { createRunner } from "@cronbird/runners";
+import { ClaudeCodeApps, createRunner } from "@cronbird/runners";
 import { Store } from "@cronbird/store";
 import { listTemplates } from "@cronbird/templates";
 import {
@@ -27,6 +28,7 @@ import { waitingCount } from "../shared/inbox.js";
 import { CHANGE_CHANNEL, INVOKE_CHANNEL } from "../shared/ipc.js";
 import { AppCore } from "./app-core.js";
 import { AutomationRepo } from "./automation-repo.js";
+import { serverSpecOf, withClaudeCode } from "./claude-code.js";
 import { isSafeExternalUrl } from "./external-url.js";
 import { ghCli } from "./gh-cli.js";
 import { GITHUB_MCP_URL, githubClientId } from "./github-oauth.js";
@@ -40,6 +42,9 @@ import { Scheduler } from "./scheduler.js";
 import { SecretStore, secretKeys } from "./secrets.js";
 import { fullPath } from "./shell-path.js";
 import { createUpdater } from "./updater.js";
+
+/** An approved call through Claude Code starts the CLI and makes one model turn. */
+const CLAUDE_CODE_CALL_TIMEOUT_MS = 180_000;
 
 const devUrl = !app.isPackaged ? process.env.ELECTRON_RENDERER_URL : undefined;
 const rendererFile = join(import.meta.dirname, "../renderer/index.html");
@@ -153,6 +158,8 @@ async function main(): Promise<void> {
     log: (line) => log.info(`mcp: ${line}`),
   });
 
+  const claudeApps = new ClaudeCodeApps({ env: process.env, getOpenAiKey: async () => null });
+
   const gateway = new Gateway(pool, { log: (line) => log.info(`gateway: ${line}`) });
   await gateway.start();
 
@@ -227,32 +234,68 @@ async function main(): Promise<void> {
     runs,
     scheduler,
     secrets,
-    upstream: {
-      listTools: (integration) => pool.listTools(integration),
-      authorize: (integration, signal) => pool.authorize(integration, signal),
-      disconnect: (id) => pool.disconnect(id),
-      status: (id) => {
-        const status = pool.status(id);
-        if (status.state === "connected") {
-          return { state: "connected", toolCount: store.getIntegration(id)?.tools.length ?? 0 };
-        }
-        return status.state === "connecting" ? { state: "unknown" } : status;
+    upstream: withClaudeCode(
+      {
+        listTools: (integration) => pool.listTools(integration),
+        authorize: (integration, signal) => pool.authorize(integration, signal),
+        disconnect: (id) => pool.disconnect(id),
+        status: (id) => {
+          const status = pool.status(id);
+          if (status.state === "connected") {
+            return { state: "connected", toolCount: store.getIntegration(id)?.tools.length ?? 0 };
+          }
+          return status.state === "connecting" ? { state: "unknown" } : status;
+        },
       },
-    },
+      claudeApps,
+    ),
+    claudeCode: claudeApps,
     builtInClient: (provider) => (provider === "Google" ? googleClient() : null),
     github: { clientId: githubClientId, cli: gh, fetch: (url, init) => fetch(url, init) },
     execute: (action, edits) =>
       approveAndExecute(action, edits, {
         readPrecondition: async (ref, args) => {
-          const outcome = await pool.callTool(integrationOf(ref.integrationId), ref.tool, args, {
+          const integration = integrationOf(ref.integrationId);
+          const server = serverSpecOf(integration);
+          if (server) {
+            // Read again through Claude Code, the way the run read it (ADR 18).
+            const read = await claudeApps.callTool({
+              server,
+              tool: ref.tool,
+              args,
+              timeoutMs: CLAUDE_CODE_CALL_TIMEOUT_MS,
+            });
+            return read.ok
+              ? { ok: true, signature: signatureOfHookResponse(read.response) }
+              : { ok: false, error: read.error };
+          }
+          const outcome = await pool.callTool(integration, ref.tool, args, {
             timeoutMs: 60_000,
           });
           return outcome.ok
             ? { ok: true, signature: signatureOfResult(outcome.result) }
             : { ok: false, error: outcome.error };
         },
-        callWrite: (ref, args) =>
-          pool.callTool(integrationOf(ref.integrationId), ref.tool, args, { timeoutMs: 60_000 }),
+        callWrite: async (ref, args) => {
+          const integration = integrationOf(ref.integrationId);
+          const server = serverSpecOf(integration);
+          if (!server) return pool.callTool(integration, ref.tool, args, { timeoutMs: 60_000 });
+          // One Claude Code start that may make only this call, with exactly
+          // these arguments; checked again in its output (ADR 18).
+          const sent = await claudeApps.callTool({
+            server,
+            tool: ref.tool,
+            args,
+            timeoutMs: CLAUDE_CODE_CALL_TIMEOUT_MS,
+          });
+          return sent.ok
+            ? {
+                ok: true as const,
+                result: { content: [{ type: "text" as const, text: sent.text }] },
+                text: sent.text,
+              }
+            : sent;
+        },
         save: (next, expected, event, detail) => store.updateAction(next, expected, event, detail),
         now: () => new Date().toISOString(),
       }),

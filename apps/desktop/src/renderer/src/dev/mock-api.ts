@@ -4,7 +4,7 @@
  * preload bridge exists. Nothing here talks to the network.
  */
 
-import type { ActionLogEntry } from "@cronbird/core/types";
+import type { ActionLogEntry, ClaudeCodeServer } from "@cronbird/core/types";
 import type {
   Action,
   AssistantResult,
@@ -147,6 +147,36 @@ const writeCandidates = <
       !destructive(t)
     );
   });
+
+/** Demo servers for the "Connected in Claude Code" section (generic names). */
+const MOCK_CLAUDE_CODE_SERVERS = [
+  {
+    name: "slack",
+    kind: "http",
+    url: "https://mcp.slack.com/mcp",
+    status: "connected",
+    usable: true,
+  },
+  {
+    name: "claude.ai Gmail",
+    kind: "claudeai",
+    url: "https://gmailmcp.googleapis.com/mcp/v1",
+    status: "connected",
+    usable: true,
+  },
+  { name: "notes", kind: "stdio", url: "", status: "connected", usable: false },
+] as const satisfies readonly ClaudeCodeServer[];
+
+const MOCK_CLAUDE_CODE_TOOLS: Readonly<Record<string, readonly string[]>> = {
+  slack: [
+    "slack_read_channel",
+    "slack_read_thread",
+    "slack_search_public_and_private",
+    "slack_read_user_profile",
+    "slack_send_message",
+  ],
+  "claude.ai Gmail": ["search_threads", "get_thread", "create_draft"],
+};
 
 export function createMockApi(options: MockOptions = {}): MockApi {
   const latency = options.latencyMs ?? 120;
@@ -2392,6 +2422,71 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         view.integration = { ...view.integration, allowedLinkHosts: [...hosts] };
         emit("integrations");
         await wait(undefined);
+      },
+      // Demo apps "connected in Claude Code" (ADR 18), generic names only.
+      async claudeCodeApps() {
+        if (settings.defaultProvider !== "claude-cli") {
+          return wait({ state: "other-provider" as const, servers: [] as const });
+        }
+        const usedBy = (name: string) =>
+          integrations.find(
+            (v) =>
+              v.integration.transport.type === "claude-code" &&
+              v.integration.transport.server === name,
+          )?.integration.id ?? null;
+        return wait(
+          {
+            state: "ready" as const,
+            servers: MOCK_CLAUDE_CODE_SERVERS.map((server) => ({
+              server,
+              integrationId: usedBy(server.name),
+            })),
+          },
+          latency * 4,
+        );
+      },
+      async addClaudeCodeApp(name) {
+        const server: ClaudeCodeServer | undefined = MOCK_CLAUDE_CODE_SERVERS.find(
+          (s) => s.name === name,
+        );
+        if (!server?.usable || server.kind === "stdio" || server.kind === "plugin") {
+          throw new Error(`${name} cannot be used from Cronbird.`);
+        }
+        const existing = integrations.find(
+          (v) =>
+            v.integration.transport.type === "claude-code" &&
+            v.integration.transport.server === name,
+        );
+        if (existing) return wait(existing as IntegrationView);
+        const base = name
+          .replace(/^claude\.ai\s+/i, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-");
+        const id = integrations.some((v) => v.integration.id === base) ? `${base}-claude` : base;
+        const names = MOCK_CLAUDE_CODE_TOOLS[name] ?? [];
+        const view: Mutable<IntegrationView> = {
+          integration: {
+            id,
+            name: name === "slack" ? "Slack" : name.replace(/^claude\.ai\s+/i, ""),
+            transport: {
+              type: "claude-code",
+              server: name,
+              kind: server.kind as "http" | "sse" | "claudeai",
+              url: server.url,
+            },
+            tools: names.map((n) => {
+              const read = /^(slack_)?(read|get|list|search)/.test(n) && !/upload/.test(n);
+              return { ...tool(n, "", read ? "read" : "blocked", read ? "ok" : "new", read) };
+            }),
+            allowedLinkHosts: name === "slack" ? ["slack.com"] : [],
+            createdAt: new Date().toISOString(),
+          },
+          connection: { state: "connected", toolCount: names.length },
+          usedBy: [],
+        };
+        integrations.push(view);
+        emit("integrations");
+        return wait(view as IntegrationView, latency * 6);
       },
     },
 

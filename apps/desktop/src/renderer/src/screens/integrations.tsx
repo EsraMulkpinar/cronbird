@@ -248,13 +248,15 @@ export function IntegrationScreen({
       actions={
         view ? (
           <>
-            <Button
-              variant="ghost"
-              icon="pencil"
-              onClick={() => nav.push({ screen: "integration-edit", id })}
-            >
-              {t("integrations.edit")}
-            </Button>
+            {view.integration.transport.type === "claude-code" ? null : (
+              <Button
+                variant="ghost"
+                icon="pencil"
+                onClick={() => nav.push({ screen: "integration-edit", id })}
+              >
+                {t("integrations.edit")}
+              </Button>
+            )}
             <Button
               icon="refresh"
               busy={ops.busy}
@@ -280,6 +282,11 @@ export function IntegrationScreen({
             <ConnectionChip connection={view.connection} checking={checking.has(id) || ops.busy} />
             {view.usedBy.length > 0 ? <span className="hint">{usedBy(view.usedBy, t)}</span> : null}
           </div>
+          {view.integration.transport.type === "claude-code" ? (
+            <p className="hint">
+              {t("claudeCode.integrationHint", { server: view.integration.transport.server })}
+            </p>
+          ) : null}
           {view.integration.transport.type === "http" &&
           (view.integration.transport.secretHeaders?.length ?? 0) > 0 ? (
             <p className="hint">
@@ -947,7 +954,9 @@ export function IntegrationForm({
   const [preset, setPreset] = useState<PresetChoice>(start?.id ?? "custom");
   const [token, setToken] = useState("");
   const [advanced, setAdvanced] = useState(false);
-  const [type, setType] = useState<"stdio" | "http">(tr0?.type ?? startTr?.type ?? "stdio");
+  const [type, setType] = useState<"stdio" | "http">(
+    tr0 && tr0.type !== "claude-code" ? tr0.type : (startTr?.type ?? "stdio"),
+  );
   const [id, setId] = useState(initial?.id ?? "");
   const [name, setName] = useState(initial?.name ?? start?.name ?? "");
   const [command, setCommand] = useState(

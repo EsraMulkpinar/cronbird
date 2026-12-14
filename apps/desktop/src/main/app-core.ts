@@ -10,8 +10,10 @@ import {
   buildAssistantPrompt,
   buildToolPickPrompt,
   type ChatMessage,
+  type ClaudeCodeServer,
   checkAutomationTools,
   classifyTool,
+  claudeCodeIntegrationId,
   type DiscoveredTool,
   draftIntegrations,
   effectiveClass,
@@ -23,6 +25,7 @@ import {
   isSafeWebUrl,
   isSlug,
   isValidHostPattern,
+  onClass,
   PROVIDER_KINDS,
   type ProviderKind,
   parseAssistantReply,
@@ -107,6 +110,8 @@ export interface AppCoreDeps {
    */
   builtInClient?(provider: string): { readonly clientId: string } | null;
   execute: ExecuteApproved;
+  /** Apps connected in Claude Code (`claude mcp list`); unset where Claude Code is not offered. */
+  claudeCode?: { listServers(): Promise<ClaudeCodeServer[]> };
   runnerFor(kind: ProviderKind): Runner;
   /** Templates in the UI language (from the language setting). */
   templates(language: Settings["language"]): readonly TemplateView[];
@@ -761,7 +766,9 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
         ? []
         : existing.transport.type === "stdio"
           ? existing.transport.secretEnv
-          : (existing.transport.secretHeaders ?? []);
+          : existing.transport.type === "http"
+            ? (existing.transport.secretHeaders ?? [])
+            : [];
       // Secret values go to the keychain; an empty value keeps the stored one
       // (the window never sees secrets). Names no longer used are deleted.
       const oldClientId =
@@ -983,6 +990,66 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       if ("error" in clean) throw new Error(clean.error);
       this.#d.store.saveIntegration({ ...integration, allowedLinkHosts: clean.hosts });
       this.#d.changed("integrations");
+    },
+    claudeCodeApps: async () => {
+      if (this.settingsValue().defaultProvider !== "claude-cli") {
+        return { state: "other-provider", servers: [] };
+      }
+      const lister = this.#d.claudeCode;
+      if (!lister) return { state: "unavailable", error: "", servers: [] };
+      let servers: readonly ClaudeCodeServer[];
+      try {
+        servers = await lister.listServers();
+      } catch (error) {
+        return { state: "unavailable", error: (error as Error).message, servers: [] };
+      }
+      const integrations = this.#d.store.listIntegrations();
+      return {
+        state: "ready",
+        servers: servers.map((server) => ({
+          server,
+          integrationId:
+            integrations.find(
+              (i) => i.transport.type === "claude-code" && i.transport.server === server.name,
+            )?.id ?? null,
+        })),
+      };
+    },
+    addClaudeCodeApp: async (name) => {
+      const wanted = str(name, 200);
+      const lister = this.#d.claudeCode;
+      if (!lister) throw new Error("Claude Code is not available.");
+      const server = (await lister.listServers()).find((s) => s.name === wanted);
+      if (!server) throw new Error(`Claude Code has no app called ${wanted}.`);
+      if (!server.usable || server.kind === "stdio" || server.kind === "plugin") {
+        throw new Error(
+          `${wanted} cannot be used from Cronbird (local or plugin servers are not).`,
+        );
+      }
+      const integrations = this.#d.store.listIntegrations();
+      const existing = integrations.find(
+        (i) => i.transport.type === "claude-code" && i.transport.server === wanted,
+      );
+      if (existing) return this.integrations.refresh(existing.id);
+      const entry = server.url ? catalogEntryFor(server.url) : undefined;
+      const integration: Integration = {
+        id: claudeCodeIntegrationId(
+          wanted,
+          integrations.map((i) => i.id),
+        ),
+        name: entry?.name ?? wanted.replace(/^claude\.ai\s+/i, ""),
+        transport: { type: "claude-code", server: wanted, kind: server.kind, url: server.url },
+        tools: [],
+        allowedLinkHosts: entry ? [...entry.allowedLinkHosts] : [],
+        createdAt: this.#now().toISOString(),
+      };
+      this.#d.store.saveIntegration(integration);
+      this.#d.changed("integrations");
+      const view = await this.integrations.refresh(integration.id);
+      // One click: the tools whose names read as reads are on; changes stay Off.
+      const reads = view.integration.tools.filter((t) => onClass(t) === "read").map((t) => t.name);
+      if (reads.length > 0) await this.integrations.enableReadTools(integration.id, reads);
+      return this.#integrationView(this.#requireIntegration(integration.id));
     },
   };
 
