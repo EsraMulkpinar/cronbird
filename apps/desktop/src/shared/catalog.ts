@@ -33,8 +33,18 @@ export interface CatalogEntry {
     readonly guideUrl: string;
     /** Scopes to ask for, space-separated: the fewest the automations need. */
     readonly scope: string;
+    /**
+     * For a vendor that accepts only the exact redirect URL registered with
+     * the client: the fixed loopback port, so the redirect is always
+     * `http://localhost:<port>/callback`. The setup panel then shows that URL
+     * and the scopes to enter in the vendor's app settings (ADR 17).
+     */
+    readonly redirectPort?: number;
   };
 }
+
+/** Slack's redirect port: uncommon, and not one another well-known tool uses. */
+const SLACK_REDIRECT_PORT = 47321;
 
 export const CATALOG: readonly CatalogEntry[] = [
   {
@@ -146,6 +156,31 @@ export const CATALOG: readonly CatalogEntry[] = [
     url: "https://mcp.webflow.com/mcp",
     auth: "oauth",
     allowedLinkHosts: ["webflow.com"],
+  },
+  {
+    id: "slack",
+    name: "Slack",
+    description: { en: "Messages, channels and search", tr: "Mesajlar, kanallar ve arama" },
+    url: "https://mcp.slack.com/mcp",
+    auth: "oauth-client",
+    allowedLinkHosts: ["slack.com"],
+    ownClient: {
+      provider: "Slack",
+      guideUrl: "https://docs.slack.dev/ai/slack-mcp-server/",
+      scope:
+        "search:read.public search:read.private search:read.im search:read.mpim " +
+        "channels:history groups:history im:history mpim:history " +
+        "channels:read groups:read im:read mpim:read users:read chat:write",
+      redirectPort: SLACK_REDIRECT_PORT,
+    },
+  },
+  {
+    id: "clickup",
+    name: "ClickUp",
+    description: { en: "Tasks, docs and chat", tr: "Görevler, dokümanlar ve sohbet" },
+    url: "https://mcp.clickup.com/mcp",
+    auth: "oauth",
+    allowedLinkHosts: ["app.clickup.com"],
   },
   {
     id: "monday",

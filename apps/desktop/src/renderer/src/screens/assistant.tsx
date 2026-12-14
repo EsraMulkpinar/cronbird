@@ -229,7 +229,7 @@ export function AssistantChat({
     }
   };
   // Templates whose apps can be connected from the catalog come first, so a
-  // first example is not one that needs a server added by hand (Slack).
+  // first example is not one that needs a server added by hand.
   const connectable = (tpl: { readonly suggestedReadTools: readonly string[] }) =>
     tpl.suggestedReadTools.every((ref) => CATALOG.some((entry) => ref.startsWith(`${entry.id}/`)));
   const ordered = [...(templates.data ?? [])].sort(

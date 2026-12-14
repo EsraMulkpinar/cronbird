@@ -7,6 +7,7 @@ import type { DeviceCodeView, IntegrationInput, IntegrationView } from "../../..
 import { CATALOG, type CatalogEntry, catalogEntryFor, monogram } from "../../../shared/catalog.js";
 import { api, useQuery } from "../data.js";
 import { errorMessage, slugFromName } from "../format.js";
+import type { MessageKey } from "../i18n.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
 import { BRAND_ICONS } from "../ui/brand-icons.js";
@@ -479,7 +480,7 @@ export function CatalogConnect({
       </Field>
       {own && useOwn && builtIns.data !== undefined ? (
         <OwnClientSetup
-          guideUrl={own.guideUrl}
+          own={own}
           clientId={clientId}
           clientSecret={clientSecret}
           disabled={signIn.busy}
@@ -532,19 +533,39 @@ export function CatalogConnect({
   );
 }
 
+/** The setup steps, and the guide's label, for each provider whose apps sign in with the user's own client. */
+const OWN_CLIENT_SETUP: Readonly<
+  Record<
+    string,
+    { readonly lead: MessageKey; readonly steps: readonly MessageKey[]; readonly guide: MessageKey }
+  >
+> = {
+  Google: {
+    lead: "google.lead",
+    steps: ["google.step1", "google.step2", "google.step3"],
+    guide: "google.guide",
+  },
+  Slack: {
+    lead: "slack.lead",
+    steps: ["slack.step1", "slack.step2", "slack.step3"],
+    guide: "slack.guide",
+  },
+};
+
 /**
- * For an app without Dynamic Client Registration (Gmail): what to create in
- * Google Cloud, a link to Google's guide, and the client's id and secret.
+ * For an app without Dynamic Client Registration (Gmail, Slack): what to
+ * create with the vendor, a link to its guide, the exact redirect URL and
+ * scopes where the vendor wants them entered, and the client's id and secret.
  */
 function OwnClientSetup({
-  guideUrl,
+  own,
   clientId,
   clientSecret,
   disabled,
   onClientId,
   onClientSecret,
 }: {
-  readonly guideUrl: string;
+  readonly own: NonNullable<CatalogEntry["ownClient"]>;
   readonly clientId: string;
   readonly clientSecret: string;
   readonly disabled: boolean;
@@ -552,28 +573,42 @@ function OwnClientSetup({
   readonly onClientSecret: (value: string) => void;
 }) {
   const t = useT();
+  const setup = OWN_CLIENT_SETUP[own.provider];
   return (
     <div className="own-client">
-      <p className="hint">{t("google.lead")}</p>
-      <ol className="own-client-steps">
-        <li>{t("google.step1")}</li>
-        <li>{t("google.step2")}</li>
-        <li>{t("google.step3")}</li>
-      </ol>
+      {setup ? (
+        <>
+          <p className="hint">{t(setup.lead)}</p>
+          <ol className="own-client-steps">
+            {setup.steps.map((key) => (
+              <li key={key}>{t(key)}</li>
+            ))}
+          </ol>
+        </>
+      ) : null}
       <div>
         <Button
           small
           icon="external"
           onClick={() => {
             void api()
-              .app.openExternal(guideUrl)
+              .app.openExternal(own.guideUrl)
               .catch(() => undefined);
           }}
         >
-          {t("google.guide")}
+          {setup ? t(setup.guide) : own.provider}
         </Button>
       </div>
-      <Field label={t("google.clientId")}>
+      {own.redirectPort ? (
+        <>
+          <CopyField
+            label={t("ownClient.redirectUrl")}
+            value={`http://localhost:${own.redirectPort}/callback`}
+          />
+          <CopyField label={t("ownClient.scopes")} value={own.scope.split(" ").join(", ")} />
+        </>
+      ) : null}
+      <Field label={t("ownClient.clientId")}>
         {(fid, d) => (
           <input
             id={fid}
@@ -587,7 +622,7 @@ function OwnClientSetup({
           />
         )}
       </Field>
-      <Field label={t("google.clientSecret")} hint={t("google.secretHint")}>
+      <Field label={t("ownClient.clientSecret")} hint={t("ownClient.secretHint")}>
         {(fid, d) => (
           <input
             id={fid}
@@ -603,6 +638,40 @@ function OwnClientSetup({
         )}
       </Field>
     </div>
+  );
+}
+
+/** A read-only value to paste into the vendor's settings, with a copy button. */
+function CopyField({ label, value }: { readonly label: string; readonly value: string }) {
+  const t = useT();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <Field label={label}>
+      {(fid, d) => (
+        <div className="copy-field">
+          <input
+            id={fid}
+            aria-describedby={d}
+            className="input mono"
+            value={value}
+            readOnly
+            spellCheck={false}
+            onFocus={(e) => e.target.select()}
+          />
+          <Button small {...(copied ? { icon: "check" as const } : {})} onClick={copy}>
+            {copied ? t("ownClient.copied") : t("ownClient.copy")}
+          </Button>
+        </div>
+      )}
+    </Field>
   );
 }
 

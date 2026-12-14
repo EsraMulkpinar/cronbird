@@ -373,6 +373,22 @@ describe("integration add", () => {
     expect(switches.every((s) => s.getAttribute("aria-checked") === "false")).toBe(true);
   });
 
+  it("shows Slack's redirect URL and scopes to paste, and none for Gmail", async () => {
+    await renderApp();
+    await openAdd();
+    await userEvent.click(screen.getByRole("button", { name: /^Slack/ }));
+    expect(await screen.findByRole("button", { name: "Slack's guide" })).toBeTruthy();
+    expect((screen.getByLabelText("Redirect URL") as HTMLInputElement).value).toBe(
+      "http://localhost:47321/callback",
+    );
+    expect((screen.getByLabelText("Scopes") as HTMLInputElement).value).toContain("chat:write");
+    expect(screen.getByRole("button", { name: "Sign in with Slack" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: /All apps/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Gmail/ }));
+    await screen.findByRole("button", { name: "Google's guide" });
+    expect(screen.queryByLabelText("Redirect URL")).toBeNull();
+  });
+
   it("connects Gmail with the user's own Google client", async () => {
     const { api } = await renderApp();
     const save = vi.spyOn(api.integrations, "save");

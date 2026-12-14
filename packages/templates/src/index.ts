@@ -50,7 +50,7 @@ export interface Template {
 /** What a placeholder integration id stands for, shown as "needs". */
 const INTEGRATION_KINDS: Readonly<Record<string, string>> = {
   github: "GitHub",
-  slack: "Slack (its MCP server)",
+  slack: "Slack",
 };
 
 function load(id: string): Automation {
@@ -92,7 +92,7 @@ const TURKISH: Readonly<Record<string, { name: string; description: string }>> =
 
 const TURKISH_KINDS: Readonly<Record<string, string>> = {
   github: "GitHub",
-  slack: "Slack (MCP sunucusu)",
+  slack: "Slack",
 };
 
 function toTemplate(automation: Automation, locale: TemplateLocale = "en"): Template {

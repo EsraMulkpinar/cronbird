@@ -2706,6 +2706,17 @@ button.row-main::before {
   gap: 12px;
 }
 
+.copy-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.copy-field .input {
+  flex: 1;
+  min-width: 0;
+}
+
 .own-client-steps {
   margin: 0;
   padding-left: 20px;

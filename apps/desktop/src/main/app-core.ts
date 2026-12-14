@@ -731,7 +731,7 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
                 ? {
                     oauthClient: {
                       clientId,
-                      ...ownClientScope(checked.transport.url),
+                      ...ownClientSettings(checked.transport.url),
                       ...(builtIn ? { builtIn: true } : {}),
                     },
                   }
@@ -1361,10 +1361,13 @@ function checkIntegrationInput(input: IntegrationInput): CheckedIntegration | { 
   return { error: "Unknown transport." };
 }
 
-/** The scopes a catalog app asks its own OAuth client for, if it names them. */
-function ownClientScope(url: string): { scope?: string } {
-  const scope = catalogEntryFor(url)?.ownClient?.scope;
-  return scope ? { scope } : {};
+/** The scopes and fixed redirect port a catalog app's own OAuth client uses, if it names them. */
+function ownClientSettings(url: string): { scope?: string; redirectPort?: number } {
+  const own = catalogEntryFor(url)?.ownClient;
+  return {
+    ...(own?.scope ? { scope: own.scope } : {}),
+    ...(own?.redirectPort ? { redirectPort: own.redirectPort } : {}),
+  };
 }
 
 /** Whether two transports reach the same server (secret values aside). */

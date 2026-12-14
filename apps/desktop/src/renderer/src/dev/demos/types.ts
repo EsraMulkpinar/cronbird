@@ -137,9 +137,10 @@ export const SLACK: DemoApp = {
   url: "https://mcp.slack.com/mcp",
   hosts: ["todo-app.slack.com"],
   tools: [
-    ["search_messages", "Find messages that mention you.", "read"],
-    ["get_thread", "Read a thread with all replies.", "read"],
-    ["send_message", "Send a message to a channel or thread.", "write"],
+    ["slack_search_public_and_private", "Search messages across channels and DMs.", "read"],
+    ["slack_read_thread", "Read a thread with all replies.", "read"],
+    ["slack_read_user_profile", "Read a user's profile.", "read"],
+    ["slack_send_message", "Send a message to a channel or thread.", "write"],
   ],
 };
 

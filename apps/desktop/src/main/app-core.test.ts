@@ -451,6 +451,16 @@ describe("integrations", () => {
       expect(deps.secrets.get("integration:gmail:oauth")).toBeNull();
     });
 
+    it("stores the catalog's fixed redirect port for Slack, and none for Gmail", async () => {
+      await save("1234.5678", "slack-secret", "https://mcp.slack.com/mcp");
+      const t = store.getIntegration("gmail")?.transport;
+      expect(t?.type === "http" ? t.oauthClient?.redirectPort : undefined).toBe(47321);
+      expect(t?.type === "http" ? t.oauthClient?.scope : undefined).toContain("chat:write");
+      await save("id-1", "secret-1");
+      const g = store.getIntegration("gmail")?.transport;
+      expect(g?.type === "http" ? g.oauthClient?.redirectPort : "x").toBeUndefined();
+    });
+
     it("allows no secret, and asks for no scope on a server the catalog does not name", async () => {
       expect(await save("public-client", "", "https://mcp.example.com/mcp")).toEqual({ ok: true });
       expect(store.getIntegration("gmail")?.transport).toEqual({

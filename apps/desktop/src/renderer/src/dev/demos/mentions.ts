@@ -10,12 +10,12 @@ export function unansweredMentions(tr: boolean): DemoAutomation {
       : "Lists the mentions you have not answered and drafts a reply for each.",
     cron: "0 17 * * 1-5",
     reads: [
-      ["slack", "search_messages"],
-      ["slack", "get_thread"],
+      ["slack", "slack_search_public_and_private"],
+      ["slack", "slack_read_thread"],
       ["linear", "list_comments"],
     ],
     asks: [
-      ["slack", "send_message"],
+      ["slack", "slack_send_message"],
       ["linear", "create_comment"],
     ],
     prompt: tr
@@ -73,7 +73,7 @@ export function unansweredMentions(tr: boolean): DemoAutomation {
         minutesAgo: 1,
         action: {
           label: tr ? "Ayşe'yi yanıtla" : "Reply to Ayşe",
-          tool: ["slack", "send_message"],
+          tool: ["slack", "slack_send_message"],
           args: {
             channel: "#todo-web",
             text: tr
@@ -108,7 +108,7 @@ export function unansweredMentions(tr: boolean): DemoAutomation {
         minutesAgo: 1,
         action: {
           label: tr ? "Alex'i yanıtla" : "Reply to Alex",
-          tool: ["slack", "send_message"],
+          tool: ["slack", "slack_send_message"],
           args: {
             channel: "#releases",
             text: tr
