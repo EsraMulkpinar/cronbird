@@ -3,6 +3,7 @@ import type { AutomationInput } from "../../shared/api.js";
 import {
   actionLink,
   automationDiff,
+  cleanTitle,
   dateTime,
   detectPreset,
   fieldLabel,
@@ -348,5 +349,16 @@ describe("toolLabel", () => {
     expect(toolLabel("notion", "notion-create-pages")).toBe("Create pages");
     expect(toolLabel("github", "add_issue_comment")).toBe("Add issue comment");
     expect(toolLabel("github", "github")).toBe("Github");
+  });
+});
+
+describe("cleanTitle", () => {
+  it("drops a tracker id at the front", () => {
+    expect(cleanTitle("124gz7ruc8a [Web] QA test")).toBe("[Web] QA test");
+  });
+  it("keeps ordinary titles", () => {
+    expect(cleanTitle("#482 Fix login")).toBe("#482 Fix login");
+    expect(cleanTitle("Deployment failed")).toBe("Deployment failed");
+    expect(cleanTitle("abcdefghij words")).toBe("abcdefghij words");
   });
 });

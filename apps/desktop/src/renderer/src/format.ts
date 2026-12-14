@@ -11,6 +11,15 @@ const UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
 ];
 
 /** "3 hours ago", "in 2 days", "now". */
+/**
+ * A title as the user should read it: a tracker id the agent copied to the
+ * front ("124gz7ruc8a Fix login") is dropped.
+ */
+export function cleanTitle(title: string): string {
+  const m = /^([a-z0-9]{8,})\s+(?=\S)/.exec(title);
+  return m?.[1] && /\d/.test(m[1]) && /[a-z]/.test(m[1]) ? title.slice(m[0].length) : title;
+}
+
 export function relativeTime(iso: string, locale: Locale, now: number = Date.now()): string {
   const then = Date.parse(iso);
   if (Number.isNaN(then)) return iso;

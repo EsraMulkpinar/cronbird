@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 import type { InboxEntryView, InboxView } from "../../../shared/api.js";
 import { waitingCount } from "../../../shared/inbox.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
-import { cx, dateTime, plainError, relativeTime } from "../format.js";
+import { cleanTitle, cx, dateTime, plainError, relativeTime } from "../format.js";
 import { useT } from "../locale.js";
 import { type Nav, useNav } from "../nav.js";
 import { Icon } from "../ui/icons.js";
@@ -232,7 +232,7 @@ function EntryRow({
           {attention ? (
             <span className="row-label">{t(oldDraft ? "inbox.oldDraft" : "inbox.attention")}</span>
           ) : null}
-          {item.title}
+          {cleanTitle(item.title)}
         </span>
         <span className="row-sub">
           <span className="row-source">{entry.automationName}</span>
@@ -293,8 +293,11 @@ function EntryRow({
 export function ItemContent({
   entry,
   compact = false,
+  source = true,
 }: {
   readonly entry: InboxEntryView;
+  /** The automation and time above the title; off where the page header shows them. */
+  readonly source?: boolean;
   /** Above a proposed change: the body waits behind "Show more". */
   readonly compact?: boolean;
 }) {
@@ -304,13 +307,15 @@ export function ItemContent({
   const { item } = entry;
   return (
     <div className="item-content">
-      <p className="item-from">
-        {entry.automationName} ·{" "}
-        <time dateTime={item.createdAt} title={dateTime(item.createdAt, t.locale)}>
-          {relativeTime(item.createdAt, t.locale, now)}
-        </time>
-      </p>
-      <h3 className="item-title">{item.title}</h3>
+      {source ? (
+        <p className="item-from">
+          {entry.automationName} ·{" "}
+          <time dateTime={item.createdAt} title={dateTime(item.createdAt, t.locale)}>
+            {relativeTime(item.createdAt, t.locale, now)}
+          </time>
+        </p>
+      ) : null}
+      <h3 className="item-title">{cleanTitle(item.title)}</h3>
       {item.reason ? <p className="item-reason">{item.reason}</p> : null}
       {item.body ? (
         compact ? (
@@ -322,7 +327,7 @@ export function ItemContent({
           <LongText text={item.body} className="item-body" markdown />
         )
       ) : null}
-      {item.links.length > 0 ? (
+      {source && item.links.length > 0 ? (
         <div className="links">
           {item.links.map((link) => (
             <button

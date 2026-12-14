@@ -1841,6 +1841,20 @@ button.row-main::before {
   background: var(--hover);
 }
 
+.item-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.item-bar-gap {
+  flex: 1;
+}
+
 .action-box {
   display: flex;
   flex-direction: column;

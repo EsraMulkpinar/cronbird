@@ -46,7 +46,9 @@ ${actions}
 When you are done, call ${SUBMIT_TOOL} exactly once with everything that needs the
 user, one item per subject (a pull request, a thread, an issue):
 - subject: a stable id for the thing, the same in every run (e.g. "github:owner/repo#12").
-- title, reason: short; reason says why it needs the user now.
+- title: the thing's own name in plain words. No ids, no [tags] or prefixes copied
+  from a tool.
+- reason: one or two short sentences: what happened and what the user should do now.
 - facts: ids, counts or timestamps that change only when the subject changes.
 - links: web links to the thing.
 - note: what you checked and what you found, for the user to read: one or two short

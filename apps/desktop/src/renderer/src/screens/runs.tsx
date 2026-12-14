@@ -1,6 +1,7 @@
 import type { RunSummary, RunView } from "../../../shared/api.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
 import {
+  cleanTitle,
   cx,
   dateTime,
   duration,
@@ -573,7 +574,7 @@ function FoundRow({
   const { item } = entry;
   const head = (
     <>
-      <span className="row-title">{item.title}</span>
+      <span className="row-title">{cleanTitle(item.title)}</span>
       {item.reason ? (
         <span className="row-sub">
           <span className="row-line is-wrap">{item.reason}</span>

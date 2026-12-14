@@ -124,11 +124,18 @@ export function ItemScreen({ itemId }: { readonly itemId: string }) {
     : undefined;
   // One recommended next step: the first change waiting for approval.
   const firstProposed = entry?.actions.find((a) => a.state === "proposed")?.id;
+  const now = useNow();
   return (
     <Page
-      title={t("item.title")}
+      title={entry?.automationName ?? t("item.title")}
+      sub={
+        entry ? (
+          <time dateTime={entry.item.createdAt} title={dateTime(entry.item.createdAt, t.locale)}>
+            {relativeTime(entry.item.createdAt, t.locale, now)}
+          </time>
+        ) : undefined
+      }
       onBack={nav.pop}
-      actions={entry ? <ItemMenu entry={entry} /> : undefined}
     >
       {!q.data ? (
         q.error ? (
@@ -140,7 +147,7 @@ export function ItemScreen({ itemId }: { readonly itemId: string }) {
         <p className="muted">{t("item.gone")}</p>
       ) : (
         <>
-          <ItemContent entry={entry} />
+          <ItemContent entry={entry} source={false} />
           {entry.actions.length > 0 ? (
             <section className="section" aria-label={t("item.actions")}>
               <h3 className="section-title">{t("item.actions")}</h3>
@@ -162,9 +169,69 @@ export function ItemScreen({ itemId }: { readonly itemId: string }) {
               </ul>
             </section>
           ) : null}
+          <ItemBar entry={entry} primary={!firstProposed} />
         </>
       )}
     </Page>
+  );
+}
+
+/**
+ * What the user can do with an item, in sight: open it where it lives, mark it
+ * seen (and go back), or hand it off.
+ */
+function ItemBar({
+  entry,
+  primary,
+}: {
+  readonly entry: InboxEntryView;
+  /** No draft is waiting, so opening the thing is the next step. */
+  readonly primary: boolean;
+}) {
+  const t = useT();
+  const nav = useNav();
+  const mutation = useMutation();
+  const { item, seen } = entry;
+  return (
+    <div className="item-bar">
+      {item.links.map((link, i) => (
+        <Button
+          key={link.url}
+          variant={primary && i === 0 ? "primary" : "default"}
+          icon="external"
+          title={link.url}
+          onClick={() => mutation.run(() => api().app.openExternal(link.url))}
+        >
+          {link.label}
+        </Button>
+      ))}
+      <span className="item-bar-gap" />
+      {seen ? (
+        <Button
+          icon="eye"
+          disabled={mutation.busy}
+          onClick={() => mutation.run(() => api().inbox.unmarkSeen(item.subject))}
+        >
+          {t("inbox.unsee")}
+        </Button>
+      ) : (
+        <Button
+          icon="check"
+          disabled={mutation.busy}
+          onClick={() =>
+            void mutation
+              .run(() => api().inbox.markSeen(item.subject, item.signature))
+              .then(() => nav.pop())
+          }
+        >
+          {t("inbox.seen")}
+        </Button>
+      )}
+      <Button icon="handoff" onClick={() => nav.push({ screen: "handoff", itemId: item.id })}>
+        {t("inbox.handoff")}
+      </Button>
+      <ErrorText error={mutation.error} />
+    </div>
   );
 }
 
