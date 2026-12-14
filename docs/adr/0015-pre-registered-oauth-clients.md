@@ -1,6 +1,6 @@
 # 15. Sign in with an OAuth client the user registered, for servers without DCR
 
-Date: 2026-12-13 · Status: accepted, amended by [ADR 16](0016-built-in-google-client.md)
+Date: 2026-12-13 · Status: accepted, amended by [ADR 16](0016-built-in-google-client.md) and [ADR 17](0017-fixed-redirect-port.md)
 
 ## Context
 
@@ -74,5 +74,5 @@ client for everyone, and a shared desktop client secret would not be secret.
   the user then sees "Sign in again". Internal (Workspace) apps do not.
 - Tools that need other scopes (labels, trash, spam: `gmail.modify`;
   filters: `gmail.settings.basic`) fail with Google's permission error.
-- The same mechanism can serve any other server without DCR; only Gmail has a
-  setup panel for now.
+- The same mechanism serves any other server without DCR; Slack uses it too,
+  with a fixed redirect port (ADR 17).

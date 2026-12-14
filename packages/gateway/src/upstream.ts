@@ -172,7 +172,18 @@ export class UpstreamPool {
     let stored = await this.options.oauthStorage.load(integration.id);
     const preferredPort = stored?.redirectUrl ? Number(new URL(stored.redirectUrl).port) : 0;
     const state = randomBytes(24).toString("base64url");
-    const redirect = await startRedirectServer({ state, preferredPort });
+    // A vendor that wants the exact redirect URL registered gets the same port every time.
+    const fixedPort = transport.oauthClient?.redirectPort;
+    let redirect: Awaited<ReturnType<typeof startRedirectServer>>;
+    try {
+      redirect = await startRedirectServer({
+        state,
+        ...(fixedPort ? { fixedPort } : { preferredPort }),
+      });
+    } catch (error) {
+      this.states.set(integration.id, { state: "error", error: errorMessage(error) });
+      throw error;
+    }
     const onAbort = () => redirect.close();
     signal?.addEventListener("abort", onAbort, { once: true });
     try {

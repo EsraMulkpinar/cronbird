@@ -1,11 +1,11 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { createServer, type Server } from "node:http";
+import { createServer, type RequestListener, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 export const REDIRECT_TIMEOUT_MS = 5 * 60_000;
 
 export interface RedirectServer {
-  /** `http://127.0.0.1:<port>/callback` */
+  /** `http://127.0.0.1:<port>/callback`, or `http://localhost:<port>/callback` on a fixed port. */
   readonly redirectUrl: string;
   readonly port: number;
   /** Resolves with the authorization code of the first callback whose `state` matches. */
@@ -17,6 +17,11 @@ export interface RedirectServerOptions {
   readonly state: string;
   /** Port to try first (a client registered earlier with that redirect URL); 0 or taken: random. */
   readonly preferredPort?: number;
+  /**
+   * The one port to use, for a client whose redirect URL is registered with
+   * the vendor (`http://localhost:<port>/callback`). Taken: fails, never random.
+   */
+  readonly fixedPort?: number;
   readonly timeoutMs?: number;
 }
 
@@ -42,7 +47,7 @@ export async function startRedirectServer(options: RedirectServerOptions): Promi
   code.catch(() => undefined);
 
   let done = false;
-  const server = createServer((req, res) => {
+  const handler: RequestListener = (req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     if (req.method !== "GET" || url.pathname !== "/callback") {
       res.writeHead(404, { "content-type": "text/plain" }).end("Not found");
@@ -71,7 +76,11 @@ export async function startRedirectServer(options: RedirectServerOptions): Promi
     finish();
     send(200, "Cronbird is connected. You can close this tab.");
     resolveCode(authCode);
-  });
+  };
+  const server = createServer(handler);
+  // "localhost" may resolve to ::1 first; listen there too, so the browser
+  // never reaches another program on that port.
+  let server6: Server | null = null;
 
   const timer = setTimeout(() => {
     finish();
@@ -82,16 +91,40 @@ export async function startRedirectServer(options: RedirectServerOptions): Promi
   function finish() {
     done = true;
     clearTimeout(timer);
-    server.close();
-    server.closeIdleConnections();
+    for (const s of [server, server6]) {
+      s?.close();
+      s?.closeIdleConnections();
+    }
   }
 
-  const port = await listen(server, options.preferredPort ?? 0).catch((error: unknown) => {
-    if (options.preferredPort) return listen(server, 0);
+  const fixed = options.fixedPort;
+  let port: number;
+  try {
+    port = fixed
+      ? await listen(server, fixed, "127.0.0.1")
+      : await listen(server, options.preferredPort ?? 0, "127.0.0.1").catch((error: unknown) => {
+          if (options.preferredPort) return listen(server, 0, "127.0.0.1");
+          throw error;
+        });
+    if (fixed) {
+      server6 = createServer(handler);
+      await listen(server6, fixed, "::1").catch((error: NodeJS.ErrnoException) => {
+        // No IPv6 loopback on this machine: 127.0.0.1 alone is enough.
+        if (error.code === "EADDRINUSE") throw error;
+        server6 = null;
+      });
+    }
+  } catch (error) {
+    finish();
+    if (fixed && (error as NodeJS.ErrnoException).code === "EADDRINUSE") {
+      throw new Error(
+        `Port ${fixed} is in use by another program. The sign-in must come back to http://localhost:${fixed}/callback; close that program and try again.`,
+      );
+    }
     throw error;
-  });
+  }
   return {
-    redirectUrl: `http://127.0.0.1:${port}/callback`,
+    redirectUrl: fixed ? `http://localhost:${port}/callback` : `http://127.0.0.1:${port}/callback`,
     port,
     code,
     close() {
@@ -102,11 +135,11 @@ export async function startRedirectServer(options: RedirectServerOptions): Promi
   };
 }
 
-function listen(server: Server, port: number): Promise<number> {
+function listen(server: Server, port: number, host: string): Promise<number> {
   return new Promise((resolve, reject) => {
     const onError = (error: Error) => reject(error);
     server.once("error", onError);
-    server.listen(port, "127.0.0.1", () => {
+    server.listen(port, host, () => {
       server.off("error", onError);
       resolve((server.address() as AddressInfo).port);
     });

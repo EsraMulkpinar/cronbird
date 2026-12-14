@@ -89,6 +89,12 @@ export type IntegrationTransport =
          * the build, not the keychain.
          */
         readonly builtIn?: boolean;
+        /**
+         * Fixed loopback port for the redirect (`http://localhost:<port>/callback`),
+         * for vendors that accept only the exact redirect URL registered with
+         * the client (ADR 17). Unset: a random `127.0.0.1` port.
+         */
+        readonly redirectPort?: number;
       };
     };
 

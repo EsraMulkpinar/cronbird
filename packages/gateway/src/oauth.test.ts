@@ -54,6 +54,23 @@ describe("redirect server", () => {
     third.close();
   });
 
+  it("uses a fixed port on localhost and never falls back when it is taken", async () => {
+    const probe = await startRedirectServer({ state: "p" });
+    const port = probe.port;
+    probe.close();
+    await probe.code.catch(() => undefined);
+
+    const fixed = await startRedirectServer({ state: "f", fixedPort: port });
+    expect(fixed.port).toBe(port);
+    expect(fixed.redirectUrl).toBe(`http://localhost:${port}/callback`);
+    await expect(startRedirectServer({ state: "g", fixedPort: port })).rejects.toThrow(
+      `Port ${port} is in use`,
+    );
+    const ok = await get(`http://127.0.0.1:${port}/callback?code=c&state=f`);
+    expect(ok.status).toBe(200);
+    await expect(fixed.code).resolves.toBe("c");
+  });
+
   it("compares secrets exactly", () => {
     expect(sameSecret("abc", "abc")).toBe(true);
     expect(sameSecret("abc", "abd")).toBe(false);
