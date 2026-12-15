@@ -407,7 +407,7 @@ function ApprovalBody({
   };
 
   const inFlight = mutation.busy || action.state === "approved" || action.state === "executing";
-  const effect = actionEffect(action.tool.tool);
+  const effect = actionEffect(action.tool.tool, outgoing);
   const replacedBy = entry?.replacedBy;
 
   // Checking by hand starts where it was sent.
@@ -679,7 +679,7 @@ function Outcome({
       return (
         <div className="outcome tone-busy" role="status">
           <Spinner />
-          {t(`approval.executing.${actionEffect(action.tool.tool)}`)}
+          {t(`approval.executing.${actionEffect(action.tool.tool, action.args)}`)}
         </div>
       );
     case "done":
@@ -749,7 +749,7 @@ function Done({
     <div className="outcome tone-ok" role="status">
       <div className="outcome-title">
         <Icon name="check" />
-        {t(`approval.done.${actionEffect(action.tool.tool)}`)}
+        {t(`approval.done.${actionEffect(action.tool.tool, action.args)}`)}
       </div>
       {inline ? (
         <div className="sent-what">

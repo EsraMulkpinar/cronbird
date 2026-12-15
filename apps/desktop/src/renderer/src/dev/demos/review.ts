@@ -50,7 +50,9 @@ export function prReview(tr: boolean): DemoAutomation {
       {
         subject: "github:acme/todo-api#5",
         title: "#5 Add todo API endpoint",
-        reason: "SQL injection · N+1 query · Hardcoded credentials · Missing error handling",
+        reason: tr
+          ? "4 sorun var: SQL injection, gereksiz sorgular, kodda şifre, hata yönetimi yok."
+          : "4 problems: SQL injection, extra queries, a password in code, no error handling.",
         body: "",
         tone: "wait",
         links: [{ label: "PR #5", url: "https://github.com/acme/todo-api/pull/5" }],
@@ -75,6 +77,53 @@ export function prReview(tr: boolean): DemoAutomation {
       },
     ],
   };
+}
+
+/** Two more reviewed pull requests, so the overview's inbox is a list. */
+function morePullRequests(tr: boolean): DemoAutomation["items"] {
+  return [
+    {
+      subject: "github:acme/todo-api#8",
+      title: "#8 Cache the todo list for a minute",
+      reason: tr
+        ? "Bir todo silinince önbellek temizlenmiyor; eski liste görünmeye devam eder."
+        : "The cache is not cleared when a todo is deleted, so the old list stays visible.",
+      body: "",
+      tone: "wait",
+      links: [{ label: "PR #8", url: "https://github.com/acme/todo-api/pull/8" }],
+      minutesAgo: 3,
+      action: {
+        label: "Review: Cache the todo list",
+        tool: ["github", "pull_request_review_write"],
+        args: {
+          owner: "acme",
+          repo: "todo-api",
+          pullNumber: 8,
+          method: "create",
+          event: "COMMENT",
+          body: "Nice speedup. One thing before merge: deleteTodo does not clear the cached list, so a deleted todo stays visible for up to a minute. Clearing the key there, as createTodo already does, fixes it.",
+        },
+        editable: ["body"],
+        result: JSON.stringify({
+          id: 2481993202,
+          html_url: "https://github.com/acme/todo-api/pull/8#pullrequestreview-2481993202",
+        }),
+      },
+    },
+    {
+      subject: "github:acme/todo-api#11",
+      title: "#11 Validate todo titles",
+      reason: tr
+        ? "Sorun bulunmadı. Testler geçiyor, birleştirilebilir."
+        : "No problems found. Tests pass, ready to merge.",
+      body: tr
+        ? "Boş ve çok uzun başlıklar reddediliyor, ikisi için de test var."
+        : "Empty and very long titles are rejected, and both cases have a test.",
+      tone: "info",
+      links: [{ label: "PR #11", url: "https://github.com/acme/todo-api/pull/11" }],
+      minutesAgo: 3,
+    },
+  ];
 }
 
 /** The main promo's flow: GitHub just connected (tools off), one sentence, one review. */
@@ -122,8 +171,15 @@ function moreSchedules(tr: boolean): DemoAutomation[] {
   ];
 }
 
-/** `?demo=overview`: the review demo with a weekly and a one-off schedule beside it. */
+/** `?demo=overview`: a connected GitHub, three reviewed pull requests, and two more schedules. */
 export function overviewDemo(tr: boolean): Demo {
-  const base = reviewDemo(tr);
-  return { ...base, automations: [...base.automations, ...moreSchedules(tr)] };
+  const review = prReview(tr);
+  return {
+    apps: [GITHUB_REVIEW],
+    automations: [
+      { ...review, items: [...review.items, ...morePullRequests(tr)] },
+      ...moreSchedules(tr),
+    ],
+    drafted: review.id,
+  };
 }

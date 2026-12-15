@@ -279,6 +279,21 @@ describe("what approving does", () => {
     expect(actionEffect("add_labels")).toBe("apply");
   });
 
+  it("names a review by its verdict, and only when it is really sent", () => {
+    const tool = "pull_request_review_write";
+    expect(actionEffect(tool, { method: "create", event: "COMMENT" })).toBe("review");
+    expect(actionEffect(tool, { method: "submit_pending", event: "COMMENT" })).toBe("review");
+    expect(actionEffect(tool, { method: "create", event: "APPROVE" })).toBe("approvePr");
+    expect(actionEffect(tool, { method: "create", event: "REQUEST_CHANGES" })).toBe(
+      "requestChanges",
+    );
+    // Without a verdict it stays pending; deleting one sends nothing.
+    expect(actionEffect(tool, { method: "create" })).toBe("apply");
+    expect(actionEffect(tool, { method: "delete_pending", event: "COMMENT" })).toBe("apply");
+    expect(actionEffect("add_comment_to_pending_review")).toBe("apply");
+    expect(actionEffect("create_pull_request_review", { event: "APPROVE" })).toBe("approvePr");
+  });
+
   it("says where it goes, showing an id as it is", () => {
     expect(actionTarget({ owner: "acme", repo: "web", issue_number: 3 })).toBe("acme/web #3");
     expect(actionTarget({ to: ["a@example.com", "b@example.com"] })).toBe(

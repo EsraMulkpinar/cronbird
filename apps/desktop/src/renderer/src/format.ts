@@ -889,13 +889,36 @@ export function isDraftTool(tool: string): boolean {
 }
 
 /** What approving does, so the button can name it: send a message, make a draft, or change something. */
-export type ActionEffect = "send" | "draft" | "apply";
+export type ActionEffect = "send" | "draft" | "apply" | "review" | "approvePr" | "requestChanges";
 
-export function actionEffect(tool: string): ActionEffect {
+export function actionEffect(
+  tool: string,
+  args: Readonly<Record<string, unknown>> = {},
+): ActionEffect {
   if (isDraftTool(tool)) return "draft";
   const words = tool.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
+  if (/review/.test(words)) return reviewEffect(words, args);
   if (/delete|remove|update|edit/.test(words)) return "apply";
   return /send|reply|comment|message|mail|post/.test(words) ? "send" : "apply";
+}
+
+/**
+ * A review is sent only with a verdict: without one GitHub keeps it pending,
+ * where nobody else sees it. Approving a pull request is never called a comment.
+ */
+function reviewEffect(words: string, args: Readonly<Record<string, unknown>>): ActionEffect {
+  const method = typeof args.method === "string" ? args.method.toLowerCase() : words;
+  if (!/create|submit/.test(method)) return "apply";
+  switch (typeof args.event === "string" ? args.event.toUpperCase() : "") {
+    case "COMMENT":
+      return "review";
+    case "APPROVE":
+      return "approvePr";
+    case "REQUEST_CHANGES":
+      return "requestChanges";
+    default:
+      return "apply";
+  }
 }
 
 /**
