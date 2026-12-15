@@ -10,6 +10,8 @@ GitHub release notes.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
 ### Added
 
 - ClickUp in the app catalog (one-click sign-in).
@@ -39,7 +41,8 @@ GitHub release notes.
   Failed automations and due reminders are rows too, and a failure can be taken
   off the list.
 - Drafts show where they go, and the button names what it does: Send, Create draft
-  or Apply. Once sent, the row shows what went out and where.
+  or Apply. A pull request review says Send review, Approve pull request or Request
+  changes. Once sent, the row shows what went out and where.
 - Coding work has a project: pick a git repository for all automations or for one of
   them from a searchable list, instead of typing its folder each time. Cronbird lists
   only folders you add. The automations folder opens from Settings, under About.
