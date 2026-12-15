@@ -8,12 +8,12 @@ the tools you connected, and everything that needs you lands in one inbox, often
 a draft ready. **Nothing leaves your computer on your behalf until you click.**
 
 <p>
-  <img src="docs/images/assistant-card.png" alt="The Assistant turns a sentence into an automation card: when it runs, what it reads and what it asks first" width="49%">
-  <img src="docs/images/app-catalog.png" alt="The catalog of apps to connect, with their icons" width="49%">
+  <img src="docs/images/assistant-card.png" alt="The Assistant turns a sentence into an automation card: when it runs, what it does and what it asks first" width="49%">
+  <img src="docs/images/inbox.png" alt="The inbox as a to-do list: three reviewed pull requests, each with its result in one line" width="49%">
 </p>
 <p>
-  <img src="docs/images/approve-reply.png" alt="A daily email digest with a Gmail reply waiting for approval" width="49%">
-  <img src="docs/images/inbox-report.png" alt="A weekly report in the inbox" width="49%">
+  <img src="docs/images/review-draft.png" alt="A pull request review opened in the inbox, with its text ready to edit and a Send review button" width="49%">
+  <img src="docs/images/app-catalog.png" alt="The catalog of apps to connect, with their icons" width="49%">
 </p>
 
 ## Install
