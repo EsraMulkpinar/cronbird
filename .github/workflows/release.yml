@@ -65,11 +65,11 @@ jobs:
     steps:
       # The write token is not left in the git config, so dependency code run
       # by `pnpm check` cannot read it; only the upload step gets GH_TOKEN.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -179,7 +179,7 @@ jobs:
           fi
           pnpm exec electron-builder "${args[@]}"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: release-${{ matrix.os }}
@@ -203,11 +203,11 @@ jobs:
     steps:
       # The write token is not left in the git config, so dependency code run
       # by `pnpm check` cannot read it; only the upload step gets GH_TOKEN.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v5
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
