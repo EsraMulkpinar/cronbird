@@ -524,6 +524,51 @@ export function EmptyState({
   );
 }
 
+/** How long "Undo" stays, unless the pointer or focus is on it. */
+const UNDO_MS = 5_000;
+
+/** Says what just happened and takes it back on request. */
+export function UndoMessage({
+  text,
+  onUndo,
+  onGone,
+}: {
+  readonly text: string;
+  readonly onUndo: () => Promise<void>;
+  readonly onGone: () => void;
+}) {
+  const t = useT();
+  const [held, setHeld] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (held || error) return;
+    const id = setTimeout(onGone, UNDO_MS);
+    return () => clearTimeout(id);
+  }, [held, error, onGone]);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: only holds the message while it is in use
+    <div
+      className="undo-message"
+      onMouseEnter={() => setHeld(true)}
+      onMouseLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+    >
+      <span role="status">{error ?? text}</span>
+      <button
+        type="button"
+        onClick={() =>
+          void onUndo().then(onGone, (e: unknown) =>
+            setError(e instanceof Error ? e.message : String(e)),
+          )
+        }
+      >
+        {t("common.undo")}
+      </button>
+    </div>
+  );
+}
+
 /** Long plain text, clamped with a toggle. Never parsed as HTML. */
 /** The first `limit` entries of a long list; `showAll` reveals the rest. */
 export function useShowMore<T>(list: readonly T[], limit: number) {

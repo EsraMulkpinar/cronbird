@@ -240,6 +240,7 @@ const TR: readonly Rule[] = [
   ],
   // Hand-off
   [/^Choose the repository folder\.$/, () => "Depo klasörünü seç."],
+  [/^No git repository in that folder\.$/, () => "Bu klasörde git deposu yok."],
   [/^That folder is not a git repository\.$/, () => "Bu klasör bir git deposu değil."],
   [/^The prompt is empty\.$/, () => "Prompt boş."],
   [/^The prompt is too long\.$/, () => "Prompt çok uzun."],

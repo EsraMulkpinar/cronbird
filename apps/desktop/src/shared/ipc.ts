@@ -15,7 +15,7 @@ type MethodPath = {
  * and the main process refuses anything not in it.
  */
 export const METHODS = {
-  inbox: ["get", "markSeen", "unmarkSeen"],
+  inbox: ["get", "mark", "unmark", "hideFailure"],
   actions: ["approve", "dismiss", "retry", "markChecked", "log"],
   automations: [
     "list",
@@ -53,7 +53,8 @@ export const METHODS = {
   ],
   providers: ["status", "setOpenAiKey"],
   templates: ["list"],
-  handoff: ["draft", "start", "chooseFolder"],
+  handoff: ["draft", "start"],
+  projects: ["get", "add", "choose", "followDefault"],
   undo: ["list", "add", "complete", "remove"],
   settings: ["get", "update"],
   app: ["info", "openExternal", "updateState", "checkForUpdates", "installUpdate"],

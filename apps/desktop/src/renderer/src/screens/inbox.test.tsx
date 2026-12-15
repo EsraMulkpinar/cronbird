@@ -31,7 +31,7 @@ describe("inbox", () => {
     const title = await screen.findByText(evil);
     expect(screen.getByText("<b>bold</b>")).toBeTruthy();
     expect(document.querySelector("img, b, script")).toBeNull();
-    // The body is on the item's own screen.
+    // The body is inside the open row.
     await userEvent.click(title.closest("button") as HTMLElement);
     // Above a proposed change the body waits behind Show more.
     await userEvent.click(await screen.findByRole("button", { name: "Show more" }));
@@ -51,36 +51,104 @@ describe("inbox", () => {
     expect(document.querySelector("a[href]")).toBeNull();
   });
 
-  it("marks an item seen with its signature", async () => {
+  it("finishes an item with its signature, and undoes it", async () => {
     const { api } = await renderApp();
-    const markSeen = vi.spyOn(api.inbox, "markSeen");
+    const mark = vi.spyOn(api.inbox, "mark");
     await screen.findByText("#477 Bump tokenizer to 3.2");
     await userEvent.click(
-      rowOf("#477 Bump tokenizer to 3.2").getByRole("button", { name: "Mark as seen" }),
+      rowOf("#477 Bump tokenizer to 3.2").getByRole("button", { name: /^Mark .* as done$/ }),
     );
-    expect(markSeen).toHaveBeenCalledWith("acme/parser#477", "sig-i2");
-    // The row is hidden until "show seen" is on.
+    expect(mark).toHaveBeenCalledWith("acme/parser#477", "sig-i2", "done");
+    // It waits in the closed Done group.
     await vi.waitFor(() => expect(screen.queryByText("#477 Bump tokenizer to 3.2")).toBeNull());
-    await userEvent.click(screen.getByRole("switch", { name: /Show 2 seen/ }));
+    expect(screen.getByRole("button", { name: "2 done" })).toBeTruthy();
+    // Focus moved to another row, not to nowhere.
+    expect(document.activeElement?.className).toContain("row-main");
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(await screen.findByText("#477 Bump tokenizer to 3.2")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
-  it("shows failing automations and due undo entries in the header", async () => {
+  it("puts an item off until tomorrow and deletes one, without touching its draft", async () => {
+    const { api } = await renderApp();
+    const approve = vi.spyOn(api.actions, "approve");
+    const title = "Dana asked when the 2.4 release goes out";
+    await screen.findByText(title);
+    await userEvent.click(rowOf(title).getByRole("button", { name: "Remind me tomorrow" }));
+    const group = await screen.findByRole("region", { name: "Tomorrow" });
+    expect(within(group).getByText(title)).toBeTruthy();
+    await userEvent.click(rowOf(title).getByRole("button", { name: "Delete" }));
+    await vi.waitFor(() => expect(screen.queryByText(title)).toBeNull());
+    expect(screen.getByText("Deleted from Cronbird")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText(title)).toBeTruthy();
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it("keeps an edited draft when the row is closed and opened again", async () => {
     await renderApp();
-    expect(await screen.findByText("1 automation failed")).toBeTruthy();
-    expect(screen.getByText("1 change to undo is due")).toBeTruthy();
-    expect(screen.getByText("Turn branch protection on main back on")).toBeTruthy();
+    const title = await screen.findByText("#482 Add retry with backoff to webhook delivery");
+    const head = title.closest("button") as HTMLElement;
+    await userEvent.click(head);
+    const body = screen.getByRole("textbox", { name: "Body" }) as HTMLTextAreaElement;
+    await userEvent.clear(body);
+    await userEvent.type(body, "My own words.");
+    await userEvent.click(head);
+    expect(screen.queryByRole("textbox", { name: "Body" })).toBeNull();
+    await userEvent.click(head);
+    expect((screen.getByRole("textbox", { name: "Body" }) as HTMLTextAreaElement).value).toBe(
+      "My own words.",
+    );
+  });
+
+  it("gives a failed automation and a due undo their own rows with one button", async () => {
+    await renderApp();
+    const also = within(await screen.findByRole("region", { name: "Also" }));
+    expect(also.getByText("Broken builds could not run")).toBeTruthy();
+    expect(also.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(also.getByText("Turn branch protection on main back on")).toBeTruthy();
+    await userEvent.click(also.getByRole("button", { name: "I changed it back" }));
+    await vi.waitFor(() =>
+      expect(screen.queryByText("Turn branch protection on main back on")).toBeNull(),
+    );
+  });
+
+  it("takes a failed run off the list, with undo", async () => {
+    await renderApp();
+    const title = "Broken builds could not run";
+    await screen.findByText(title);
+    await userEvent.click(screen.getByRole("button", { name: "Remove from the list" }));
+    await vi.waitFor(() => expect(screen.queryByText(title)).toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText(title)).toBeTruthy();
+  });
+
+  it("shows what was sent and where, apart from items marked done", async () => {
+    await renderApp();
+    const title = "#482 Add retry with backoff to webhook delivery";
+    const row = (await screen.findByText(title)).closest("li") as HTMLElement;
+    await userEvent.click(row.querySelector(".row-main") as HTMLElement);
+    expect(within(row).getByText("GitHub · acme/webhooks #482")).toBeTruthy();
+    await userEvent.click(within(row).getByRole("button", { name: "Send" }));
+    expect(await within(row).findByText("Sent.")).toBeTruthy();
+    expect(within(row).getByText(/I'll make the retry budget per endpoint/)).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(within(row).queryByRole("button", { name: /Mark “/ })).toBeNull(),
+    );
+    expect(within(row).queryByRole("button", { name: "Delete" })).toBeNull();
   });
 
   it("labels what needs a look and counts every row", async () => {
     await renderApp();
     const stale = await screen.findByText("Lee asked about rotating the staging keys");
     const view = await window.cronbird.inbox.get();
-    const rows = document.querySelectorAll("ul.list > li.row").length;
+    const rows = document.querySelectorAll('[aria-label="Today"] > ul.list > li.row').length;
     // The header number matches the rows: unseen items plus what needs a look.
     expect(screen.getByText(`${rows} waiting`)).toBeTruthy();
     expect(view.attention.length).toBe(2);
-    expect(within(stale.closest("li") as HTMLElement).getByText("Needs a look")).toBeTruthy();
+    expect(
+      within(stale.closest("li") as HTMLElement).getByText("Not sent: something changed there"),
+    ).toBeTruthy();
   });
 
   it("puts an old draft under the item that replaced it", async () => {
@@ -123,7 +191,7 @@ describe("inbox", () => {
     });
     const row = (await screen.findByText("#468 Thank the reviewer")).closest("li") as HTMLElement;
     expect(row.classList.contains("is-nested")).toBe(true);
-    expect(within(row).getByText("Needs a look")).toBeTruthy();
+    expect(within(row).getByText("May have been sent, check it")).toBeTruthy();
     expect(within(row).queryByText("Old draft")).toBeNull();
     expect(row.classList.contains("is-fail")).toBe(true);
   });
@@ -132,7 +200,7 @@ describe("inbox", () => {
     const { api } = await renderApp();
     const markChecked = vi.spyOn(api.actions, "markChecked");
     const row = (await screen.findByText("#468 Thank the reviewer")).closest("li") as HTMLElement;
-    await userEvent.click(within(row).getAllByRole("button")[0] as HTMLElement);
+    await userEvent.click(row.querySelector(".row-main") as HTMLElement);
     await userEvent.click(await screen.findByRole("button", { name: "I checked it" }));
     expect(markChecked).toHaveBeenCalled();
     await screen.findByRole("heading", { name: "Inbox" });
@@ -146,7 +214,9 @@ describe("hand-off", () => {
     const row = (await screen.findByText("#477 Bump tokenizer to 3.2")).closest(
       "li",
     ) as HTMLElement;
-    await userEvent.click(within(row).getByRole("button", { name: "Hand off" }));
+    await userEvent.click(row.querySelector(".row-main") as HTMLElement);
+    // It is failing, so handing it to a coding agent is the next step.
+    await userEvent.click(within(row).getByRole("button", { name: "Give to a coding agent" }));
     const prompt = (await screen.findByLabelText("Prompt")) as HTMLTextAreaElement;
     await userEvent.type(prompt, " Also add a test.");
     await userEvent.click(screen.getByRole("button", { name: "Back" }));

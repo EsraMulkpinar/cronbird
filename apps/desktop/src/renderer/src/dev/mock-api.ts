@@ -15,6 +15,7 @@ import type {
   DraftMissing,
   InboxEntryView,
   InboxItem,
+  InboxMark,
   IntegrationInput,
   IntegrationView,
   ProviderInfo,
@@ -242,6 +243,13 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     onboardingDone: options.onboardingDone ?? true,
     paused: false,
   };
+  const projects = ["parser", "web-app", "webhooks"].map((name) => ({
+    path: `/Users/me/code/${name}`,
+    name,
+    folder: "~/code",
+  }));
+  let defaultProject: string | null = null;
+  const ownProject: Record<string, string> = {};
   let updateState: UpdateState = { state: "idle" };
   let openAiKey = false;
 
@@ -527,6 +535,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       subject: "acme/parser#477",
       title: "#477 Bump tokenizer to 3.2",
       reason: "CI is failing: 3 tests in tokenizer.spec.ts.",
+      body: "- Keeps empty lines between blocks\n- Reads nested lists\n- Handles Windows line endings",
       tone: "fail",
       links: [
         { label: "Pull request", url: "https://github.com/acme/parser/pull/477" },
@@ -590,7 +599,11 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       createdAt: at(-60 * 30),
     }),
   ];
-  const seen = new Map<string, string>([["acme/docs#470", "sig-i3"]]);
+  const marks = new Map<string, { signature: string; mark: InboxMark }>([
+    ["acme/docs#470", { signature: "sig-i3", mark: "done" }],
+  ]);
+  /** Failed runs taken off the list: automation id to run id. */
+  const hidden = new Map<string, string>();
   /** Unknown actions the user checked by hand. */
   const checked = new Set<string>();
 
@@ -1610,12 +1623,25 @@ export function createMockApi(options: MockOptions = {}): MockApi {
 
   const automationName = (id: string) =>
     automations.find((a) => a.id === id)?.automation?.name ?? id;
-  const entry = (i: InboxItem): InboxEntryView => ({
-    item: i,
-    automationName: automationName(i.automationId),
-    actions: actions.filter((a) => a.itemId === i.id),
-    seen: seen.get(i.subject) === i.signature,
-  });
+  const markOf = (i: InboxItem): InboxMark | null => {
+    const m = marks.get(i.subject);
+    return m?.signature === i.signature ? m.mark : null;
+  };
+  const tomorrow = () => {
+    const d = new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 9).toISOString();
+  };
+  const entry = (i: InboxItem): InboxEntryView => {
+    const mark = markOf(i);
+    return {
+      item: i,
+      automationName: automationName(i.automationId),
+      actions: actions.filter((a) => a.itemId === i.id),
+      seen: mark !== null && mark !== "read",
+      ...(mark === "read" || mark === "done" ? { mark } : {}),
+      ...(mark === "tomorrow" ? { mark: "later" as const, until: tomorrow() } : {}),
+    };
+  };
 
   const findAction = (id: string) => {
     const action = actions.find((a) => a.id === id);
@@ -1934,7 +1960,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     inbox: {
       get: () =>
         wait({
-          entries: items.map(entry),
+          entries: items.filter((i) => markOf(i) !== "deleted").map(entry),
           attention: attentionItems
             .filter((i) =>
               actions.some(
@@ -1951,7 +1977,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
               return current ? { ...entry(i), replacedBy: current.id } : entry(i);
             }),
           failing: automations
-            .filter((a) => a.lastRun?.status === "failed")
+            .filter((a) => a.lastRun?.status === "failed" && hidden.get(a.id) !== a.lastRun.id)
             .map((a) => ({
               automationId: a.id,
               name: a.automation?.name ?? a.id,
@@ -1959,13 +1985,20 @@ export function createMockApi(options: MockOptions = {}): MockApi {
             })),
           undoDue: undo.filter((u) => !u.doneAt && Date.parse(u.due) <= Date.now()),
         }),
-      async markSeen(subject, signature) {
-        seen.set(subject, signature);
+      async mark(subject, signature, mark) {
+        marks.set(subject, { signature, mark });
         emit("inbox");
         await wait(undefined);
       },
-      async unmarkSeen(subject) {
-        seen.delete(subject);
+      async unmark(subject) {
+        marks.delete(subject);
+        emit("inbox");
+        await wait(undefined);
+      },
+      async hideFailure(id, hide) {
+        const run = automations.find((a) => a.id === id)?.lastRun;
+        if (hide && run) hidden.set(id, run.id);
+        else hidden.delete(id);
         emit("inbox");
         await wait(undefined);
       },
@@ -1992,6 +2025,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         action.finishedAt = new Date().toISOString();
         if (outcome === "done") {
           action.state = "done";
+          // Sent: the item is dealt with, as in the real app.
+          const item = items.find((i) => i.id === action.itemId);
+          if (item) marks.set(item.subject, { signature: item.signature, mark: "done" });
           // Like a real server: JSON with a link to what was made.
           action.result =
             demoResults.get(actionId) ??
@@ -2520,7 +2556,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           itemId,
           title: found.title,
           prompt: `Please look into this and propose a fix in this worktree.\n\nTask: ${found.title}\nWhy: ${found.reason}`,
-          repoPath: null,
+          repoPath: (ownProject[found.automationId] ?? defaultProject) || null,
           targets: [
             { id: "t3", available: true, detail: "~/.t3/bin/t3" },
             { id: "claude", available: true, detail: "~/.local/bin/claude" },
@@ -2537,7 +2573,28 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           latency * 3,
         );
       },
-      chooseFolder: () => wait("/Users/me/code/app"),
+    },
+
+    projects: {
+      get: () => wait({ projects, defaultPath: defaultProject, byAutomation: { ...ownProject } }),
+      async add() {
+        const path = "/Users/me/work/docs";
+        if (!projects.some((p) => p.path === path))
+          projects.push({ path, name: "docs", folder: "~/work" });
+        emit("settings");
+        return wait({ added: [path] });
+      },
+      async choose(path, automationId) {
+        if (automationId === undefined) defaultProject = path;
+        else ownProject[automationId] = path ?? "";
+        emit("settings");
+        await wait(undefined);
+      },
+      async followDefault(automationId) {
+        delete ownProject[automationId];
+        emit("settings");
+        await wait(undefined);
+      },
     },
 
     undo: {

@@ -37,13 +37,14 @@ import {
   TOOL_PICK_SYSTEM_PROMPT,
   type ToolArgs,
   type ToolClass,
+  tomorrowMorning,
   toolRefKey,
   transition,
   upcoming,
   validateSchedule,
   writeToolCandidates,
 } from "@cronbird/core";
-import type { RunDetail, Store } from "@cronbird/store";
+import type { InboxEntry, RunDetail, Store } from "@cronbird/store";
 import type {
   AppInfo,
   AssistantResult,
@@ -54,6 +55,7 @@ import type {
   InboxEntryView,
   IntegrationInput,
   IntegrationView,
+  ProjectsView,
   ProviderInfo,
   RunSummary,
   RunView,
@@ -62,6 +64,7 @@ import type {
   Topic,
   UpdateState,
 } from "../shared/api.js";
+import { INBOX_MARKS } from "../shared/api.js";
 import { CATALOG, catalogEntryFor, SETUP_GUIDE_HOSTS } from "../shared/catalog.js";
 import { type Locale, translator } from "../shared/i18n.js";
 import type { AutomationRepo } from "./automation-repo.js";
@@ -69,6 +72,7 @@ import type { GhCli } from "./gh-cli.js";
 import { type FetchLike, pollForToken, requestDeviceCode } from "./github-device.js";
 import { GITHUB_MCP_SCOPES, GITHUB_MCP_URL } from "./github-oauth.js";
 import type { Handoff } from "./handoff.js";
+import { reposIn, toProject } from "./projects.js";
 import type { RunService } from "./run-service.js";
 import type { Scheduler } from "./scheduler.js";
 import { type SecretStore, secretKeys } from "./secrets.js";
@@ -198,28 +202,35 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
     );
   }
 
+  /** Failed runs the user took off the list: automation id to run id. */
+  #hiddenFailures(): Readonly<Record<string, string>> {
+    return this.#d.store.getSetting<Record<string, string>>("hiddenFailures", {});
+  }
+
   readonly inbox: CronbirdApi["inbox"] = {
     get: async () => {
       const names = this.#names();
-      const view = (e: {
-        item: InboxEntryView["item"];
-        actions: readonly Action[];
-        seen: boolean;
-        replacedBy?: string;
-      }) => ({
+      const view = (e: InboxEntry): InboxEntryView => ({
         item: e.item,
         actions: e.actions,
         seen: e.seen,
+        ...(e.mark && e.mark !== "deleted" ? { mark: e.mark } : {}),
+        ...(e.until ? { until: e.until } : {}),
         ...(e.replacedBy ? { replacedBy: e.replacedBy } : {}),
         automationName: names.get(e.item.automationId) ?? e.item.automationId,
       });
       const now = this.#now().toISOString();
+      const hiddenFailures = this.#hiddenFailures();
       return {
-        entries: this.#d.store.inbox().map(view),
+        entries: this.#d.store
+          .inbox()
+          .filter((e) => e.mark !== "deleted")
+          .map(view),
         attention: this.#d.store.actionsNeedingAttention().map(view),
         failing: this.#d.store
           .latestRuns()
           .filter((r) => r.status === "failed" && names.has(r.automationId))
+          .filter((r) => hiddenFailures[r.automationId] !== r.id)
           .map((r) => ({
             automationId: r.automationId,
             name: names.get(r.automationId) ?? r.automationId,
@@ -228,12 +239,30 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
         undoDue: this.#d.store.listUndo().filter((u) => u.due <= now),
       };
     },
-    markSeen: async (subject, signature) => {
-      this.#d.store.snooze(str(subject, 300), str(signature, 100), this.#now().toISOString());
+    mark: async (subject, signature, mark) => {
+      if (!INBOX_MARKS.includes(mark)) throw new Error("Unknown mark.");
+      const now = this.#now();
+      this.#d.store.snooze(
+        str(subject, 300),
+        str(signature, 100),
+        now.toISOString(),
+        mark === "tomorrow" ? "later" : mark,
+        mark === "tomorrow" ? tomorrowMorning(now).toISOString() : undefined,
+      );
       this.#d.changed("inbox");
     },
-    unmarkSeen: async (subject) => {
+    unmark: async (subject) => {
       this.#d.store.unsnooze(str(subject, 300));
+      this.#d.changed("inbox");
+    },
+    hideFailure: async (automationId, hidden) => {
+      const id = str(automationId, 100);
+      const run = this.#d.store.latestRuns().find((r) => r.automationId === id);
+      const { [id]: _was, ...rest } = this.#hiddenFailures();
+      this.#d.store.setSetting(
+        "hiddenFailures",
+        hidden === true && run?.status === "failed" ? { ...rest, [id]: run.id } : rest,
+      );
       this.#d.changed("inbox");
     },
   };
@@ -645,7 +674,9 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
         logTail: run.logTail ?? "",
         calls: this.#d.store.listToolCalls(run.id),
         items: this.#d.store.listRunItems(run.id).map((e) => ({
-          ...e,
+          item: e.item,
+          actions: e.actions,
+          seen: e.seen,
           automationName: names.get(e.item.automationId) ?? e.item.automationId,
         })),
       };
@@ -1098,12 +1129,12 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
     draft: async (itemId) => {
       const item = this.#handoffItem(itemId);
       const name = this.#names().get(item.automationId) ?? item.automationId;
-      const repos = this.#d.store.getSetting<Record<string, string>>("handoffRepos", {});
+      const { defaultPath, byAutomation } = this.#projects();
       return {
         itemId: item.id,
         title: item.title,
         prompt: this.#d.handoff.draft(item, name),
-        repoPath: repos[item.automationId] ?? null,
+        repoPath: (byAutomation[item.automationId] ?? defaultPath) || null,
         targets: await this.#d.handoff.targets(),
       };
     },
@@ -1111,15 +1142,75 @@ export class AppCore implements Omit<CronbirdApi, "onChange"> {
       const item = this.#handoffItem(request.itemId);
       const result = await this.#d.handoff.start(request, item.title);
       if (result.ok && request.target !== "copy") {
-        const repos = this.#d.store.getSetting<Record<string, string>>("handoffRepos", {});
-        this.#d.store.setSetting("handoffRepos", {
-          ...repos,
-          [item.automationId]: request.repoPath,
-        });
+        this.#addProjects([request.repoPath]);
+        await this.projects.choose(request.repoPath, item.automationId);
       }
       return result;
     },
-    chooseFolder: async () => this.#d.chooseFolder(),
+  };
+
+  // Projects -------------------------------------------------------------------
+
+  /** A repository that was moved or deleted drops out of the list and the choices. */
+  #projects(): ProjectsView {
+    const { store } = this.#d;
+    const own = store.getSetting<Record<string, string>>("handoffRepos", {});
+    const known = new Set([...store.getSetting<string[]>("projects", []), ...Object.values(own)]);
+    const projects = [...known]
+      .flatMap((path) => toProject(path) ?? [])
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const there = new Set(projects.map((p) => p.path));
+    const chosen = store.getSetting<string | null>("defaultProject", null);
+    return {
+      projects,
+      defaultPath: chosen && there.has(chosen) ? chosen : null,
+      byAutomation: Object.fromEntries(
+        Object.entries(own).filter(([, path]) => path === "" || there.has(path)),
+      ),
+    };
+  }
+
+  #addProjects(paths: readonly string[]): void {
+    const { store } = this.#d;
+    store.setSetting("projects", [
+      ...new Set([...store.getSetting<string[]>("projects", []), ...paths]),
+    ]);
+    this.#d.changed("settings");
+  }
+
+  readonly projects: CronbirdApi["projects"] = {
+    get: async () => this.#projects(),
+    add: async () => {
+      const folder = await this.#d.chooseFolder();
+      if (!folder) return { added: [] };
+      const added = reposIn(folder);
+      if (added.length === 0) return { added, error: "No git repository in that folder." };
+      this.#addProjects(added);
+      return { added };
+    },
+    choose: async (path, automationId) => {
+      if (path !== null && !this.#projects().projects.some((p) => p.path === path)) {
+        throw new Error("That folder is not a git repository.");
+      }
+      const { store } = this.#d;
+      if (automationId === undefined) store.setSetting("defaultProject", path);
+      else {
+        store.setSetting("handoffRepos", {
+          ...store.getSetting<Record<string, string>>("handoffRepos", {}),
+          [str(automationId, 100)]: path ?? "",
+        });
+      }
+      this.#d.changed("settings");
+    },
+    followDefault: async (automationId) => {
+      const { store } = this.#d;
+      const { [str(automationId, 100)]: _own, ...rest } = store.getSetting<Record<string, string>>(
+        "handoffRepos",
+        {},
+      );
+      store.setSetting("handoffRepos", rest);
+      this.#d.changed("settings");
+    },
   };
 
   readonly undo: CronbirdApi["undo"] = {

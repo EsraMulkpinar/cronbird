@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -235,6 +235,99 @@ describe("automations", () => {
   it("previews schedules", async () => {
     expect((await core.automations.previewSchedule("0 9 * * *", "UTC")).next).toHaveLength(3);
     expect((await core.automations.previewSchedule("0 9 * * *", "Bad/Zone")).ok).toBe(false);
+  });
+});
+
+describe("inbox marks", () => {
+  it("takes deleted items out of the view and leaves their draft unsent", async () => {
+    await core.automations.save(input);
+    proposeAction("mentions");
+    const [entry] = (await core.inbox.get()).entries;
+    if (!entry) throw new Error("no entry");
+    const { subject, signature } = entry.item;
+
+    await core.inbox.mark(subject, signature, "tomorrow");
+    const [later] = (await core.inbox.get()).entries;
+    expect(later).toMatchObject({ seen: true, mark: "later" });
+    expect(new Date(later?.until ?? "").getHours()).toBe(9);
+
+    await core.inbox.mark(subject, signature, "deleted");
+    expect((await core.inbox.get()).entries).toEqual([]);
+    await core.inbox.unmark(subject);
+    expect((await core.inbox.get()).entries).toHaveLength(1);
+    expect(store.getAction("act-1")?.state).toBe("proposed");
+    expect(executed).toHaveLength(0);
+
+    await expect(core.inbox.mark(subject, signature, "x" as never)).rejects.toThrow(/Unknown/);
+  });
+});
+
+describe("failed runs in the inbox", () => {
+  const fail = (id: string, at: string) => {
+    store.startRun({
+      id,
+      automationId: "mentions",
+      trigger: "manual",
+      provider: "claude-cli",
+      startedAt: at,
+    });
+    store.finishRun(id, {
+      status: "failed",
+      finishedAt: at,
+      error: "boom",
+      warnings: [],
+      logTail: "",
+    });
+  };
+
+  it("hides one failure, not the next one", async () => {
+    await core.automations.save(input);
+    const failing = async () => (await core.inbox.get()).failing.length;
+    fail("f1", "2026-01-01T09:00:00.000Z");
+    expect(await failing()).toBe(1);
+    await core.inbox.hideFailure("mentions", true);
+    expect(await failing()).toBe(0);
+    await core.inbox.hideFailure("mentions", false);
+    expect(await failing()).toBe(1);
+    await core.inbox.hideFailure("mentions", true);
+    fail("f2", "2026-01-01T10:00:00.000Z");
+    expect(await failing()).toBe(1);
+  });
+});
+
+describe("projects", () => {
+  it("uses the shared project until an automation has its own, and drops one that is gone", async () => {
+    await core.automations.save(input);
+    proposeAction("mentions");
+    const root = realpathSync(dir);
+    for (const name of ["api", "web"]) mkdirSync(join(root, name, ".git"), { recursive: true });
+    deps.chooseFolder = async () => root;
+    const [api, web] = [join(root, "api"), join(root, "web")];
+    const repoPath = async () => (await core.handoff.draft("item-1")).repoPath;
+
+    expect((await core.projects.add()).added).toEqual([api, web]);
+    expect(await repoPath()).toBeNull();
+    await core.projects.choose(api);
+    expect(await repoPath()).toBe(api);
+    await core.projects.choose(web, "mentions");
+    expect(await repoPath()).toBe(web);
+    await core.projects.choose(null, "mentions");
+    expect(await repoPath()).toBeNull();
+    await core.projects.followDefault("mentions");
+    expect(await repoPath()).toBe(api);
+
+    await expect(core.projects.choose(join(root, "other"))).rejects.toThrow(/not a git/);
+    rmSync(api, { recursive: true });
+    expect((await core.projects.get()).projects.map((p) => p.name)).toEqual(["web"]);
+    expect(await repoPath()).toBeNull();
+  });
+
+  it("adds nothing when the folder has no repository or the user cancels", async () => {
+    deps.chooseFolder = async () => dir;
+    expect((await core.projects.add()).error).toMatch(/No git repository/);
+    deps.chooseFolder = async () => null;
+    expect(await core.projects.add()).toEqual({ added: [] });
+    expect((await core.projects.get()).projects).toEqual([]);
   });
 });
 

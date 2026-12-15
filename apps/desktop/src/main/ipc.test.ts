@@ -6,7 +6,7 @@ const trusted = (url: string) => url.startsWith("file:///app/");
 const event = (url: string) => ({ senderFrame: { url } });
 
 describe("dispatch", () => {
-  const core = { inbox: { get: vi.fn(async () => "ok"), markSeen: vi.fn() } } as never;
+  const core = { inbox: { get: vi.fn(async () => "ok"), mark: vi.fn() } } as never;
 
   it("calls listed methods from the app's page", async () => {
     await expect(

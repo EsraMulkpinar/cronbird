@@ -583,6 +583,32 @@ export function toolLabel(integrationId: string, tool: string, locale: Locale = 
   return humanizeToolName(bare || tool, locale);
 }
 
+/** "17:57" */
+export function clockTime(iso: string, locale: Locale): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
+
+/** The day as a heading: "Today", "Yesterday", else "Friday, 12 December". */
+export function dayTitle(iso: string, locale: Locale, now: number = Date.now()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const midnight = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.round((midnight(date) - midnight(new Date(now))) / 86_400_000);
+  if (days === 0 || days === -1) {
+    const text = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(days, "day");
+    return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+  }
+  return new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }).format(
+    date,
+  );
+}
+
 /** Common argument names of a drafted change, in the UI language. */
 const FIELD_KEYS: Readonly<Record<string, MessageKey>> = {
   body: "field.body",
@@ -860,4 +886,43 @@ export function trLocative(name: string): string {
  */
 export function isDraftTool(tool: string): boolean {
   return /(^|[^a-z])drafts?($|[^a-z])/i.test(tool.replace(/([a-z])([A-Z])/g, "$1_$2"));
+}
+
+/** What approving does, so the button can name it: send a message, make a draft, or change something. */
+export type ActionEffect = "send" | "draft" | "apply";
+
+export function actionEffect(tool: string): ActionEffect {
+  if (isDraftTool(tool)) return "draft";
+  const words = tool.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase();
+  if (/delete|remove|update|edit/.test(words)) return "apply";
+  return /send|reply|comment|message|mail|post/.test(words) ? "send" : "apply";
+}
+
+/**
+ * Where a change goes, read from its arguments: "acme/webhooks #482", an
+ * address or a channel. An id is shown as it is, never left out.
+ */
+export function actionTarget(args: Readonly<Record<string, unknown>>): string | null {
+  const text = (v: unknown) =>
+    typeof v === "string" || typeof v === "number" ? String(v).trim() || null : null;
+  const pick = (...keys: string[]) => {
+    for (const key of keys) {
+      const v = args[key];
+      const found = Array.isArray(v)
+        ? v
+            .map(text)
+            .filter((x) => x !== null)
+            .join(", ") || null
+        : text(v);
+      if (found) return found;
+    }
+    return null;
+  };
+  const repo = pick("repo");
+  if (repo) {
+    const owner = pick("owner");
+    const n = pick("issue_number", "issueNumber", "pull_number", "pullNumber");
+    return `${owner ? `${owner}/` : ""}${repo}${n ? ` #${n}` : ""}`;
+  }
+  return pick("to", "recipient", "recipients", "channel_name", "channel", "channel_id", "task_id");
 }

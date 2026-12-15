@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { CronbirdApi } from "../../shared/api.js";
 import { App } from "./app.js";
-import "@fontsource-variable/geist";
+import "@fontsource-variable/instrument-sans";
 import "./styles.css";
 
 const root = document.getElementById("root");

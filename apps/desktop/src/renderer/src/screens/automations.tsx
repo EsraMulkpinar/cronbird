@@ -11,10 +11,10 @@ import {
   IconButton,
   LoadError,
   Loading,
-  Menu,
   Page,
   Toggle,
 } from "../ui/ui.js";
+import { DefaultProject } from "./projects.js";
 
 export function AutomationsScreen() {
   const t = useT();
@@ -23,7 +23,6 @@ export function AutomationsScreen() {
     const [list, settings] = await Promise.all([api().automations.list(), api().settings.get()]);
     return { list, paused: settings.paused };
   });
-  const folder = useMutation();
 
   return (
     <Page
@@ -31,21 +30,12 @@ export function AutomationsScreen() {
       wide
       actions={
         <>
+          <DefaultProject />
           {q.data && q.data.list.length === 0 ? null : (
             <Button variant="primary" icon="plus" onClick={() => nav.push({ screen: "templates" })}>
               {t("automations.new")}
             </Button>
           )}
-          <Menu
-            label={t("item.more")}
-            items={[
-              {
-                label: t("automations.openFolder"),
-                icon: "folder",
-                onSelect: () => void folder.run(() => api().automations.openFolder()),
-              },
-            ]}
-          />
         </>
       }
     >
@@ -63,7 +53,7 @@ export function AutomationsScreen() {
               <span className="banner-text">{t("automations.paused")}</span>
             </div>
           ) : null}
-          <ErrorText error={q.error ?? folder.error} />
+          <ErrorText error={q.error} />
           {q.data.list.length === 0 ? (
             <EmptyState
               icon="clock"

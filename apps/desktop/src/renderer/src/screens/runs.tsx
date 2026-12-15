@@ -2,8 +2,10 @@ import type { RunSummary, RunView } from "../../../shared/api.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
 import {
   cleanTitle,
+  clockTime,
   cx,
   dateTime,
+  dayTitle,
   duration,
   errorFix,
   humanizeToolName,
@@ -14,7 +16,6 @@ import {
   runDuration,
   scheduleText,
   toolLabel,
-  trLocative,
 } from "../format.js";
 import { useT } from "../locale.js";
 import { useNav } from "../nav.js";
@@ -30,18 +31,20 @@ import {
   Page,
   PlainError,
   ShowMore,
+  Spinner,
   Toggle,
   useShowMore,
 } from "../ui/ui.js";
 import { automationStatus } from "./automations.js";
-import { openEntry } from "./inbox.js";
+import { openEntry } from "./item-content.js";
+import { AutomationProject } from "./projects.js";
 
 function RunRow({ run, name }: { readonly run: RunSummary; readonly name?: string }) {
   const t = useT();
   const nav = useNav();
   const now = useNow();
   return (
-    <li className={cx("row", "is-plain", run.status === "failed" && "is-fail")}>
+    <li className={cx("row", name ? "todo-row" : "is-plain")}>
       <button
         type="button"
         className="row-main"
@@ -59,24 +62,30 @@ function RunRow({ run, name }: { readonly run: RunSummary; readonly name?: strin
           {run.trigger === "schedule" ? null : (
             <span className="row-source">{t(`run.trigger.${run.trigger}`)}</span>
           )}
-          {/* Still running: the count is not known yet (the status chip says so). */}
-          {run.status === "running" ? null : (
-            <span className="row-line">{t.plural("runs.items", run.itemCount)}</span>
-          )}
+          {run.status === "succeeded" ? (
+            <span className="row-line">
+              {run.itemCount > 0
+                ? t.plural("run.outcome.found", run.itemCount)
+                : t("run.outcome.none")}
+            </span>
+          ) : null}
         </span>
         {run.status === "failed" && run.error ? (
           <span className="row-line is-fail">{plainError(run.error, t)}</span>
         ) : null}
       </button>
       <div className="row-end">
-        {run.status === "succeeded" ? null : <RunStatusChip status={run.status} />}
+        {/* A failure says so in words, right there. */}
+        {run.status === "succeeded" || (run.status === "failed" && run.error) ? null : (
+          <RunStatusChip status={run.status} />
+        )}
         {name ? (
           <time
             className="row-time"
             dateTime={run.startedAt}
             title={dateTime(run.startedAt, t.locale)}
           >
-            {relativeTime(run.startedAt, t.locale, now)}
+            {clockTime(run.startedAt, t.locale)}
           </time>
         ) : null}
       </div>
@@ -84,33 +93,56 @@ function RunRow({ run, name }: { readonly run: RunSummary; readonly name?: strin
   );
 }
 
-/** Runs, newest first; a long history shows its first `limit`. */
-function RunList({
-  runs,
-  names,
-  limit,
-  inBox = false,
-}: {
-  readonly runs: readonly RunSummary[];
-  /** Automation names, when runs of several automations are listed. */
-  readonly names?: ReadonlyMap<string, string>;
-  readonly limit: number;
-  readonly inBox?: boolean;
-}) {
-  const page = useShowMore(runs, limit);
+/** One automation's runs, newest first; a long history shows its first 10. */
+function RunList({ runs }: { readonly runs: readonly RunSummary[] }) {
+  const page = useShowMore(runs, 10);
   return (
     <>
-      <ul className={cx("list", inBox && "in-box")}>
+      <ul className="list in-box">
         {page.visible.map((run) => (
-          <RunRow
-            key={run.id}
-            run={run}
-            {...(names ? { name: names.get(run.automationId) ?? run.automationId } : {})}
-          />
+          <RunRow key={run.id} run={run} />
         ))}
       </ul>
       <ShowMore hidden={page.hidden} onClick={page.showAll} />
     </>
+  );
+}
+
+/** Runs of every automation under the day they ran: Today, Yesterday, 12 December. */
+function RunDays({
+  runs,
+  names,
+}: {
+  readonly runs: readonly RunSummary[];
+  readonly names: ReadonlyMap<string, string>;
+}) {
+  const t = useT();
+  const now = useNow();
+  const newest = [...runs].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const page = useShowMore(newest, 25);
+  const days = new Map<string, RunSummary[]>();
+  for (const run of page.visible) {
+    const day = dayTitle(run.startedAt, t.locale, now);
+    days.set(day, [...(days.get(day) ?? []), run]);
+  }
+  return (
+    <div className="run-days">
+      {[...days].map(([day, list]) => (
+        <section key={day} className="todo-group" aria-label={day}>
+          <h3>{day}</h3>
+          <ul className="list">
+            {list.map((run) => (
+              <RunRow
+                key={run.id}
+                run={run}
+                name={names.get(run.automationId) ?? run.automationId}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+      <ShowMore hidden={page.hidden} onClick={page.showAll} />
+    </div>
   );
 }
 
@@ -123,7 +155,7 @@ export function AllRunsScreen() {
     return { runs, names };
   });
   return (
-    <Page title={t("tabs.runs")} wide>
+    <Page title={t("tabs.runs")}>
       {!q.data ? (
         q.error ? (
           <LoadError error={q.error} onRetry={q.reload} />
@@ -133,7 +165,7 @@ export function AllRunsScreen() {
       ) : q.data.runs.length === 0 ? (
         <EmptyState icon="activity" title={t("runs.empty")} body={t("runs.emptyBody")} />
       ) : (
-        <RunList runs={q.data.runs} names={q.data.names} limit={25} />
+        <RunDays runs={q.data.runs} names={q.data.names} />
       )}
     </Page>
   );
@@ -257,6 +289,12 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
                 <dt>{t("automations.provider")}</dt>
                 <dd>{providerLabel(automation.provider, t)}</dd>
               </div>
+              <div>
+                <dt>{t("projects.project")}</dt>
+                <dd className="fact-project">
+                  <AutomationProject automationId={automationId} />
+                </dd>
+              </div>
             </dl>
           ) : null}
           {status?.fail && view?.lastRun?.status === "failed" && view.lastRun.error ? (
@@ -326,7 +364,7 @@ export function RunsScreen({ automationId }: { readonly automationId: string }) 
                 </Button>
               </div>
             ) : (
-              <RunList runs={q.data.runs} limit={10} inBox />
+              <RunList runs={q.data.runs} />
             )}
           </section>
         </>
@@ -548,17 +586,63 @@ function appName(id: string, names: ReadonlyMap<string, string>): string {
   return names.get(id) ?? id.charAt(0).toUpperCase() + id.slice(1);
 }
 
-/** Read calls of a run, counted per app: "5 reads in ClickUp". */
-function readsByApp(
-  calls: RunView["calls"],
-  names: ReadonlyMap<string, string>,
-): { id: string; name: string; count: number }[] {
-  const counts = new Map<string, number>();
-  for (const call of calls) {
-    const id = call.tool.integrationId;
-    counts.set(id, (counts.get(id) ?? 0) + 1);
+/** The apps a run read from, each once: "ClickUp, GitHub". */
+function readApps(calls: RunView["calls"], names: ReadonlyMap<string, string>): string {
+  return [...new Set(calls.map((c) => appName(c.tool.integrationId, names)))].join(", ");
+}
+
+/**
+ * For working out a failure: which reads it made, what they answered when they
+ * failed, and the log. Never shown for a run that went fine.
+ */
+function TechnicalDetails({
+  run,
+  names,
+}: {
+  readonly run: RunView;
+  readonly names: ReadonlyMap<string, string>;
+}) {
+  const t = useT();
+  const label = (call: RunView["calls"][number]) =>
+    `${appName(call.tool.integrationId, names)}: ${toolLabel(call.tool.integrationId, call.tool.tool, t.locale)}`;
+  const failed = run.calls.filter((c) => !c.ok);
+  const fine = new Map<string, number>();
+  for (const call of run.calls) {
+    if (call.ok) fine.set(label(call), (fine.get(label(call)) ?? 0) + 1);
   }
-  return [...counts].map(([id, count]) => ({ id, name: appName(id, names), count }));
+  return (
+    <Disclosure className="run-details" summary={t("run.technical")}>
+      {run.calls.length > 0 ? (
+        <ul className="calls" aria-label={t("run.reads")}>
+          {failed.map((call) => (
+            <li key={call.id} className="call is-failed">
+              <span className="call-head">
+                <Icon name="x" />
+                {label(call)}
+              </span>
+              {call.error ? <p className="field-error pre">{t.message(call.error)}</p> : null}
+              <pre className="code-box">{JSON.stringify(call.args, null, 2)}</pre>
+            </li>
+          ))}
+          {[...fine].map(([name, count]) => (
+            <li key={name} className="call">
+              <span className="call-head">
+                <Icon name="check" />
+                {name}
+                {count > 1 ? <span className="muted">×{count}</span> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {run.logTail ? (
+        <section className="section" aria-label={t("run.log")}>
+          <h3 className="section-title">{t("run.log")}</h3>
+          <pre className="code-box log-tail">{run.logTail}</pre>
+        </section>
+      ) : null}
+    </Disclosure>
+  );
 }
 
 /** One thing the run found: title, why, links. Opens it in the inbox unless it was a test. */
@@ -645,8 +729,9 @@ function RunBody({
     run.costUsd !== undefined ? money(run.costUsd, t.locale) : null,
     run.trigger === "schedule" ? null : t(`run.trigger.${run.trigger}`),
   ].filter((v): v is string => v !== null);
-  const reads = readsByApp(run.calls, names);
-  const place = (name: string) => (t.locale === "tr" ? trLocative(name) : name);
+  const lookedAt = readApps(run.calls, names);
+  const notes = run.warnings.filter((w) => !DROPPED_ACTION.test(w));
+  const troubled = !running && (!ok || run.calls.some((c) => !c.ok));
 
   return (
     <div className="run-detail">
@@ -655,18 +740,21 @@ function RunBody({
       </p>
 
       {running ? (
-        <div className="run-status-line">
-          <RunStatusChip status={run.status} />
+        <section className="run-working" role="status">
+          <Spinner />
+          <div className="run-working-text">
+            <h3 className="run-headline">{t("run.working")}</h3>
+            <p className="hint">
+              {lookedAt ? t("run.lookingAt", { apps: lookedAt }) : t("run.starting")}
+            </p>
+          </div>
           <Button
-            small
-            variant="danger"
-            icon="stop"
             busy={cancel.busy}
             onClick={() => cancel.run(() => api().automations.cancelRun(run.id))}
           >
             {t("run.cancel")}
           </Button>
-        </div>
+        </section>
       ) : (
         <section
           className={cx("outcome", "run-outcome", ok ? "tone-ok" : "tone-fail")}
@@ -684,6 +772,11 @@ function RunBody({
             <p className="hint">{t(found > 0 ? "run.trialItems" : "run.trialNone")}</p>
           ) : null}
           {run.note ? <p className="run-note muted pre">{run.note}</p> : null}
+          {ok ? (
+            <p className="hint">
+              {lookedAt ? t("run.lookedAt", { apps: lookedAt }) : t("run.readsNone")}
+            </p>
+          ) : null}
           {!ok && run.error ? <PlainError error={run.error} /> : null}
           {run.status === "failed" && run.error ? (
             <RunFixActions automationId={run.automationId} error={run.error} dryRun={trial} />
@@ -711,45 +804,14 @@ function RunBody({
         </div>
       ) : null}
 
-      {/* How it ran: for when something looks off. */}
-      <Disclosure className="run-details" summary={t("run.whatItDid")}>
-        <p className="run-reads">
-          {reads.length === 0
-            ? t("run.readsNone")
-            : reads
-                .map((r) => t.plural("run.reads", r.count, { place: place(r.name) }))
-                .join(" · ")}
-        </p>
-        <RunWarnings warnings={run.warnings} part="notes" />
-        {run.calls.length === 0 ? null : (
-          <ul className="calls" aria-label={t("run.whatItDid")}>
-            {run.calls.map((call) => (
-              <li key={call.id} className={cx("call", !call.ok && "is-failed")}>
-                <div className="call-head">
-                  <Icon name={call.ok ? "check" : "x"} />
-                  <span>
-                    {appName(call.tool.integrationId, names)}:{" "}
-                    {toolLabel(call.tool.integrationId, call.tool.tool, t.locale)}
-                  </span>
-                  <span className="muted">{duration(call.durationMs, t.locale)}</span>
-                </div>
-                {call.error ? <p className="field-error pre">{t.message(call.error)}</p> : null}
-                <Disclosure summary={t("run.args")}>
-                  <p className="hint mono">{`${call.tool.integrationId}/${call.tool.tool}`}</p>
-                  <pre className="code-box">{JSON.stringify(call.args, null, 2)}</pre>
-                </Disclosure>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {run.logTail ? (
-          <section className="section" aria-label={t("run.log")}>
-            <h3 className="section-title">{t("run.log")}</h3>
-            <pre className="code-box log-tail">{run.logTail}</pre>
-          </section>
-        ) : null}
-      </Disclosure>
+      {notes.length > 0 ? (
+        <Disclosure className="run-details" summary={t("run.warnings")}>
+          <RunWarnings warnings={run.warnings} part="notes" />
+        </Disclosure>
+      ) : null}
+      {troubled && (run.calls.length > 0 || run.logTail) ? (
+        <TechnicalDetails run={run} names={names} />
+      ) : null}
     </div>
   );
 }

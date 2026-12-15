@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { AutomationInput } from "../../shared/api.js";
 import {
+  actionEffect,
   actionLink,
+  actionTarget,
   automationDiff,
   cleanTitle,
   dateTime,
+  dayTitle,
   detectPreset,
   fieldLabel,
   humanizeToolName,
@@ -264,6 +267,34 @@ describe("resultLink", () => {
     expect(resultLink("https://user:pw@notion.so/x", ["notion.so"])).toBeNull();
     expect(resultLink("javascript:alert(1)", ["notion.so"])).toBeNull();
     expect(resultLink("Comment posted.", ["github.com"])).toBeNull();
+  });
+});
+
+describe("what approving does", () => {
+  it("names the effect and never calls a change a message", () => {
+    expect(actionEffect("create_issue_comment")).toBe("send");
+    expect(actionEffect("slack_send_message")).toBe("send");
+    expect(actionEffect("create_draft")).toBe("draft");
+    expect(actionEffect("delete_comment")).toBe("apply");
+    expect(actionEffect("add_labels")).toBe("apply");
+  });
+
+  it("says where it goes, showing an id as it is", () => {
+    expect(actionTarget({ owner: "acme", repo: "web", issue_number: 3 })).toBe("acme/web #3");
+    expect(actionTarget({ to: ["a@example.com", "b@example.com"] })).toBe(
+      "a@example.com, b@example.com",
+    );
+    expect(actionTarget({ channel: "C024", text: "hi" })).toBe("C024");
+    expect(actionTarget({ text: "hi" })).toBeNull();
+  });
+});
+
+describe("dayTitle", () => {
+  it("names today and yesterday, else the date", () => {
+    const now = new Date(2026, 11, 14, 0, 30).getTime();
+    expect(dayTitle(new Date(2026, 11, 14, 0, 5).toISOString(), "en", now)).toBe("Today");
+    expect(dayTitle(new Date(2026, 11, 13, 23, 50).toISOString(), "tr", now)).toBe("Dün");
+    expect(dayTitle(new Date(2026, 11, 11, 9).toISOString(), "en", now)).toMatch(/Friday/);
   });
 });
 

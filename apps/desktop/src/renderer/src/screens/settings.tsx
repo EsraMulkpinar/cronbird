@@ -554,6 +554,7 @@ function UndoRow({ entry, now }: { readonly entry: UndoEntry; readonly now: numb
 function AboutSection() {
   const t = useT();
   const q = useQuery([], () => api().app.info());
+  const open = useMutation();
   return (
     <Section title={t("about.title")}>
       <p className="promise">{t("about.noData")}</p>
@@ -575,7 +576,16 @@ function AboutSection() {
           </div>
           <div>
             <dt>{t("about.automationsDir")}</dt>
-            <dd className="mono">{q.data.automationsDir}</dd>
+            <dd>
+              <button
+                type="button"
+                className="link-btn mono"
+                title={t("automations.openFolder")}
+                onClick={() => open.run(() => api().automations.openFolder())}
+              >
+                {q.data.automationsDir}
+              </button>
+            </dd>
           </div>
         </dl>
       ) : (

@@ -13,6 +13,7 @@ import {
   Page,
   useLeaveGuard,
 } from "../ui/ui.js";
+import { ProjectButton } from "./projects.js";
 
 /**
  * Hand an inbox item to a coding agent. The user sees and can edit the exact
@@ -98,31 +99,17 @@ export function HandoffScreen({ itemId }: { readonly itemId: string }) {
       </fieldset>
 
       {needsRepo ? (
-        <Field label={t("handoff.repo")} hint={t("handoff.repoHint")}>
-          {(id, describedBy) => (
-            <div className="handoff-repo">
-              <input
-                id={id}
-                aria-describedby={describedBy}
-                className="input mono"
-                value={repoPath}
-                placeholder="/path/to/repository"
-                onChange={(e) => setRepoPath(e.target.value)}
-              />
-              <Button
-                icon="folder"
-                onClick={() =>
-                  mutation.run(async () => {
-                    const chosen = await api().handoff.chooseFolder();
-                    if (chosen) setRepoPath(chosen);
-                  })
-                }
-              >
-                {t("handoff.choose")}
-              </Button>
-            </div>
-          )}
-        </Field>
+        <div className="field">
+          <span className="field-label">{t("projects.project")}</span>
+          <div>
+            <ProjectButton
+              value={repoPath || null}
+              label={t("projects.forOne")}
+              onPick={(path) => setRepoPath(path ?? "")}
+            />
+          </div>
+          <span className="hint">{t("handoff.repoHint")}</span>
+        </div>
       ) : null}
 
       <Field label={t("handoff.prompt")} hint={t("handoff.promptHint")}>

@@ -385,8 +385,11 @@ async function main(): Promise<void> {
   function applyTheme(): void {
     nativeTheme.themeSource = appCore.settingsValue().theme;
   }
+  let shownCount = 0;
+  const countWaiting = () => waitingCount(store.inbox(), store.actionsNeedingAttention());
   function updateBadge(): void {
-    const unseen = waitingCount(store.inbox(), store.actionsNeedingAttention());
+    const unseen = countWaiting();
+    shownCount = unseen;
     if (process.platform === "darwin") tray.setTitle(unseen > 0 ? String(unseen) : "");
     tray.setToolTip(unseen > 0 ? `Cronbird: ${tr().plural("inbox.count", unseen)}` : "Cronbird");
     app.setBadgeCount(unseen);
@@ -397,6 +400,10 @@ async function main(): Promise<void> {
   applyTheme();
   updateTrayMenu();
   updateBadge();
+  // An item put off until later comes back on its own when its time comes.
+  setInterval(() => {
+    if (countWaiting() !== shownCount) changed("inbox");
+  }, 30_000);
 
   // Window --------------------------------------------------------------------
   function createWindow(): BrowserWindow {
@@ -407,7 +414,7 @@ async function main(): Promise<void> {
       minHeight: 480,
       show: false,
       title: "Cronbird",
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#0a0a0a" : "#ffffff",
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#1b1a17" : "#fffdf8",
       // The sidebar draws under the traffic lights and is the drag area.
       ...(process.platform === "darwin"
         ? { titleBarStyle: "hiddenInset" as const, trafficLightPosition: { x: 16, y: 18 } }

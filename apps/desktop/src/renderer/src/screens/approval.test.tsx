@@ -9,8 +9,10 @@ import { parseEdit } from "./approval.js";
 async function openReview(title: string) {
   const row = (await screen.findByText(title)).closest("li");
   if (!row) throw new Error("no row");
-  await userEvent.click(within(row).getByRole("button", { name: "Review" }));
-  await screen.findByRole("heading", { name: "Review the draft" });
+  // Rows open in place; the draft is inside.
+  const head = row.querySelector(".row-main") as HTMLElement;
+  await userEvent.click(head);
+  expect(head.getAttribute("aria-expanded")).toBe("true");
 }
 
 describe("approval screen", () => {
@@ -21,9 +23,7 @@ describe("approval screen", () => {
     expect(screen.queryByText("github/create_issue_comment")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(screen.getByText("github/create_issue_comment")).toBeTruthy();
-    expect(
-      screen.getByText("Approving checks once more, then sends this exactly once."),
-    ).toBeTruthy();
+    expect(screen.getByText("Checked once more, then sent exactly once.")).toBeTruthy();
     expect(screen.getByText("acme")).toBeTruthy();
     // Only `body` is editable.
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
@@ -39,7 +39,12 @@ describe("approval screen", () => {
     if (!view?.automation) throw new Error("no automation");
     const { id, ...input } = view.automation;
     await api.automations.save({ ...input, name: "Renamed checks" }, id);
-    expect(await screen.findByText(/Renamed checks/)).toBeTruthy();
+    // Its own screen names the automation.
+    await vi.waitFor(async () =>
+      expect(
+        (await api.inbox.get()).entries.some((e) => e.automationName === "Renamed checks"),
+      ).toBe(true),
+    );
   });
 
   it("sends only the changed editable fields", async () => {
@@ -49,18 +54,20 @@ describe("approval screen", () => {
     const body = screen.getByRole("textbox", { name: "Body" });
     await userEvent.clear(body);
     await userEvent.type(body, "Thanks, fixed.");
-    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(approve).toHaveBeenCalledWith("a1", { body: "Thanks, fixed." });
     expect(await screen.findByText("Sent.")).toBeTruthy();
-    // Nothing left to do here: one click back to what is waiting.
-    await userEvent.click(screen.getByRole("button", { name: "Back to inbox" }));
-    expect(await screen.findByRole("heading", { name: "Inbox" })).toBeTruthy();
+    // The result stays readable until the row is closed; then it is done.
+    const row = screen.getByText("Sent.").closest("li") as HTMLElement;
+    await userEvent.click(row.querySelector(".row-main") as HTMLElement);
+    await vi.waitFor(() => expect(screen.queryByText("Sent.")).toBeNull());
+    expect(screen.getByRole("button", { name: "2 done" })).toBeTruthy();
   });
 
   it("links to what was sent when the answer points to an allowed host", async () => {
     const { api } = await renderApp();
     await openReview("#482 Add retry with backoff to webhook delivery");
-    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("Sent.")).toBeTruthy();
     // The raw answer waits under Details.
     expect(screen.queryByText(/"html_url"/)).toBeNull();
@@ -76,7 +83,7 @@ describe("approval screen", () => {
   it("offers no link when the answer has none on an allowed host", async () => {
     await renderApp();
     await openReview("Dana asked when the 2.4 release goes out");
-    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("Sent.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Open in/ })).toBeNull();
   });
@@ -85,7 +92,7 @@ describe("approval screen", () => {
     const { api } = await renderApp();
     const approve = vi.spyOn(api.actions, "approve");
     await openReview("#482 Add retry with backoff to webhook delivery");
-    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(approve).toHaveBeenCalledWith("a1", {});
   });
 
@@ -94,8 +101,11 @@ describe("approval screen", () => {
     const approve = vi.spyOn(api.actions, "approve");
     await openReview("Dana asked when the 2.4 release goes out");
     expect(screen.queryByText("JSON. Checked before sending.")).toBeNull();
+    // How it is set reads without opening anything.
+    await userEvent.click(screen.getByRole("button", { name: "Unfurl links: Off" }));
     await userEvent.click(screen.getByRole("switch", { name: "Unfurl links" }));
-    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    expect(screen.getByRole("button", { name: "Unfurl links: On" })).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(approve).toHaveBeenCalledWith("a2", { unfurl_links: true });
   });
 
@@ -120,7 +130,7 @@ describe("approval screen", () => {
     const field = screen.getByRole("textbox", { name: "Issue number" });
     await userEvent.clear(field);
     await userEvent.type(field, "nope");
-    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(screen.getByText("Enter a number, like 3.")).toBeTruthy();
     expect(approve).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(field);
@@ -128,7 +138,7 @@ describe("approval screen", () => {
 
     await userEvent.clear(field);
     await userEvent.type(field, "483");
-    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(approve).toHaveBeenCalledWith("a1", { issue_number: 483 });
   });
 
@@ -148,7 +158,7 @@ describe("approval screen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Details" }));
     expect(screen.getByText(/"title": "Claude Duet in short"/)).toBeTruthy();
 
-    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(approve).toHaveBeenCalledWith("notion-act", {
       pages: [{ properties: { title: "Claude Duet in short" }, content: content.value }],
     });
@@ -160,7 +170,7 @@ describe("approval screen", () => {
       mock.actions.approve = vi.fn(() => new Promise<Action>((resolve) => (finish = resolve)));
     });
     await openReview("#482 Add retry with backoff to webhook delivery");
-    const button = screen.getByRole("button", { name: "Approve & send" });
+    const button = screen.getByRole("button", { name: "Send" });
     await userEvent.dblClick(button);
     await userEvent.click(button);
     expect(api.actions.approve).toHaveBeenCalledTimes(1);
@@ -188,20 +198,20 @@ describe("approval screen", () => {
   ] as const)("shows the %s outcome", async (outcome, text) => {
     await renderApp({}, (api) => api.outcomes.set("a1", outcome));
     await openReview("#482 Add retry with backoff to webhook delivery");
-    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText(text)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Approve & send" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
   });
 
   it("retries a failed action back to proposed", async () => {
     const { api } = await renderApp({}, (mock) => mock.outcomes.set("a1", "failed"));
     const retry = vi.spyOn(api.actions, "retry");
     await openReview("#482 Add retry with backoff to webhook delivery");
-    await userEvent.click(screen.getByRole("button", { name: "Approve & send" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect((await screen.findAllByText(/403 Forbidden/)).length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(retry).toHaveBeenCalledWith("a1");
-    expect(await screen.findByRole("button", { name: "Approve & send" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Send" })).toBeTruthy();
   });
 
   it("shows the action log", async () => {

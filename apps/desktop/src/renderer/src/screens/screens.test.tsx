@@ -710,8 +710,10 @@ describe("run screen", () => {
     if (!row) throw new Error("no run row");
     await userEvent.click(row);
     expect(await screen.findByRole("heading", { name: "Run of My pull requests" })).toBeTruthy();
-    // Notes that are not refused changes wait under What it did.
-    await userEvent.click(screen.getByRole("button", { name: "What it did" }));
+    // It went fine: where it looked, but no reads one by one and no log.
+    expect(screen.getByText("Looked at GitHub")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Technical details" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Notes from this run" }));
     const notes = (await screen.findAllByRole("note", { name: "Notes from this run" })).at(-1);
     if (!notes) throw new Error("no notes");
     expect(
@@ -720,6 +722,16 @@ describe("run screen", () => {
     expect(within(notes).queryByText(/ci\.example\.org\/build\/1$/)).toBeNull();
     await userEvent.click(within(notes).getByRole("button", { name: "Show details" }));
     expect(within(notes).getByText(/ci\.example\.org\/build\/1$/)).toBeTruthy();
+  });
+
+  it("keeps the log of a failed run behind Technical details", async () => {
+    await renderApp();
+    await openTab("Runs");
+    await userEvent.click(await screen.findByRole("button", { name: /Broken builds/ }));
+    expect(await screen.findByText("The run could not finish")).toBeTruthy();
+    expect(screen.queryByText(/at run \(cli\.js/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Technical details" }));
+    expect(screen.getByText(/at run \(cli\.js/)).toBeTruthy();
   });
 
   it("never folds dropped suggested changes into a summary", async () => {
@@ -856,8 +868,7 @@ describe("next steps", () => {
     const { api } = await renderApp();
     const runNow = vi.spyOn(api.automations, "runNow");
     await openTab("Runs");
-    const failed = document.querySelector("li.row.is-fail .row-main") as HTMLElement;
-    await userEvent.click(failed);
+    await userEvent.click(await screen.findByRole("button", { name: /^Broken builds/ }));
     await userEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(runNow).toHaveBeenCalled();
   });

@@ -75,12 +75,14 @@ test("connect, classify, run, approve: the tool is called once with the edited t
   const action = inbox.entries[0]?.actions[0];
   expect(action?.state).toBe("proposed");
 
-  await page.getByRole("button", { name: "Review", exact: true }).click();
+  await page
+    .getByRole("button", { name: /Ada asked about the release notes/, expanded: false })
+    .click();
   const text = page.getByLabel("Text", { exact: true });
   await expect(text).toHaveValue("Looking now.");
   await text.fill("On it, give me 10 minutes.");
   await snap("e2e-results/approval.png");
-  await page.getByRole("button", { name: "Approve & send" }).click();
+  await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByText("Sent.", { exact: true })).toBeVisible({ timeout: 20_000 });
   await snap("e2e-results/approved.png");
 

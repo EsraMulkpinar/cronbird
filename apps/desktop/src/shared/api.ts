@@ -78,11 +78,20 @@ export interface RunView extends RunSummary {
   readonly items: readonly InboxEntryView[];
 }
 
+/** "tomorrow" brings the item back at 9:00 the next day. */
+export const INBOX_MARKS = ["read", "done", "tomorrow", "deleted"] as const;
+export type InboxMark = (typeof INBOX_MARKS)[number];
+
 export interface InboxEntryView {
   readonly item: InboxItem;
   readonly automationName: string;
   readonly actions: readonly Action[];
+  /** Put away by the user (done, or reminded later): it does not wait for them. */
   readonly seen: boolean;
+  /** What the user did with it. Deleted items are not in the view at all. */
+  readonly mark?: "read" | "done" | "later";
+  /** With mark "later": when it comes back. */
+  readonly until?: string;
   /** On an entry needing attention: the current inbox item about the same subject. */
   readonly replacedBy?: string;
 }
@@ -294,6 +303,20 @@ export interface AppInfo {
   readonly dataDir: string;
 }
 
+export interface Project {
+  readonly path: string;
+  readonly name: string;
+  /** The folder it is in, with the home folder as ~. */
+  readonly folder: string;
+}
+
+export interface ProjectsView {
+  readonly projects: readonly Project[];
+  readonly defaultPath: string | null;
+  /** Automations with a choice of their own; "" is no project. */
+  readonly byAutomation: Readonly<Record<string, string>>;
+}
+
 export type HandoffTargetId = "t3" | "claude" | "copy";
 
 export interface HandoffTarget {
@@ -307,7 +330,7 @@ export interface HandoffDraft {
   readonly itemId: string;
   readonly title: string;
   readonly prompt: string;
-  /** The folder used last time for this automation. */
+  /** The project chosen for this automation, or the one for all. */
   readonly repoPath: string | null;
   readonly targets: readonly HandoffTarget[];
 }
@@ -329,8 +352,14 @@ export interface CronbirdApi {
 
   inbox: {
     get(): Promise<InboxView>;
-    markSeen(subject: string, signature: string): Promise<void>;
-    unmarkSeen(subject: string): Promise<void>;
+    /**
+     * Marks an item while its signature stays the same. Only the inbox changes:
+     * a waiting draft stays unsent, and nothing happens in the connected app.
+     */
+    mark(subject: string, signature: string, mark: InboxMark): Promise<void>;
+    unmark(subject: string): Promise<void>;
+    /** Takes a failed run off the list. The automation's next failure shows again. */
+    hideFailure(automationId: string, hidden: boolean): Promise<void>;
   };
 
   actions: {
@@ -465,7 +494,20 @@ export interface CronbirdApi {
   handoff: {
     draft(itemId: string): Promise<HandoffDraft>;
     start(request: HandoffRequest): Promise<HandoffResult>;
-    chooseFolder(): Promise<string | null>;
+  };
+
+  /** Git repositories on this computer that coding work can start in. */
+  projects: {
+    get(): Promise<ProjectsView>;
+    /**
+     * Asks for a folder and adds it, or the repositories directly inside it.
+     * Nothing is added when the user cancels.
+     */
+    add(): Promise<{ readonly added: readonly string[]; readonly error?: string }>;
+    /** For one automation, or for all that have no choice of their own. Null: no project. */
+    choose(path: string | null, automationId?: string): Promise<void>;
+    /** Drops the automation's own choice. */
+    followDefault(automationId: string): Promise<void>;
   };
 
   undo: {

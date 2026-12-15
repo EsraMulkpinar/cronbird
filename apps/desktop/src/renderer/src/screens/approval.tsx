@@ -2,11 +2,12 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { Action, InboxEntryView } from "../../../shared/api.js";
 import { api, useMutation, useNow, useQuery } from "../data.js";
 import {
+  actionEffect,
   actionLink,
+  actionTarget,
   cx,
   dateTime,
   fieldLabel,
-  isDraftTool,
   relativeTime,
   trLocative,
 } from "../format.js";
@@ -36,7 +37,7 @@ import {
   pathKey,
   setAt,
 } from "./arg-fields.js";
-import { ItemContent } from "./inbox.js";
+import { ItemContent } from "./item-content.js";
 
 function findEntry(
   entries: readonly InboxEntryView[],
@@ -90,16 +91,16 @@ function ItemMenu({ entry }: { readonly entry: InboxEntryView }) {
           },
           seen
             ? {
-                label: t("inbox.unsee"),
+                label: t("inbox.putBack"),
                 icon: "eye",
-                onSelect: () => void mutation.run(() => api().inbox.unmarkSeen(item.subject)),
+                onSelect: () => void mutation.run(() => api().inbox.unmark(item.subject)),
               }
             : {
-                label: t("inbox.seen"),
+                label: t("inbox.done"),
                 icon: "check",
                 onSelect: () =>
                   void mutation
-                    .run(() => api().inbox.markSeen(item.subject, item.signature))
+                    .run(() => api().inbox.mark(item.subject, item.signature, "done"))
                     .then(() => nav.pop()),
               },
         ]}
@@ -210,9 +211,9 @@ function ItemBar({
         <Button
           icon="eye"
           disabled={mutation.busy}
-          onClick={() => mutation.run(() => api().inbox.unmarkSeen(item.subject))}
+          onClick={() => mutation.run(() => api().inbox.unmark(item.subject))}
         >
-          {t("inbox.unsee")}
+          {t("inbox.putBack")}
         </Button>
       ) : (
         <Button
@@ -220,11 +221,11 @@ function ItemBar({
           disabled={mutation.busy}
           onClick={() =>
             void mutation
-              .run(() => api().inbox.markSeen(item.subject, item.signature))
+              .run(() => api().inbox.mark(item.subject, item.signature, "done"))
               .then(() => nav.pop())
           }
         >
-          {t("inbox.seen")}
+          {t("inbox.done")}
         </Button>
       )}
       <Button icon="handoff" onClick={() => nav.push({ screen: "handoff", itemId: item.id })}>
@@ -263,11 +264,29 @@ export function ApprovalScreen({ actionId }: { readonly actionId: string }) {
   return <ApprovalBody action={action} entry={found?.entry ?? null} onResult={setLatest} />;
 }
 
+/** An action in place, inside an open inbox row: the same fields, checks and buttons. */
+export function InlineApproval({
+  action,
+  entry,
+}: {
+  readonly action: Action;
+  readonly entry: InboxEntryView;
+}) {
+  // The action returned by the last approve/dismiss/retry, until the inbox catches up.
+  const [latest, setLatest] = useState<Action | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a fresh snapshot replaces it
+  useEffect(() => setLatest(null), [action]);
+  return <ApprovalBody action={latest ?? action} entry={entry} onResult={setLatest} inline />;
+}
+
 function ApprovalBody({
   action,
   entry,
   onResult,
+  inline = false,
 }: {
+  /** Inside an inbox row instead of a screen of its own. */
+  readonly inline?: boolean;
   readonly action: Action;
   readonly entry: InboxEntryView | null;
   readonly onResult: (action: Action) => void;
@@ -296,6 +315,12 @@ function ApprovalBody({
   useEffect(() => {
     if (mutation.error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [mutation.error]);
+
+  const apps = useQuery(["integrations"], () => api().integrations.list());
+  const integration = apps.data?.find(
+    (v) => v.integration.id === action.tool.integrationId,
+  )?.integration;
+  const appName = integration?.name ?? action.tool.integrationId;
 
   const keys = [...new Set([...Object.keys(action.args), ...action.editable])];
   const editable = new Set(action.editable);
@@ -378,12 +403,33 @@ function ApprovalBody({
       await api().actions.markChecked(action.id);
       return true;
     });
-    if (ok) nav.pop();
+    if (ok && !inline) nav.pop();
   };
 
   const inFlight = mutation.busy || action.state === "approved" || action.state === "executing";
-  const draft = isDraftTool(action.tool.tool);
+  const effect = actionEffect(action.tool.tool);
   const replacedBy = entry?.replacedBy;
+
+  // Checking by hand starts where it was sent.
+  const link =
+    actionLink(undefined, action.args, integration?.allowedLinkHosts ?? []) ??
+    entry?.item.links[0]?.url;
+  const where = link ? (
+    <Button
+      variant="primary"
+      icon="external"
+      title={link}
+      disabled={mutation.busy}
+      onClick={() => mutation.run(() => api().app.openExternal(link))}
+    >
+      {t("approval.openIn", { name: t.locale === "tr" ? trLocative(appName) : appName })}
+    </Button>
+  ) : null;
+
+  // Yes-or-no settings wait behind one line that says how they are set.
+  const options = editKeys.filter((key) => typeof action.args[key] === "boolean");
+  const asOptions = options.length < editKeys.length ? options : [];
+  const target = actionTarget(outgoing);
 
   const footer = canEdit ? (
     <>
@@ -391,13 +437,7 @@ function ApprovalBody({
         {t("approval.dismiss")}
       </Button>
       <Button variant="primary" icon="check" busy={inFlight} onClick={approve}>
-        {draft
-          ? inFlight
-            ? t("approval.creatingDraft")
-            : t("approval.approveDraft")
-          : inFlight
-            ? t("approval.sending")
-            : t("approval.approve")}
+        {t(inFlight ? `approval.busy.${effect}` : `approval.do.${effect}`)}
       </Button>
     </>
   ) : action.state === "stale" ? (
@@ -407,16 +447,158 @@ function ApprovalBody({
           {t("approval.openNew")}
         </Button>
       ) : null}
-      <Button variant="primary" disabled={mutation.busy} onClick={dismiss}>
-        {t("approval.dismiss")}
+      <Button variant={where ? "default" : "primary"} disabled={mutation.busy} onClick={dismiss}>
+        {t("inbox.hide")}
       </Button>
+      {where}
     </>
   ) : action.state === "unknown" ? (
-    <Button variant="primary" icon="check" busy={mutation.busy} onClick={markChecked}>
-      {t("approval.checked")}
-    </Button>
+    <>
+      <Button
+        variant={where ? "default" : "primary"}
+        icon="check"
+        busy={mutation.busy}
+        onClick={markChecked}
+      >
+        {t("approval.checked")}
+      </Button>
+      {where}
+    </>
+  ) : action.state === "failed" ? (
+    <>
+      <Button disabled={mutation.busy} onClick={dismiss}>
+        {t("inbox.hide")}
+      </Button>
+      <Button variant="primary" icon="refresh" busy={mutation.busy} onClick={retry}>
+        {t("approval.retry")}
+      </Button>
+    </>
   ) : undefined;
 
+  const field = (key: string) =>
+    asFields(key) ? (
+      <ArgFields
+        key={key}
+        name={key}
+        original={action.args[key]}
+        value={editedValue(key)}
+        path={[key]}
+        disabled={inFlight}
+        errors={fieldErrors}
+        onChange={onFieldChange}
+      />
+    ) : (
+      <EditableArg
+        key={key}
+        name={key}
+        value={draftOf(key)}
+        disabled={inFlight}
+        error={fieldErrors[pathKey([key])] ?? null}
+        onChange={(v) => {
+          setDrafts((d) => ({ ...d, [key]: v }));
+          setFieldErrors(({ [pathKey([key])]: _gone, ...rest }) => rest);
+        }}
+      />
+    );
+
+  // How it is re-checked and the raw arguments: one click away, and open when
+  // there is nothing to edit, so what is sent is always in view.
+  const details = (
+    <Disclosure
+      className="action-details"
+      summary={t("common.details")}
+      defaultOpen={canEdit && editKeys.length === 0 && fixedKeys.length > 0}
+    >
+      <code className="action-tool">{toolName}</code>
+      {fixedKeys.length > 0 ? (
+        <dl className="args">
+          {fixedKeys.map((key) => (
+            <div key={key} className="arg">
+              <dt title={key}>{fieldLabel(key, t)}</dt>
+              <dd className={cx(typeof action.args[key] !== "string" && "mono")}>
+                {typeof action.args[key] === "string" ? (
+                  <LongText text={action.args[key]} />
+                ) : (
+                  <pre>{toText(action.args[key])}</pre>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {editKeys.length > 0 ? (
+        <div className="action-raw">
+          <span className="hint">{t("approval.raw")}</span>
+          <pre className="code-box">{JSON.stringify(outgoing, null, 2)}</pre>
+        </div>
+      ) : null}
+      {action.precondition ? (
+        <div className="hint">
+          {t("approval.precondition", {
+            tool: `${action.precondition.tool.integrationId}/${action.precondition.tool.tool}`,
+          })}
+          {Object.keys(action.precondition.args).length > 0 ? (
+            <pre className="code-box">{toText(action.precondition.args)}</pre>
+          ) : null}
+        </div>
+      ) : null}
+    </Disclosure>
+  );
+
+  const promise = canEdit ? <p className="promise">{t(`approval.promise.${effect}`)}</p> : null;
+  // Once it is sent, the outcome shows what went out and where.
+  const sentInline = inline && action.state === "done";
+
+  const box = (
+    <>
+      <section className="action-box" aria-label={action.label} ref={boxRef} hidden={sentInline}>
+        <div className="action-head">
+          <div className="action-name">
+            <span className="action-label">{action.label}</span>
+            <span className="hint">{target ? `${appName} · ${target}` : appName}</span>
+          </div>
+          {/* In the inbox the outcome below already says it. */}
+          {canEdit || inline ? null : <ActionStateChip state={action.state} />}
+        </div>
+        {editKeys.filter((key) => !asOptions.includes(key)).map(field)}
+        {asOptions.length > 0 ? (
+          <Disclosure
+            summary={asOptions
+              .map(
+                (key) =>
+                  `${fieldLabel(key, t)}: ${t(editedValue(key) === true ? "common.on" : "common.off")}`,
+              )
+              .join(" · ")}
+          >
+            {asOptions.map(field)}
+          </Disclosure>
+        ) : null}
+        {keys.length === 0 ? <p className="muted">{t("approval.noArgs")}</p> : null}
+        {inline ? null : details}
+      </section>
+      {inline ? null : promise}
+      {inline && canEdit && editKeys.length === 0 ? details : null}
+      {inline && canEdit && footer ? <div className="button-row inline-foot">{footer}</div> : null}
+      {inline ? promise : null}
+      {inline && canEdit && editKeys.length > 0 ? details : null}
+
+      <Outcome
+        action={action}
+        inline={inline}
+        place={target ? `${appName} · ${target}` : appName}
+      />
+      {inline && !canEdit && footer ? <div className="button-row inline-foot">{footer}</div> : null}
+      {inline && !canEdit && !sentInline ? details : null}
+      <div ref={errorRef}>
+        <ErrorText error={mutation.error} />
+      </div>
+      {/* In the inbox the history only helps when something went wrong. */}
+      {inline && (canEdit || action.state === "done" || action.state === "dismissed") ? null : (
+        <ActionLog actionId={action.id} version={action.state} />
+      )}
+    </>
+  );
+  if (inline) return box;
   return (
     <Page
       title={t("approval.title")}
@@ -425,94 +607,7 @@ function ApprovalBody({
       footer={footer}
     >
       {entry ? <ItemContent entry={entry} compact /> : null}
-
-      <section className="action-box" aria-label={action.label} ref={boxRef}>
-        <div className="action-head">
-          <div className="action-name">
-            <span className="action-label">{action.label}</span>
-          </div>
-          {canEdit ? null : <ActionStateChip state={action.state} />}
-        </div>
-        {editKeys.length > 0 ? <p className="hint">{t("approval.editableHint")}</p> : null}
-
-        {editKeys.map((key) =>
-          asFields(key) ? (
-            <ArgFields
-              key={key}
-              name={key}
-              original={action.args[key]}
-              value={editedValue(key)}
-              path={[key]}
-              disabled={inFlight}
-              errors={fieldErrors}
-              onChange={onFieldChange}
-            />
-          ) : (
-            <EditableArg
-              key={key}
-              name={key}
-              value={draftOf(key)}
-              disabled={inFlight}
-              error={fieldErrors[pathKey([key])] ?? null}
-              onChange={(v) => {
-                setDrafts((d) => ({ ...d, [key]: v }));
-                setFieldErrors(({ [pathKey([key])]: _gone, ...rest }) => rest);
-              }}
-            />
-          ),
-        )}
-        {keys.length === 0 ? <p className="muted">{t("approval.noArgs")}</p> : null}
-        {/* Where it goes and how it is re-checked: one click away, and open when
-            there is nothing to edit, so what is sent is always in view. */}
-        <Disclosure
-          className="action-details"
-          summary={t("common.details")}
-          defaultOpen={canEdit && editKeys.length === 0 && fixedKeys.length > 0}
-        >
-          <code className="action-tool">{toolName}</code>
-          {fixedKeys.length > 0 ? (
-            <dl className="args">
-              {fixedKeys.map((key) => (
-                <div key={key} className="arg">
-                  <dt title={key}>{fieldLabel(key, t)}</dt>
-                  <dd className={cx(typeof action.args[key] !== "string" && "mono")}>
-                    {typeof action.args[key] === "string" ? (
-                      <LongText text={action.args[key]} />
-                    ) : (
-                      <pre>{toText(action.args[key])}</pre>
-                    )}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
-          {editKeys.length > 0 ? (
-            <div className="action-raw">
-              <span className="hint">{t("approval.raw")}</span>
-              <pre className="code-box">{JSON.stringify(outgoing, null, 2)}</pre>
-            </div>
-          ) : null}
-          {action.precondition ? (
-            <div className="hint">
-              {t("approval.precondition", {
-                tool: `${action.precondition.tool.integrationId}/${action.precondition.tool.tool}`,
-              })}
-              {Object.keys(action.precondition.args).length > 0 ? (
-                <pre className="code-box">{toText(action.precondition.args)}</pre>
-              ) : null}
-            </div>
-          ) : null}
-        </Disclosure>
-      </section>
-      {canEdit ? (
-        <p className="promise">{t(draft ? "approval.promiseDraft" : "approval.promise")}</p>
-      ) : null}
-
-      <Outcome action={action} onRetry={retry} busy={mutation.busy} />
-      <div ref={errorRef}>
-        <ErrorText error={mutation.error} />
-      </div>
-      <ActionLog actionId={action.id} version={action.state} />
+      {box}
     </Page>
   );
 }
@@ -560,17 +655,18 @@ function EditableArg({
 
 function Outcome({
   action,
-  onRetry,
-  busy,
+  inline,
+  place,
 }: {
+  readonly inline: boolean;
   readonly action: Action;
-  readonly onRetry: () => void;
-  readonly busy: boolean;
+  /** The app and where in it: "GitHub · acme/webhooks #482". */
+  readonly place: string;
 }) {
   const t = useT();
   const nav = useNav();
   // Once it is settled there is nothing left to do here.
-  const back = (
+  const back = inline ? null : (
     <Button small icon="inbox" onClick={() => nav.setTab("inbox")}>
       {t("approval.backToInbox")}
     </Button>
@@ -583,11 +679,11 @@ function Outcome({
       return (
         <div className="outcome tone-busy" role="status">
           <Spinner />
-          {t(isDraftTool(action.tool.tool) ? "approval.executingDraft" : "approval.executing")}
+          {t(`approval.executing.${actionEffect(action.tool.tool)}`)}
         </div>
       );
     case "done":
-      return <Done action={action} back={back} />;
+      return <Done action={action} back={back} place={place} inline={inline} />;
     case "stale":
       return (
         <div className="outcome tone-neutral" role="status">
@@ -600,9 +696,6 @@ function Outcome({
         <div className="outcome tone-fail" role="alert">
           <div className="outcome-title">{t("approval.failed")}</div>
           {action.error ? <p className="pre">{t.message(action.error)}</p> : null}
-          <Button small icon="refresh" busy={busy} onClick={onRetry}>
-            {t("approval.retry")}
-          </Button>
         </div>
       );
     case "unknown":
@@ -627,7 +720,17 @@ function Outcome({
  * Sent: one line, a link to what was made when the answer has one on a host
  * the user allowed for that app, and the raw answer under Details.
  */
-function Done({ action, back }: { readonly action: Action; readonly back: ReactNode }) {
+function Done({
+  action,
+  back,
+  place,
+  inline,
+}: {
+  readonly action: Action;
+  readonly back: ReactNode;
+  readonly place: string;
+  readonly inline: boolean;
+}) {
   const t = useT();
   const open = useMutation();
   const q = useQuery(["integrations"], () => api().integrations.list());
@@ -638,17 +741,29 @@ function Done({ action, back }: { readonly action: Action; readonly back: ReactN
     ? actionLink(action.result, action.args, integration.allowedLinkHosts)
     : null;
   const name = integration?.name ?? action.tool.integrationId;
+  const texts = action.editable.flatMap((key) => {
+    const v = action.args[key];
+    return typeof v === "string" && v.trim() ? [{ key, text: v }] : [];
+  });
   return (
     <div className="outcome tone-ok" role="status">
       <div className="outcome-title">
         <Icon name="check" />
-        {t(isDraftTool(action.tool.tool) ? "approval.draftDone" : "approval.done")}
+        {t(`approval.done.${actionEffect(action.tool.tool)}`)}
       </div>
+      {inline ? (
+        <div className="sent-what">
+          <p className="hint">{place}</p>
+          {texts.map(({ key, text }) => (
+            <LongText key={key} text={text} />
+          ))}
+        </div>
+      ) : null}
       <div className="button-row">
         {link ? (
           <Button
             small
-            variant="primary"
+            variant={inline ? "default" : "primary"}
             icon="external"
             busy={open.busy}
             onClick={() => void open.run(() => api().app.openExternal(link))}
@@ -659,9 +774,15 @@ function Done({ action, back }: { readonly action: Action; readonly back: ReactN
         {back}
       </div>
       <ErrorText error={open.error} />
-      {action.result ? (
+      {action.result || inline ? (
         <Disclosure className="outcome-details" summary={t("common.details")}>
-          <pre className="code-box">{prettyResult(action.result)}</pre>
+          {inline ? (
+            <>
+              <span className="hint">{t("approval.raw")}</span>
+              <pre className="code-box">{JSON.stringify(action.args, null, 2)}</pre>
+            </>
+          ) : null}
+          {action.result ? <pre className="code-box">{prettyResult(action.result)}</pre> : null}
         </Disclosure>
       ) : null}
     </div>
