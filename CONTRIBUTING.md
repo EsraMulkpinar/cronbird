@@ -35,6 +35,7 @@ CI runs the same on macOS, Windows and Linux.
   check.
 - **User-facing strings** go into `apps/desktop/src/renderer/src/i18n.ts`, in English
   and Turkish. A test checks that every locale has the same keys.
+- **Screens follow [docs/design.md](docs/design.md).** Read it before you add or change one.
 - **Big decisions get an ADR** in `docs/adr/` (copy the format of an existing one).
 
 ## Commits and pull requests

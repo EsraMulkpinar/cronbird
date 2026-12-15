@@ -122,6 +122,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 ## Documentation
 
 - [Architecture](docs/architecture.md): packages, the run and approval lifecycles, data locations
+- [Design](docs/design.md): how screens look, behave and speak
 - [Writing automations](docs/automations.md): the file format, prompts, test runs, sharing
 - [AI providers](docs/providers.md): setting up `claude`, `codex` or an OpenAI key, and their terms
 - [Threat model](docs/threat-model.md): what Cronbird protects against, and what it does not

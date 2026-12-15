@@ -30,6 +30,21 @@ GitHub release notes.
 
 ### Changed
 
+- New look: warm paper background, Instrument Sans, one green accent, light and
+  dark ([design](docs/design.md), ADR 19).
+- The inbox is a to-do list: Today, Tomorrow and Done. Items open in place, and
+  each can be finished, moved to tomorrow or deleted, with undo. None of these
+  sends a waiting draft.
+- Rows that need a look say what happened and have one button that deals with it.
+  Failed automations and due reminders are rows too, and a failure can be taken
+  off the list.
+- Drafts show where they go, and the button names what it does: Send, Create draft
+  or Apply. Once sent, the row shows what went out and where.
+- Coding work has a project: pick a git repository for all automations or for one of
+  them from a searchable list, instead of typing its folder each time. Cronbird lists
+  only folders you add. The automations folder opens from Settings, under About.
+- Runs are listed by day with their result. A run shows which apps it looked at;
+  its reads and log appear only after a failure, under Technical details.
 - Claude Code runs wait for their MCP servers to connect before the first turn
   (`MCP_CONNECTION_NONBLOCKING=0`).
 
