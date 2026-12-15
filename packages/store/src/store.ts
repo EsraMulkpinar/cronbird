@@ -8,6 +8,7 @@ import type {
   ActionState,
   InboxItem,
   Integration,
+  ItemMark,
   ItemTone,
   Run,
   RunStatus,
@@ -17,7 +18,13 @@ import type {
   ToolCall,
   UndoEntry,
 } from "@cronbird/core";
-import { canonicalJson, FINAL_ACTION_STATES, toolRefKey } from "@cronbird/core";
+import {
+  canonicalJson,
+  currentMark,
+  FINAL_ACTION_STATES,
+  isPutAway,
+  toolRefKey,
+} from "@cronbird/core";
 import { MIGRATIONS } from "./migrations.js";
 
 type Row = Record<string, SQLInputValue>;
@@ -30,8 +37,12 @@ export interface RunDetail extends Run {
 export interface InboxEntry {
   readonly item: InboxItem;
   readonly actions: readonly Action[];
-  /** The user marked this subject seen with this signature. */
+  /** Put away by the user (done, later or deleted): it does not wait for them. */
   readonly seen: boolean;
+  /** What the user did with it, while that still holds. */
+  readonly mark?: ItemMark;
+  /** With mark "later": when it comes back. */
+  readonly until?: string;
   /**
    * Only on entries that need attention: the id of the item in today's inbox
    * about the same subject, when a newer run reported it again.
@@ -440,14 +451,17 @@ export class Store {
     return row ? toItem(row) : null;
   }
 
-  #entries(rows: Row[]): InboxEntry[] {
-    const snoozes = new Map(this.listSnoozes().map((s) => [s.subject, s.signature]));
+  #entries(rows: Row[], now = new Date().toISOString()): InboxEntry[] {
+    const snoozes = new Map(this.listSnoozes().map((s) => [s.subject, s]));
     return rows.map((row) => {
       const item = toItem(row);
+      const mark = currentMark(item, snoozes.get(item.subject), now);
       return {
         item,
         actions: this.listActions(item.id),
-        seen: snoozes.get(item.subject) === item.signature,
+        seen: isPutAway(mark),
+        ...(mark ? { mark: mark.mark } : {}),
+        ...(mark?.until ? { until: mark.until } : {}),
       };
     });
   }
@@ -556,16 +570,27 @@ export class Store {
       subject: String(r.subject),
       signature: String(r.signature),
       at: String(r.at),
+      mark: String(r.mark) as ItemMark,
+      ...(r.until ? { until: String(r.until) } : {}),
     }));
   }
 
-  snooze(subject: string, signature: string, at: string): void {
+  snooze(
+    subject: string,
+    signature: string,
+    at: string,
+    mark: ItemMark = "done",
+    until?: string,
+  ): void {
     this.#run(
-      `INSERT INTO snoozes (subject, signature, at) VALUES (?, ?, ?)
-       ON CONFLICT (subject) DO UPDATE SET signature = excluded.signature, at = excluded.at`,
+      `INSERT INTO snoozes (subject, signature, at, mark, until) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (subject) DO UPDATE SET signature = excluded.signature, at = excluded.at,
+         mark = excluded.mark, until = excluded.until`,
       subject,
       signature,
       at,
+      mark,
+      until ?? null,
     );
   }
 

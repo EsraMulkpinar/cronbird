@@ -157,6 +157,29 @@ describe("inbox", () => {
   });
 });
 
+describe("inbox marks", () => {
+  it("keeps what the user did with an item", () => {
+    startRun("r1");
+    store.saveRunItems("r1", "a1", [accepted("r1", "s", "s1")], false);
+    store.snooze("s", "s1", at(3), "read");
+    expect(store.inbox()[0]).toMatchObject({ seen: false, mark: "read" });
+
+    store.snooze("s", "s1", at(3), "later", "2999-01-01T09:00:00.000Z");
+    expect(store.inbox()[0]).toMatchObject({
+      seen: true,
+      mark: "later",
+      until: "2999-01-01T09:00:00.000Z",
+    });
+    store.snooze("s", "s1", at(3), "later", "2000-01-01T09:00:00.000Z");
+    expect(store.inbox()[0]?.seen).toBe(false);
+    expect(store.inbox()[0]?.mark).toBeUndefined();
+
+    store.snooze("s", "s1", at(3), "deleted");
+    expect(store.inbox()[0]).toMatchObject({ seen: true, mark: "deleted" });
+    expect(store.inbox()[0]?.until).toBeUndefined();
+  });
+});
+
 describe("actions", () => {
   it("updates only from the expected state, so a double click cannot send twice", () => {
     startRun("r1");

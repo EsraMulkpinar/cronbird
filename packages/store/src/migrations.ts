@@ -102,4 +102,9 @@ export const MIGRATIONS: readonly string[] = [
     value_json TEXT NOT NULL
   );
   `,
+  // Inbox marks: an existing row was "seen", which is now "done".
+  `
+  ALTER TABLE snoozes ADD COLUMN mark TEXT NOT NULL DEFAULT 'done';
+  ALTER TABLE snoozes ADD COLUMN until TEXT;
+  `,
 ];

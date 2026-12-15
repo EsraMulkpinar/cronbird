@@ -240,11 +240,20 @@ export interface InboxItem {
   readonly createdAt: string;
 }
 
-/** "Seen": hide an item until its signature changes. */
+/**
+ * What the user did with an inbox item. "read" only says it was opened; the
+ * others take it out of what waits: done, deleted, or later (until `until`).
+ */
+export type ItemMark = "read" | "done" | "later" | "deleted";
+
+/** A mark on an item. It holds until the item's signature changes. */
 export interface Snooze {
   readonly subject: string;
   readonly signature: string;
   readonly at: string;
+  readonly mark: ItemMark;
+  /** Only for "later": when the item comes back. */
+  readonly until?: string;
 }
 
 /** A temporary change the user made while testing, to be undone later. */

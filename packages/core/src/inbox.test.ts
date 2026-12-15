@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InboxItem, Snooze } from "./domain.js";
-import { latestPerSubject, pruneSnoozes, visibleItems } from "./inbox.js";
+import { latestPerSubject, pruneSnoozes, tomorrowMorning, visibleItems } from "./inbox.js";
 
 const item = (
   subject: string,
@@ -20,25 +20,47 @@ const item = (
   createdAt,
 });
 
-const seen = (subject: string, signature: string): Snooze => ({
+const NOW = "2026-01-01T12:00:00Z";
+const seen = (subject: string, signature: string, rest: Partial<Snooze> = {}): Snooze => ({
   subject,
   signature,
   at: "2026-01-01T10:00:00Z",
+  mark: "done",
+  ...rest,
 });
 
 describe("visibleItems", () => {
   it("hides an item the user saw", () => {
-    expect(visibleItems([item("pr-1", "s1")], [seen("pr-1", "s1")])).toEqual([]);
+    expect(visibleItems([item("pr-1", "s1")], [seen("pr-1", "s1")], NOW)).toEqual([]);
+  });
+
+  it("keeps an item that was only read, and hides a deleted one", () => {
+    const one = item("pr-1", "s1");
+    expect(visibleItems([one], [seen("pr-1", "s1", { mark: "read" })], NOW)).toEqual([one]);
+    expect(visibleItems([one], [seen("pr-1", "s1", { mark: "deleted" })], NOW)).toEqual([]);
+  });
+
+  it("brings back an item put off until later when its time comes", () => {
+    const one = item("pr-1", "s1");
+    const later = seen("pr-1", "s1", { mark: "later", until: "2026-01-02T09:00:00Z" });
+    expect(visibleItems([one], [later], "2026-01-02T08:59:59Z")).toEqual([]);
+    expect(visibleItems([one], [later], "2026-01-02T09:00:00Z")).toEqual([one]);
   });
 
   it("shows it again once something changed", () => {
     const changed = item("pr-1", "s2");
-    expect(visibleItems([changed], [seen("pr-1", "s1")])).toEqual([changed]);
+    expect(visibleItems([changed], [seen("pr-1", "s1")], NOW)).toEqual([changed]);
   });
 
   it("does not hide other subjects", () => {
     const other = item("pr-2", "s1");
-    expect(visibleItems([other], [seen("pr-1", "s1")])).toEqual([other]);
+    expect(visibleItems([other], [seen("pr-1", "s1")], NOW)).toEqual([other]);
+  });
+});
+
+describe("tomorrowMorning", () => {
+  it("is 9:00 local time the next day, across a month end", () => {
+    expect(tomorrowMorning(new Date(2026, 0, 31, 23, 30))).toEqual(new Date(2026, 1, 1, 9));
   });
 });
 
