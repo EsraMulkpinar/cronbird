@@ -18,8 +18,8 @@
     "check": "pnpm lint && pnpm typecheck && pnpm test"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
-    "@types/node": "^24.10.0",
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "^24.19.5",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }
